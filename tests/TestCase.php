@@ -29,6 +29,7 @@ use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 use SineMacula\ApiToolkit\Search\IndexProof;
 use SineMacula\ApiToolkit\Search\SearchPlan;
+use Tests\Concerns\IgnoresResponseHeadersDeprecation;
 use Tests\Fixtures\Support\FunctionOverrides;
 use Tests\Fixtures\Support\UnreachableCacheStore;
 
@@ -40,7 +41,7 @@ use Tests\Fixtures\Support\UnreachableCacheStore;
  */
 abstract class TestCase extends OrchestraTestCase
 {
-    use RefreshDatabase;
+    use IgnoresResponseHeadersDeprecation, RefreshDatabase;
 
     /** @var string|null The per-test isolated file-cache directory, if one was provisioned. */
     private ?string $fileCachePath = null;
