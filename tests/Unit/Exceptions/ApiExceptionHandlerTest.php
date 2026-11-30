@@ -56,6 +56,7 @@ use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
+use Tests\Concerns\IgnoresResponseHeadersDeprecation;
 use Tests\Fixtures\Enums\Magnitude;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\OpenApi\PaymentRequiredException;
@@ -71,6 +72,8 @@ use Tests\Fixtures\OpenApi\PaymentRequiredException;
 #[CoversClass(ApiExceptionHandler::class)]
 final class ApiExceptionHandlerTest extends TestCase
 {
+    use IgnoresResponseHeadersDeprecation;
+
     /** @var string Test API endpoint path. */
     private const string API_PATH = '/test';
 
