@@ -325,13 +325,14 @@ final class JsonPrettyPrintTest extends TestCase
     {
         $request    = Request::create(self::TEST_URI, HttpMethod::GET->getVerb(), ['pretty' => 'true']);
         $middleware = new JsonPrettyPrint;
+        $plain      = new Response('plain text');
 
         set_error_handler(static function (int $_severity, string $message): bool {
             throw new \ErrorException($message);
         }, E_DEPRECATED | E_USER_DEPRECATED);
 
         try {
-            $response = $middleware->handle($request, fn () => new Response('plain text'));
+            $response = $middleware->handle($request, fn () => $plain);
         } finally {
             restore_error_handler();
         }
