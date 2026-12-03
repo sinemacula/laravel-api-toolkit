@@ -166,6 +166,107 @@ final class OpenApiSettingsTest extends TestCase
     }
 
     /**
+     * Test that the tag groups are read as a map of group names to tags.
+     *
+     * @return void
+     */
+    public function testTagGroupsAcceptAMapOfLists(): void
+    {
+        $groups = ['Billing' => ['Orders', 'Invoices'], 2024 => ['orders'], 'Catalogue' => ['Products']];
+
+        Config::set('api-toolkit.openapi.tag_groups', $groups);
+
+        self::assertSame($groups, OpenApiSettings::tagGroups());
+    }
+
+    /**
+     * Provide malformed tag groups, with the message each fails with.
+     *
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function malformedTagGroupsProvider(): iterable
+    {
+        $groups = 'The api-toolkit.openapi.tag_groups setting must be a map of non-empty group names to lists of tags; [array] given.';
+
+        yield 'not an array' => ['Billing', 'The api-toolkit.openapi.tag_groups setting must be an array; [\'Billing\'] given.'];
+        yield 'a list' => [[['Orders']], $groups];
+        yield 'a sole group named 0' => [['0' => ['Orders']], $groups];
+        yield 'an empty group name' => [['Billing' => ['Orders'], '' => ['Invoices']], $groups];
+        yield 'an empty group' => [
+            ['Billing' => []],
+            'The api-toolkit.openapi.tag_groups.Billing setting must be a non-empty list of non-empty strings; [array] given.',
+        ];
+        yield 'a group that is not a list' => [
+            ['Billing' => ['first' => 'Orders']],
+            'The api-toolkit.openapi.tag_groups.Billing setting must be a non-empty list of non-empty strings; [array] given.',
+        ];
+        yield 'a sparse group' => [
+            ['Billing' => [1 => 'Orders']],
+            'The api-toolkit.openapi.tag_groups.Billing setting must be a non-empty list of non-empty strings; [array] given.',
+        ];
+        yield 'a tag that is not a string' => [
+            ['Billing' => ['Orders', 7]],
+            'The api-toolkit.openapi.tag_groups.Billing.1 setting must be a non-empty string; [7] given.',
+        ];
+        yield 'a tag listed twice in a group' => [
+            ['Billing' => ['Orders', 'Invoices', 'Orders']],
+            'The api-toolkit.openapi.tag_groups.Billing.2 setting must be a tag not already listed by the Billing group; [\'Orders\'] given.',
+        ];
+        yield 'a tag in two groups' => [
+            ['Billing' => ['Orders'], 'Catalogue' => ['Products', 'Orders']],
+            'The api-toolkit.openapi.tag_groups.Catalogue.1 setting must be a tag not already listed by the Billing group; [\'Orders\'] given.',
+        ];
+    }
+
+    /**
+     * Test that malformed tag groups fail naming the key.
+     *
+     * @param  mixed  $groups
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('malformedTagGroupsProvider')]
+    public function testTagGroupsRefuseMalformedGroups(mixed $groups, string $message): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', $groups);
+
+        $this->assertRefused(OpenApiSettings::tagGroups(...), $message);
+    }
+
+    /**
+     * Test that the default tag group may not take a configured group's name.
+     *
+     * @return void
+     */
+    public function testDefaultTagGroupRefusesANameAGroupTakes(): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders'], 2024 => ['Products']]);
+
+        foreach (['Billing' => '\'Billing\'', '2024' => '\'2024\''] as $default => $given) {
+
+            Config::set('api-toolkit.openapi.default_tag_group', (string) $default);
+
+            $this->assertRefused(
+                OpenApiSettings::defaultTagGroup(...),
+                sprintf('The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [%s] given.', $given),
+            );
+        }
+    }
+
+    /**
+     * Test that a default tag group name no group takes is read, case and all.
+     *
+     * @return void
+     */
+    public function testDefaultTagGroupAcceptsAnUnclaimedName(): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.default_tag_group', 'billing');
+
+        self::assertSame('billing', OpenApiSettings::defaultTagGroup());
+    }
+
+    /**
      * Return the settings class under test.
      *
      * @return class-string

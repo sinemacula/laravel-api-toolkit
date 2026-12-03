@@ -38,8 +38,8 @@ final readonly class TagList
     ) {}
 
     /**
-     * Build the audience's tag list, or null when no tag order is configured
-     * and no tag file exists, or the audience uses no tag.
+     * Build the audience's tag list, or null when no tag order or tag group is
+     * configured and no tag file exists, or the audience uses no tag.
      *
      * @param  string  $audience
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
@@ -52,7 +52,7 @@ final readonly class TagList
     {
         $order = $this->configuredOrder();
 
-        if ($order === [] && $this->files->files(DocKind::TAG) === []) {
+        if ($order === [] && OpenApiSettings::tagGroups() === [] && $this->files->files(DocKind::TAG) === []) {
             return null;
         }
 
@@ -65,7 +65,7 @@ final readonly class TagList
         $this->assertUsed($order, array_merge(...array_values($keys)));
 
         $descriptions = $this->files->resolve(DocKind::TAG, $keys, $audience);
-        $tags         = $this->sort($routes->tags($audience), $order);
+        $tags         = $this->order($routes->tags($audience));
 
         if ($tags === []) {
             return null;
@@ -75,6 +75,25 @@ final readonly class TagList
             static fn (string $tag): array => ($descriptions[$tag] ?? '') === '' ? ['name' => $tag] : ['name' => $tag, 'description' => $descriptions[$tag]],
             $tags,
         );
+    }
+
+    /**
+     * Order the tags: the configured ones first, then the rest by natural,
+     * case-insensitive comparison.
+     *
+     * @param  array<array-key, string>  $tags
+     * @return list<string>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
+     */
+    public function order(array $tags): array
+    {
+        $order = $this->configuredOrder();
+        $rest  = array_diff($tags, $order);
+
+        usort($rest, static fn (string $a, string $b): int => strnatcasecmp($a, $b) ?: strcmp($a, $b));
+
+        return [...array_intersect($order, $tags), ...$rest];
     }
 
     /**
@@ -111,22 +130,5 @@ final readonly class TagList
                 throw new TagConfigurationException(sprintf(self::UNUSED_MESSAGE, $tag));
             }
         }
-    }
-
-    /**
-     * Order the tags: the configured ones first, then the rest by natural,
-     * case-insensitive comparison.
-     *
-     * @param  list<string>  $tags
-     * @param  list<string>  $order
-     * @return list<string>
-     */
-    private function sort(array $tags, array $order): array
-    {
-        $rest = array_diff($tags, $order);
-
-        usort($rest, static fn (string $a, string $b): int => strnatcasecmp($a, $b) ?: strcmp($a, $b));
-
-        return [...array_intersect($order, $tags), ...$rest];
     }
 }

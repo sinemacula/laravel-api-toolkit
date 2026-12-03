@@ -45,6 +45,7 @@ final class ToolkitConfig
         'resources.resource_map',
         'openapi.info',
         'openapi.servers',
+        'openapi.tag_groups',
         'openapi.audiences',
         'openapi.security.drivers',
     ];
@@ -233,6 +234,31 @@ final class ToolkitConfig
     }
 
     /**
+     * Check that the value of the given setting is a list of non-empty strings.
+     *
+     * @param  string  $key
+     * @param  mixed  $value
+     * @param  string  $expectation
+     * @return list<string>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function checkedList(string $key, mixed $value, string $expectation): array
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            throw InvalidConfigurationException::mustBe(self::key($key), $expectation, $value);
+        }
+
+        foreach ($value as $index => $entry) {
+            if (!is_string($entry) || $entry === '') {
+                throw InvalidConfigurationException::mustBe(self::key($key . '.' . $index), self::A_NON_EMPTY_STRING, $entry);
+            }
+        }
+
+        return $value;
+    }
+
+    /**
      * Return the full key of the given setting.
      *
      * @param  string  $key
@@ -356,31 +382,6 @@ final class ToolkitConfig
         $spelling = is_int($value) || is_string($value) ? strtolower(trim((string) $value)) : '';
 
         return self::BOOLEANS[$spelling] ?? throw InvalidConfigurationException::mustBe(self::key($key), $expectation, $value);
-    }
-
-    /**
-     * Check that the value of the given setting is a list of non-empty strings.
-     *
-     * @param  string  $key
-     * @param  mixed  $value
-     * @param  string  $expectation
-     * @return list<string>
-     *
-     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
-     */
-    private static function checkedList(string $key, mixed $value, string $expectation): array
-    {
-        if (!is_array($value) || !array_is_list($value)) {
-            throw InvalidConfigurationException::mustBe(self::key($key), $expectation, $value);
-        }
-
-        foreach ($value as $index => $entry) {
-            if (!is_string($entry) || $entry === '') {
-                throw InvalidConfigurationException::mustBe(self::key($key . '.' . $index), self::A_NON_EMPTY_STRING, $entry);
-            }
-        }
-
-        return $value;
     }
 
     /**

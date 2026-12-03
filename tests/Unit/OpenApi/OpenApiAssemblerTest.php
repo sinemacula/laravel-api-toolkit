@@ -1033,8 +1033,8 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that nothing configured adds no operationId, summary or top-level
-     * tags.
+     * Test that nothing configured adds no operationId, summary, top-level tags
+     * or tag groups.
      *
      * @return void
      */
@@ -1045,6 +1045,7 @@ final class OpenApiAssemblerTest extends TestCase
         $document = $this->assemble();
 
         self::assertArrayNotHasKey('tags', $document);
+        self::assertArrayNotHasKey('x-tagGroups', $document);
         self::assertIsArray($document['paths']);
 
         foreach ($document['paths'] as $operations) {
@@ -1078,6 +1079,24 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame('path-fixture.index', $document['paths']['/users']['get']['operationId']);
         self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
+    }
+
+    /**
+     * Test that the tag groups follow the tag list.
+     *
+     * @return void
+     */
+    public function testTagGroupsFollowTheTags(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+
+        $this->registerUserRoutes();
+
+        $document = $this->assemble();
+
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
+        self::assertSame([['name' => 'User']], $document['tags']);
+        self::assertSame([['name' => 'Accounts', 'tags' => ['User']]], $document['x-tagGroups']);
     }
 
     /**

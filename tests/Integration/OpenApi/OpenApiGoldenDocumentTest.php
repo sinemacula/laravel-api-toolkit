@@ -81,6 +81,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
         Config::set('api-toolkit.openapi.operation_ids', true);
         Config::set('api-toolkit.openapi.info', ['title' => 'Example API', 'version' => '1.0.0']);
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'description' => 'Production']]);
+        Config::set('api-toolkit.openapi.tag_groups', ['Content' => ['TaggedArticle', 'Post'], 'Taxonomy' => ['Tag']]);
         Config::set('api-toolkit.openapi.audiences', [
             'public'   => [],
             'internal' => ['info' => ['title' => 'Example Internal API'], 'servers' => [['url' => 'https://internal.example.com']]],
