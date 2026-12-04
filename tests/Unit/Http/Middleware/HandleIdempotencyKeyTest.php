@@ -453,15 +453,9 @@ final class HandleIdempotencyKeyTest extends TestCase
     {
         Config::set('api-toolkit.idempotency.replayed_headers', ['Set-Cookie']);
 
-        try {
-            $this->handle(self::request());
+        $this->expectException(InvalidConfigurationException::class);
 
-            self::fail('The misconfiguration was swallowed.');
-        } catch (InvalidConfigurationException) {
-            self::assertSame(0, $this->runs);
-        }
-
-        $this->holdLock(self::request());
+        $this->handle(self::request(), static fn (): never => self::fail('The action ran.'));
     }
 
     /**
