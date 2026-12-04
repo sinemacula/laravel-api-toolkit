@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Fixtures\Exceptions;
 
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesErrorMeta;
 use SineMacula\Http\Enums\HttpStatus;
@@ -21,7 +22,7 @@ use Tests\Fixtures\Enums\AppErrorCode;
 class WidgetLockedException extends ApiException implements DefinesErrorMeta
 {
     /** @var \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface The internal error code */
-    public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = AppErrorCode::WIDGET_LOCKED;
+    public const ErrorCodeInterface CODE = AppErrorCode::WIDGET_LOCKED;
 
     /** @var \SineMacula\Http\Enums\HttpStatus The HTTP status code */
     public const HttpStatus HTTP_STATUS = HttpStatus::LOCKED;

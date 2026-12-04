@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Lang;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
@@ -254,7 +255,7 @@ final class ApiExceptionTest extends TestCase
 
         $class = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
+            public const ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
         };
 
         $class::getHttpStatusCode();
@@ -269,7 +270,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::NOT_FOUND;
+            public const ErrorCodeInterface CODE = ErrorCode::NOT_FOUND;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::NOT_FOUND;
@@ -316,7 +317,7 @@ final class ApiExceptionTest extends TestCase
 
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
+            public const ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::BAD_REQUEST;
@@ -346,7 +347,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
+            public const ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::BAD_REQUEST;
@@ -375,7 +376,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
+            public const ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::BAD_REQUEST;
@@ -407,7 +408,7 @@ final class ApiExceptionTest extends TestCase
 
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
+            public const ErrorCodeInterface CODE = ErrorCode::BAD_REQUEST;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::BAD_REQUEST;
@@ -437,7 +438,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::UNAVAILABLE_FOR_LEGAL_REASONS;
@@ -471,7 +472,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
 
             /**
              * Get the HTTP status code for this exception instance.
@@ -514,7 +515,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
 
             /**
              * Get the HTTP status code for this exception instance.
