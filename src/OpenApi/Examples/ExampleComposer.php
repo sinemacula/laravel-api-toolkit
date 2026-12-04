@@ -22,10 +22,10 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
  */
 final readonly class ExampleComposer
 {
-    /** The message reporting a body skipped for an undocumented value */
+    /** The message reporting a target skipped for an undocumented value */
     private const string SKIPPED_MESSAGE = 'No example for %s in the [%s] audience: the value at #%s is undocumented.';
 
-    /** The message for a body no generated value satisfies */
+    /** The message for a target no generated value satisfies */
     private const string UNSATISFIED_MESSAGE = 'The exporter could not generate an example for %s in the [%s] audience: none of its values satisfies the schema at #%s. %s';
 
     /** The remedy for a request value the generator finds none for */
