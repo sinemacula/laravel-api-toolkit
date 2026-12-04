@@ -16,9 +16,10 @@ use SineMacula\Http\Enums\HttpHeader;
  * from a retry of the same one.
  *
  * The fingerprint covers the method, host, path, query, media type, If-Match
- * field, negotiated API version and body. A multipart body leaves no raw body, so its fields and files
- * are hashed in its place: each file by its field, name, type and content, or
- * its upload error, and a file field left empty not at all.
+ * field, negotiated API version and body. A multipart body leaves no raw body,
+ * so its fields and files are hashed in its place: each file by its field,
+ * name, type and content, or its upload error, and a file field left empty not
+ * at all.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
