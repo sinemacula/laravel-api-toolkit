@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Exceptions;
 
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesErrorMeta;
 use SineMacula\Http\Enums\HttpStatus;
@@ -17,7 +18,7 @@ use SineMacula\Http\Enums\HttpStatus;
 final class InvalidInputException extends ApiException implements DefinesErrorMeta
 {
     /** @var \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface The internal error code */
-    public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::INVALID_INPUT;
+    public const ErrorCodeInterface CODE = ErrorCode::INVALID_INPUT;
 
     /** @var \SineMacula\Http\Enums\HttpStatus The HTTP status code */
     public const HttpStatus HTTP_STATUS = HttpStatus::UNPROCESSABLE_CONTENT;
