@@ -59,6 +59,39 @@ final class DependentRuleValuesTest extends TestCase
     }
 
     /**
+     * Provide other-field schemas with the values its acceptance matches.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: 'accepted'|'declined', 2: list<mixed>}>
+     */
+    public static function acceptingProvider(): iterable
+    {
+        yield 'accepted string' => [['type' => 'string'], 'accepted', ['yes', 'on', '1', 'true']];
+        yield 'declined string' => [['type' => 'string'], 'declined', ['no', 'off', '0', 'false']];
+        yield 'accepted boolean' => [['type' => 'boolean'], 'accepted', [true]];
+        yield 'declined integer or null' => [['type' => ['integer', 'null']], 'declined', [0]];
+        yield 'accepted number' => [['type' => 'number'], 'accepted', [1]];
+        yield 'enum members matched strictly' => [['enum' => ['yes', 'later', '1', 1.0, true, 'TRUE']], 'accepted', ['yes', '1', true]];
+        yield 'enum members of the type' => [['type' => 'string', 'enum' => ['yes', true]], 'accepted', ['yes']];
+        yield 'untyped' => [[], 'declined', ['no', 'off', '0', 0, false, 'false']];
+        yield 'never held' => [['type' => 'array'], 'accepted', []];
+    }
+
+    /**
+     * Test that the values matching an acceptance are those the accepted or
+     * declined rule admits, of the types the other field admits.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  'accepted'|'declined'  $rule
+     * @param  list<mixed>  $expected
+     * @return void
+     */
+    #[DataProvider('acceptingProvider')]
+    public function testAcceptingValuesAreThoseTheAcceptanceAdmits(array $schema, string $rule, array $expected): void
+    {
+        self::assertSame($expected, (new DependentRuleValues)->accepting($schema, $rule));
+    }
+
+    /**
      * Test that an absent value matches only a rule listing null.
      *
      * @return void

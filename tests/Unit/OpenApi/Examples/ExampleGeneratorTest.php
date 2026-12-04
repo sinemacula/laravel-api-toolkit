@@ -387,6 +387,21 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Test that a request leaves out a field the fields it sends prohibit.
+     *
+     * @return void
+     */
+    public function testRequestLeavesOutAFieldItsOtherFieldsProhibit(): void
+    {
+        self::assertSame(['a' => 'string'], $this->value([
+            'type'       => 'object',
+            'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'string']],
+            'if'         => ['required' => ['a']],
+            'then'       => ['properties' => ['b' => false]],
+        ]));
+    }
+
+    /**
      * Test that a confirmation repeats the value of the field it confirms,
      * wherever it is declared.
      *

@@ -5,8 +5,8 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Schema;
 
 /**
- * Builds the if/then/else conditions an object's `required_if`,
- * `required_unless`, `prohibited_if` and `prohibited_unless` rules express.
+ * Builds the if/then/else conditions an object's rules on the value of another
+ * field express.
  *
  * Rules naming one field and matching the same of its values share a single
  * condition, an `_if` rule applying in its `then` and an `_unless` rule in its
@@ -14,7 +14,9 @@ namespace SineMacula\ApiToolkit\OpenApi\Schema;
  * the field may take nor its absence matches, an `_if` rule never applies and
  * an `_unless` rule always does.
  *
- * @phpstan-type ValueRule array{rule: string, field: string, other: string, values: list<string>}
+ * @phpstan-import-type Definition from \SineMacula\ApiToolkit\OpenApi\Schema\ValuePresenceRules
+ *
+ * @phpstan-type ValueRule array{definition: Definition, field: string, other: string, values: list<string>}
  * @phpstan-type Branch array{required: list<string>, prohibited: list<string>}
  * @phpstan-type Block array{
  *     if: array<string, mixed>,
@@ -58,16 +60,15 @@ final readonly class ValueConditionBuilder
         foreach ($rules as $rule) {
 
             $condition = $this->condition($rule, $properties, $tokens);
-            $unless    = str_ends_with($rule['rule'], '_unless');
+            $branch    = $rule['definition']['branch'];
 
             if ($condition === null) {
-                $always = $unless ? $this->with($always, $rule) : $always;
+                $always = $branch === 'else' ? $this->with($always, $rule) : $always;
 
                 continue;
             }
 
-            $key    = $condition['key'];
-            $branch = $unless ? 'else' : 'then';
+            $key = $condition['key'];
 
             $blocks[$key] ??= ['if' => $condition['if'], 'then' => self::EMPTY_BRANCH, 'else' => self::EMPTY_BRANCH];
             $blocks[$key][$branch] = $this->with($blocks[$key][$branch], $rule);
@@ -81,6 +82,9 @@ final readonly class ValueConditionBuilder
      * or is absent where its absence matches, keyed by the field, the values
      * and whether it must be sent; null when the condition never holds.
      *
+     * Only a rule comparing values may match an absent field, and only when one
+     * of them is null.
+     *
      * @param  ValueRule  $rule
      * @param  array<array-key, mixed>  $properties
      * @param  array<array-key, list<string>>  $tokens
@@ -88,11 +92,16 @@ final readonly class ValueConditionBuilder
      */
     private function condition(array $rule, array $properties, array $tokens): ?array
     {
-        $other    = $rule['other'];
-        $boolean  = in_array('boolean', $tokens[$other] ?? [], true);
-        $schema   = $properties[$other];
-        $matching = $this->values->matching(is_array($schema) ? $schema : [], $rule['values'], $boolean);
-        $present  = $rule['rule'] === 'required_if' || !$this->values->matches(null, $rule['values'], $boolean);
+        $other      = $rule['other'];
+        $comparison = $rule['definition']['comparison'];
+        $boolean    = in_array('boolean', $tokens[$other] ?? [], true);
+        $schema     = is_array($properties[$other]) ? $properties[$other] : [];
+        $present    = $comparison !== 'values' || !$this->values->matches(null, $rule['values'], $boolean);
+
+        $matching = match ($comparison) {
+            'accepted', 'declined' => $this->values->accepting($schema, $comparison),
+            default                => $this->values->matching($schema, $rule['values'], $boolean),
+        };
 
         if ($matching === [] && $present) {
             return null;
@@ -146,7 +155,7 @@ final readonly class ValueConditionBuilder
      */
     private function with(array $branch, array $rule): array
     {
-        $kind = str_starts_with($rule['rule'], 'required') ? 'required' : 'prohibited';
+        $kind = $rule['definition']['effect'];
 
         if (!in_array($rule['field'], $branch[$kind], true)) {
             $branch[$kind][] = $rule['field'];

@@ -136,8 +136,7 @@ final readonly class FieldPresence
                 'required', 'present', 'accepted', 'declined' => true,
                 'required_without'                            => $absent !== [],
                 'required_without_all'                        => count($absent) === count($arguments),
-                'required_unless'                             => $missing($arguments[0]) && !$this->values->matches(null, array_slice($arguments, 1), false),
-                default                                       => false,
+                default                                       => $missing($arguments[0]) && $this->demandsWhenAbsent($rule, array_slice($arguments, 1)),
             };
 
             if ($demands) {
@@ -146,6 +145,25 @@ final readonly class FieldPresence
         }
 
         return false;
+    }
+
+    /**
+     * Determine whether a rule on another field's value requires its field
+     * while that field is absent.
+     *
+     * @param  string  $rule
+     * @param  list<string>  $values
+     * @return bool
+     */
+    private function demandsWhenAbsent(string $rule, array $values): bool
+    {
+        $definition = ValuePresenceRules::of($rule);
+
+        if ($definition === null || $definition['effect'] !== 'required' || $definition['comparison'] !== 'values') {
+            return false;
+        }
+
+        return ($definition['branch'] === 'then') === $this->values->matches(null, $values, false);
     }
 
     /**
