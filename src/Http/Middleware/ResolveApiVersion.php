@@ -108,8 +108,8 @@ final readonly class ResolveApiVersion
     }
 
     /**
-     * Determine whether the route sits in the given middleware group, through
-     * any group nesting it, unless the route excludes it.
+     * Determine whether the route sits in the given middleware group, directly
+     * or through a group nesting it, and does not exclude it either way.
      *
      * @param  \Illuminate\Routing\Route  $route
      * @param  string  $group
@@ -117,31 +117,34 @@ final readonly class ResolveApiVersion
      */
     private function isInGroup(Route $route, string $group): bool
     {
-        if (in_array($group, $route->excludedMiddleware(), true)) {
-            return false;
-        }
+        return isset($this->expand($route->middleware())[$group])
+            && !isset($this->expand($route->excludedMiddleware())[$group]);
+    }
 
-        $groups  = $this->router->getMiddlewareGroups();
-        $pending = $route->middleware();
-        $seen    = [];
+    /**
+     * Expand the middleware names through every group they nest.
+     *
+     * @param  array<array-key, mixed>  $names
+     * @return array<string, true>
+     */
+    private function expand(array $names): array
+    {
+        $groups   = $this->router->getMiddlewareGroups();
+        $expanded = [];
 
-        while ($pending !== []) {
+        while ($names !== []) {
 
-            $name = array_shift($pending);
+            $name = array_shift($names);
 
-            if ($name === $group) {
-                return true;
-            }
-
-            if (!is_string($name) || isset($seen[$name])) {
+            if (!is_string($name) || isset($expanded[$name])) {
                 continue;
             }
 
-            $seen[$name] = true;
-            $pending     = [...$pending, ...$groups[$name] ?? []];
+            $expanded[$name] = true;
+            $names           = [...$names, ...$groups[$name] ?? []];
         }
 
-        return false;
+        return $expanded;
     }
 
     /**
@@ -244,7 +247,7 @@ final readonly class ResolveApiVersion
         $response->headers->set($header, $version->date);
         $response->setVary($header, false);
 
-        if (!$named && ($response->headers->hasCacheControlDirective('public') || !$response->headers->hasCacheControlDirective('private'))) {
+        if (!$named && ($response->headers->hasCacheControlDirective('public') || $response->headers->getCacheControlDirective('private') !== true)) {
             $response->setPrivate();
         }
 

@@ -205,8 +205,8 @@ final readonly class ApiVersionRegistry
         }
 
         foreach ($changes as $index => $change) {
-            if (!is_string($change) || !is_subclass_of($change, VersionChange::class)) {
-                throw self::refused($key . '.' . $index, 'a VersionChange class', $change);
+            if (!is_string($change) || !is_subclass_of($change, VersionChange::class) || (new \ReflectionClass($change))->isAbstract()) {
+                throw self::refused($key . '.' . $index, 'a concrete VersionChange class', $change);
             }
         }
 

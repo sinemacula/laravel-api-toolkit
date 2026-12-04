@@ -1367,13 +1367,14 @@ listed under the version that introduces it in `api-toolkit.versioning.versions`
 ],
 ```
 
-Each date is a real `Y-m-d` day after the one before it, each change a `VersionChange` listed once, and the oldest
-version lists none. A version dated after today (UTC) is staged: it cannot be selected yet. `retired` keeps a version
-listed so it answers `410` rather than `400`; reaching `sunset_at` does not retire it.
+Each date is a real `Y-m-d` day after the one before it, each change a concrete `VersionChange` listed once, and the
+oldest version lists none. A version dated after today (UTC) is staged: it cannot be selected yet. `retired` keeps a
+version listed so it answers `410` rather than `400`; reaching `sunset_at` does not retire it.
 
 **Selection** - the middleware is pushed onto the global stack immediately before `ParseApiQuery` and negotiates only
-routes in `api-toolkit.versioning.group` (`api`), including through nested groups, unless the route excludes it with
-`withoutMiddleware()`. Other routes, unmatched requests, a `405` and CORS preflights pass untouched. The version is:
+routes in `api-toolkit.versioning.group` (`api`), directly or through nested groups, unless the route excludes that
+group or one nesting it with `withoutMiddleware()`; middleware a controller declares is not read. Other routes,
+unmatched requests, a `405` and CORS preflights pass untouched. The version is:
 
 1. the `Api-Version` header (`api-toolkit.versioning.header`), else
 2. the version a bound `ResolvesPinnedApiVersion` returns for the caller, else

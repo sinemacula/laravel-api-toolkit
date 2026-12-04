@@ -73,6 +73,8 @@ final class ResolveApiVersionTest extends TestCase
         Route::middleware('api')->get('/reports/archive', [TestingController::class, 'legacy']);
         Route::middleware('partner')->get('/partners', static fn (): string => 'partners');
         Route::middleware('api')->withoutMiddleware('api')->get('/open', static fn (): string => 'open');
+        Route::middleware('partner')->withoutMiddleware('partner')->get('/partners/open', static fn (): string => 'open');
+        Route::middleware(['api', 'partner'])->withoutMiddleware('partner')->get('/partners/closed', static fn (): string => 'closed');
         Route::middleware('web')->get('/home', static fn (): string => 'home');
         Route::middleware(['web', 'api'])->get('/dashboard', static fn (): string => 'dashboard');
         Route::middleware('cycle')->get('/cycle', static fn (): string => 'cycle');
@@ -188,7 +190,26 @@ final class ResolveApiVersionTest extends TestCase
         $response = $this->handle($this->request('/users'), static fn (): SymfonyResponse => new Response('', 200, ['Cache-Control' => 's-maxage=60']));
 
         self::assertSame('2027-03-01', $response->headers->get('Api-Version'));
-        self::assertTrue($response->headers->hasCacheControlDirective('private'));
+        self::assertTrue($response->headers->getCacheControlDirective('private'));
+    }
+
+    /**
+     * Test that a response private only in some of its headers is made wholly
+     * private when its version did not come from the header.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    public function testQualifiedPrivateResponseIsMadeWhollyPrivate(): void
+    {
+        Config::set('api-toolkit.versioning.fallback', '2027-03-01');
+
+        $response = $this->handle($this->request('/users'), static fn (): SymfonyResponse => new Response('', 200, ['Cache-Control' => 'private="Set-Cookie", max-age=60']));
+
+        self::assertSame('max-age=60, private', $response->headers->get('Cache-Control'));
     }
 
     /**
@@ -307,6 +328,28 @@ final class ResolveApiVersionTest extends TestCase
     }
 
     /**
+     * Test that a fallback naming an unpublished or staged version is a server
+     * fault, not the client's.
+     *
+     * @param  string  $date
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    #[DataProvider('unreleasedAssignmentProvider')]
+    public function testUnreleasedFallbackIsAServerFault(string $date): void
+    {
+        Config::set('api-toolkit.versioning.fallback', $date);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(sprintf('The API version [%s] assigned to a request is not a released, published version.', $date));
+
+        $this->handle($this->request('/users'));
+    }
+
+    /**
      * Provide requests that do not negotiate a version.
      *
      * @return iterable<string, array{string, string, array<string, string>}>
@@ -316,6 +359,8 @@ final class ResolveApiVersionTest extends TestCase
         yield 'a web route' => ['GET', '/home', []];
         yield 'a route in no group' => ['GET', '/up', []];
         yield 'a route excluding the group' => ['GET', '/open', []];
+        yield 'a route excluding the group nesting it' => ['GET', '/partners/open', []];
+        yield 'a route naming the group and excluding a group nesting it' => ['GET', '/partners/closed', []];
         yield 'a route in groups nesting each other' => ['GET', '/cycle', []];
         yield 'an unmatched path' => ['GET', '/missing', []];
         yield 'a method the route does not allow' => ['GET', '/imports', []];

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use Tests\Concerns\AssertsRefusedSettings;
+use Tests\Fixtures\Versioning\AbstractFieldChange;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
 use Tests\Fixtures\Versioning\RenameUserName;
 use Tests\TestCase;
@@ -110,12 +111,17 @@ final class ApiVersionRegistryTest extends TestCase
 
         yield 'a change that is not a VersionChange' => [
             [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [RenameUserName::class, \stdClass::class]]],
-            'The ' . self::KEY . '.1.changes.1 setting must be a VersionChange class; [\'stdClass\'] given.',
+            'The ' . self::KEY . '.1.changes.1 setting must be a concrete VersionChange class; [\'stdClass\'] given.',
+        ];
+
+        yield 'an abstract change' => [
+            [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [AbstractFieldChange::class]]],
+            'The ' . self::KEY . '.1.changes.0 setting must be a concrete VersionChange class; [\'' . AbstractFieldChange::class . '\'] given.',
         ];
 
         yield 'a change that is not a string' => [
             [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [new RenameUserName]]],
-            'The ' . self::KEY . '.1.changes.0 setting must be a VersionChange class; [' . RenameUserName::class . '] given.',
+            'The ' . self::KEY . '.1.changes.0 setting must be a concrete VersionChange class; [' . RenameUserName::class . '] given.',
         ];
 
         yield 'a change listed twice' => [
