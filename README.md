@@ -1416,7 +1416,7 @@ final class RemoveLegacyExport extends VersionChange
 **Behaviour gates** - reshaping a response cannot undo a side effect, so a change in what an action does is gated:
 
 ```php
-if (ApiVersion::current()->before('2027-03-01')) {
+if (ApiVersion::current()->isBefore('2027-03-01')) {
     // the older behaviour
 }
 ```
@@ -1425,8 +1425,8 @@ A gate naming an unpublished date throws, and `ApiVersion::current()` throws out
 command or other caller sets one with `ApiVersion::using('2027-03-01', fn () => ...)`, which accepts staged and retired
 versions.
 
-**Testing** - `SineMacula\ApiToolkit\Testing\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a feature
-test's requests.
+**Testing** - `SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a
+feature test's requests.
 
 ### Schema Introspection and OpenAPI Export
 

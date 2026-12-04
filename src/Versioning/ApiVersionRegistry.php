@@ -10,6 +10,15 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 /**
  * The published API versions, oldest first.
  *
+ * @phpstan-type Entry array{
+ *     date: string,
+ *     changes: list<class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>>,
+ *     deprecated_at: string|null,
+ *     sunset_at: string|null,
+ *     guide: string|null,
+ *     retired: bool,
+ * }
+ *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
@@ -30,7 +39,7 @@ final readonly class ApiVersionRegistry
     /**
      * Constructor.
      *
-     * @param  list<array{date: string, changes: list<class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>>, deprecated_at: string|null, sunset_at: string|null, guide: string|null, retired: bool}>  $entries
+     * @param  list<Entry>  $entries
      */
     private function __construct(array $entries)
     {
@@ -104,18 +113,9 @@ final readonly class ApiVersionRegistry
      */
     public function changesThrough(ApiVersion $version): array
     {
-        $changes = [];
+        $through = array_filter($this->versions, static fn (ApiVersion $published): bool => $published->date <= $version->date);
 
-        foreach ($this->versions as $published) {
-
-            if ($published->date > $version->date) {
-                break;
-            }
-
-            $changes = [...$changes, ...$published->changes];
-        }
-
-        return $changes;
+        return array_merge(...array_column($through, 'changes'));
     }
 
     /**
@@ -124,7 +124,7 @@ final readonly class ApiVersionRegistry
      * @param  string  $key
      * @param  mixed  $version
      * @param  string|null  $previous
-     * @return array{date: string, changes: list<class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>>, deprecated_at: string|null, sunset_at: string|null, guide: string|null, retired: bool}
+     * @return Entry
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
      */
@@ -166,7 +166,7 @@ final readonly class ApiVersionRegistry
     {
         $deprecatedAt = self::nullableDate($key . '.deprecated_at', $version['deprecated_at'] ?? null);
         $sunsetAt     = self::nullableDate($key . '.sunset_at', $version['sunset_at'] ?? null);
-        $guide        = $version['guide'] ?? null;
+        $guide        = $version['guide']   ?? null;
         $retired      = $version['retired'] ?? false;
 
         if ($deprecatedAt !== null && $sunsetAt !== null && $sunsetAt < $deprecatedAt) {

@@ -100,7 +100,7 @@ final readonly class ResolveApiVersion
 
         try {
             $route = $this->router->getRoutes()->match($request);
-        } catch (NotFoundHttpException|MethodNotAllowedHttpException) {
+        } catch (MethodNotAllowedHttpException|NotFoundHttpException) {
             return null;
         }
 
@@ -215,7 +215,7 @@ final readonly class ResolveApiVersion
      */
     private function isRemoved(ApiVersionRegistry $registry, ApiVersion $version, Route $route): bool
     {
-        $operation = array_filter([$route->getName(), ltrim($route->getActionName(), '\\')]);
+        $operation = [$route->getName(), ltrim($route->getActionName(), '\\')];
 
         foreach ($registry->changesThrough($version) as $change) {
             if (array_intersect($operation, $this->container->make($change)->removesOperations()) !== []) {

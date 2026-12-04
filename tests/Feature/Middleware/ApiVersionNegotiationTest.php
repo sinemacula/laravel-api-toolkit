@@ -15,7 +15,7 @@ use SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException;
 use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
 use SineMacula\ApiToolkit\Http\Middleware\ResolveApiVersion;
 use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
-use SineMacula\ApiToolkit\Testing\InteractsWithApiVersions;
+use SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
@@ -37,8 +37,7 @@ use Tests\TestCase;
 #[CoversTrait(InteractsWithApiVersions::class)]
 final class ApiVersionNegotiationTest extends TestCase
 {
-    use InteractsWithApiVersions;
-    use RegistersApiExceptionHandler;
+    use InteractsWithApiVersions, RegistersApiExceptionHandler;
 
     /**
      * Set up api routes reading the version in effect, one of them removed by

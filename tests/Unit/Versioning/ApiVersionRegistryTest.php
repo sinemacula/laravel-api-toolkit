@@ -28,6 +28,9 @@ final class ApiVersionRegistryTest extends TestCase
     /** @var string The full key the versions are listed under */
     private const string KEY = 'api-toolkit.versioning.versions';
 
+    /** @var string A migration guide, its scheme in capitals */
+    private const string GUIDE = 'HTTPS://example.com/migrating';
+
     /**
      * Provide registries the toolkit refuses, with the refusal naming the key.
      *
@@ -68,6 +71,11 @@ final class ApiVersionRegistryTest extends TestCase
         yield 'a date with a trailing newline' => [
             [['date' => "2026-01-01\n"]],
             'The ' . self::KEY . ".0.date setting must be a Y-m-d date; ['2026-01-01\n'] given.",
+        ];
+
+        yield 'a date with a leading digit' => [
+            [['date' => '12026-01-01']],
+            'The ' . self::KEY . '.0.date setting must be a Y-m-d date; [\'12026-01-01\'] given.',
         ];
 
         yield 'an impossible date' => [
@@ -111,7 +119,11 @@ final class ApiVersionRegistryTest extends TestCase
         ];
 
         yield 'a change listed twice' => [
-            [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [RenameUserName::class]], ['date' => '2028-01-01', 'changes' => [RemoveLegacyReports::class, RenameUserName::class]]],
+            [
+                ['date' => '2026-01-01'],
+                ['date' => '2027-01-01', 'changes' => [RenameUserName::class]],
+                ['date' => '2028-01-01', 'changes' => [RemoveLegacyReports::class, RenameUserName::class]],
+            ],
             'The ' . self::KEY . '.2.changes.1 setting must be a change not already listed at ' . self::KEY . '.1.changes.0; [\'' . RenameUserName::class . '\'] given.',
         ];
 
@@ -138,6 +150,11 @@ final class ApiVersionRegistryTest extends TestCase
         yield 'a guide of another scheme' => [
             [['date' => '2026-01-01', 'guide' => 'ftp://example.com/migrating']],
             'The ' . self::KEY . '.0.guide setting must be an absolute http or https URL, or null; [\'ftp://example.com/migrating\'] given.',
+        ];
+
+        yield 'a guide of a scheme ending in http' => [
+            [['date' => '2026-01-01', 'guide' => 'xhttps://example.com/migrating']],
+            'The ' . self::KEY . '.0.guide setting must be an absolute http or https URL, or null; [\'xhttps://example.com/migrating\'] given.',
         ];
 
         yield 'a guide that is not a URL' => [
@@ -179,15 +196,14 @@ final class ApiVersionRegistryTest extends TestCase
     public function testVersionsReadBackWithTheirLifecycle(): void
     {
         $registry = ApiVersionRegistry::from([
-            ['date' => '2026-01-01', 'changes' => [], 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-01-01', 'guide' => 'HTTPS://example.com/migrating', 'retired' => true],
+            ['date' => '2026-01-01', 'changes' => [], 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-01-01', 'guide' => self::GUIDE, 'retired' => true],
             ['date' => '2027-03-01', 'changes' => [RenameUserName::class, RemoveLegacyReports::class]],
+            ['date' => '2028-02-29', 'deprecated_at' => '2029-01-01'],
         ]);
 
-        $oldest = $registry->get('2026-01-01');
-        $newest = $registry->get('2027-03-01');
-
-        self::assertSame(['2026-01-01', [], '2027-01-01', '2027-01-01', 'HTTPS://example.com/migrating', true], [$oldest->date, $oldest->changes, $oldest->deprecatedAt, $oldest->sunsetAt, $oldest->guide, $oldest->retired]);
-        self::assertSame(['2027-03-01', [RenameUserName::class, RemoveLegacyReports::class], null, null, null, false], [$newest->date, $newest->changes, $newest->deprecatedAt, $newest->sunsetAt, $newest->guide, $newest->retired]);
+        self::assertSame(['2026-01-01', [], '2027-01-01', '2027-01-01', self::GUIDE, true], $this->read($registry, '2026-01-01'));
+        self::assertSame(['2027-03-01', [RenameUserName::class, RemoveLegacyReports::class], null, null, null, false], $this->read($registry, '2027-03-01'));
+        self::assertSame(['2028-02-29', [], '2029-01-01', null, null, false], $this->read($registry, '2028-02-29'));
     }
 
     /**
@@ -235,5 +251,20 @@ final class ApiVersionRegistryTest extends TestCase
     public function testEmptyRegistryPublishesNoVersion(): void
     {
         self::assertNull(ApiVersionRegistry::from([])->find('2026-01-01'));
+    }
+
+    /**
+     * Read the date, changes and lifecycle of the version published under the
+     * given date.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersionRegistry  $registry
+     * @param  string  $date
+     * @return array{string, list<class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>>, string|null, string|null, string|null, bool}
+     */
+    private function read(ApiVersionRegistry $registry, string $date): array
+    {
+        $version = $registry->get($date);
+
+        return [$version->date, $version->changes, $version->deprecatedAt, $version->sunsetAt, $version->guide, $version->retired];
     }
 }

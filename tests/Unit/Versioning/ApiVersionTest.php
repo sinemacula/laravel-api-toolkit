@@ -33,9 +33,9 @@ final class ApiVersionTest extends TestCase
         $registry = $this->registry();
         $version  = $registry->get('2027-03-01');
 
-        self::assertSame([false, true], [$version->before('2026-01-01'), $version->atLeast('2026-01-01')]);
-        self::assertSame([false, true], [$version->before('2027-03-01'), $version->atLeast('2027-03-01')]);
-        self::assertSame([true, false], [$version->before('2028-01-01'), $version->atLeast('2028-01-01')]);
+        self::assertSame([false, true], [$version->isBefore('2026-01-01'), $version->isAtLeast('2026-01-01')]);
+        self::assertSame([false, true], [$version->isBefore('2027-03-01'), $version->isAtLeast('2027-03-01')]);
+        self::assertSame([true, false], [$version->isBefore('2028-01-01'), $version->isAtLeast('2028-01-01')]);
     }
 
     /**
@@ -51,21 +51,21 @@ final class ApiVersionTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('No API version is published as [2027-03-02].');
 
-        $version->atLeast('2027-03-02');
+        $version->isAtLeast('2027-03-02');
     }
 
     /**
-     * Test that the before gate fails on an unpublished date too.
+     * Test that the isBefore gate fails on an unpublished date too.
      *
      * @return void
      */
-    public function testBeforeGateOnAnUnpublishedDateFails(): void
+    public function testIsBeforeGateOnAnUnpublishedDateFails(): void
     {
         $version = $this->registry()->get('2027-03-01');
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $version->before('2027-02-30');
+        $version->isBefore('2027-02-30');
     }
 
     /**
@@ -114,10 +114,10 @@ final class ApiVersionTest extends TestCase
     {
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-03-01']]);
 
-        self::assertNull(ApiVersion::find());
+        $outside = ApiVersion::find();
+        $date    = ApiVersion::using('2026-01-01', static fn (): string => ApiVersion::current()->date);
 
-        $date = ApiVersion::using('2026-01-01', static fn (): string => ApiVersion::current()->date);
-
+        self::assertNull($outside);
         self::assertSame('2026-01-01', $date);
 
         $request = Request::create('/');

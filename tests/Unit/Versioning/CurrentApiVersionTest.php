@@ -124,15 +124,14 @@ final class CurrentApiVersionTest extends TestCase
     {
         $current = new CurrentApiVersion;
 
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Failed.');
+
         try {
             $current->using('2027-03-01', static fn () => throw new \RuntimeException('Failed.'));
-        } catch (\RuntimeException) {
+        } finally {
             self::assertNull($current->find());
-
-            return;
         }
-
-        self::fail('The callback did not fail.');
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Http\Response;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
@@ -62,14 +63,21 @@ final class ResolveApiVersionTest extends TestCase
         $router = $this->router();
 
         $router->middlewareGroup('partner', ['api']);
-        $router->middleware('api')->get('/users', static fn (): string => 'users')->name('users.index');
-        $router->middleware('api')->post('/imports', static fn (): string => 'imported');
-        $router->middleware('api')->get('/reports/legacy', static fn (): string => 'legacy')->name('reports.legacy');
-        $router->middleware('api')->get('/reports/archive', [TestingController::class, 'legacy']);
-        $router->middleware('partner')->get('/partners', static fn (): string => 'partners');
-        $router->middleware('api')->withoutMiddleware('api')->get('/open', static fn (): string => 'open');
-        $router->middleware('web')->get('/home', static fn (): string => 'home');
-        $router->get('/up', static fn (): string => 'up');
+        $router->middlewareGroup('cycle', ['loop']);
+        $router->middlewareGroup('loop', ['cycle']);
+        $router->middlewareGroup('admin', ['web', 'web', 'api']);
+        Route::middleware('api')->get('/users', static fn (): string => 'users')->name('users.index');
+        Route::middleware('api')->options('/users', static fn (): string => 'options');
+        Route::middleware('api')->post('/imports', static fn (): string => 'imported');
+        Route::middleware('api')->get('/reports/legacy', static fn (): string => 'legacy')->name('reports.legacy');
+        Route::middleware('api')->get('/reports/archive', [TestingController::class, 'legacy']);
+        Route::middleware('partner')->get('/partners', static fn (): string => 'partners');
+        Route::middleware('api')->withoutMiddleware('api')->get('/open', static fn (): string => 'open');
+        Route::middleware('web')->get('/home', static fn (): string => 'home');
+        Route::middleware(['web', 'api'])->get('/dashboard', static fn (): string => 'dashboard');
+        Route::middleware('cycle')->get('/cycle', static fn (): string => 'cycle');
+        Route::middleware('admin')->get('/admin', static fn (): string => 'admin');
+        Route::get('/up', static fn (): string => 'up');
     }
 
     /**
@@ -77,12 +85,15 @@ final class ResolveApiVersionTest extends TestCase
      * names it on the response, merged into Vary.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testHeaderSelectsTheVersion(): void
     {
-        $response = $this->handle($this->request('/users', '2027-03-01'), static function (Request $request): SymfonyResponse {
-            return new Response(ApiVersion::current()->date, 200, ['Vary' => 'Origin', 'Cache-Control' => 'public, max-age=60']);
-        });
+        $headers  = ['Vary' => 'Origin', 'Cache-Control' => 'public, max-age=60'];
+        $response = $this->handle($this->request('/users', '2027-03-01'), static fn (): SymfonyResponse => new Response(ApiVersion::current()->date, 200, $headers));
 
         self::assertSame('2027-03-01', $response->getContent());
         self::assertSame('2027-03-01', $response->headers->get('Api-Version'));
@@ -95,6 +106,10 @@ final class ResolveApiVersionTest extends TestCase
      * Test that the version is read from the configured header.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testVersionIsReadFromTheConfiguredHeader(): void
     {
@@ -114,6 +129,10 @@ final class ResolveApiVersionTest extends TestCase
      * consulted.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testHeaderWinsOverThePinnedVersion(): void
     {
@@ -131,6 +150,10 @@ final class ResolveApiVersionTest extends TestCase
      * caches.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testPinnedVersionIsUsedWithoutTheHeader(): void
     {
@@ -151,6 +174,10 @@ final class ResolveApiVersionTest extends TestCase
      * from shared caches.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testFallbackIsUsedWithoutTheHeaderOrAPin(): void
     {
@@ -169,6 +196,10 @@ final class ResolveApiVersionTest extends TestCase
      * when the version was not named.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testPrivateResponseKeepsItsCachePolicy(): void
     {
@@ -259,6 +290,10 @@ final class ResolveApiVersionTest extends TestCase
      *
      * @param  string  $date
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     #[DataProvider('unreleasedAssignmentProvider')]
     public function testUnreleasedPinIsAServerFault(string $date): void
@@ -281,6 +316,7 @@ final class ResolveApiVersionTest extends TestCase
         yield 'a web route' => ['GET', '/home', []];
         yield 'a route in no group' => ['GET', '/up', []];
         yield 'a route excluding the group' => ['GET', '/open', []];
+        yield 'a route in groups nesting each other' => ['GET', '/cycle', []];
         yield 'an unmatched path' => ['GET', '/missing', []];
         yield 'a method the route does not allow' => ['GET', '/imports', []];
         yield 'a CORS preflight' => ['OPTIONS', '/users', ['HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET']];
@@ -294,6 +330,10 @@ final class ResolveApiVersionTest extends TestCase
      * @param  string  $uri
      * @param  array<string, string>  $server
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     #[DataProvider('unnegotiatedRequestProvider')]
     public function testRequestOutsideTheGroupPassesUntouched(string $method, string $uri, array $server): void
@@ -312,20 +352,59 @@ final class ResolveApiVersionTest extends TestCase
      * Test that an OPTIONS request that is not a preflight is negotiated.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testOptionsRequestThatIsNotAPreflightIsNegotiated(): void
     {
-        $this->router()->middleware('api')->options('/users', static fn (): string => 'options');
-
         $response = $this->handle(Request::create('/users', 'OPTIONS', server: ['HTTP_API_VERSION' => '2027-03-01']));
 
         self::assertSame('2027-03-01', $response->headers->get('Api-Version'));
     }
 
     /**
+     * Test that a request asking for a preflight's header by another method is
+     * negotiated.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    public function testPreflightHeaderOnAnotherMethodIsNegotiated(): void
+    {
+        $response = $this->handle(Request::create('/users', server: ['HTTP_API_VERSION' => '2027-03-01', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET']));
+
+        self::assertSame('2027-03-01', $response->headers->get('Api-Version'));
+    }
+
+    /**
+     * Test that a route naming the versioned group after another group, even
+     * one listed twice, is negotiated.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    public function testRouteNamingTheGroupAfterAnotherIsNegotiated(): void
+    {
+        self::assertSame('2027-03-01', $this->handle($this->request('/dashboard', '2027-03-01'))->headers->get('Api-Version'));
+        self::assertSame('2027-03-01', $this->handle($this->request('/admin', '2027-03-01'))->headers->get('Api-Version'));
+    }
+
+    /**
      * Test that a route in a group nesting the versioned group is negotiated.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testRouteInANestingGroupIsNegotiated(): void
     {
@@ -338,6 +417,10 @@ final class ResolveApiVersionTest extends TestCase
      * Test that a route is negotiated in whichever group is configured.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testConfiguredGroupIsNegotiated(): void
     {
@@ -352,12 +435,15 @@ final class ResolveApiVersionTest extends TestCase
      * sunset and the migration guide beside any existing link.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testDeprecatedVersionAnnouncesItsLifecycle(): void
     {
-        $response = $this->handle($this->request('/users', '2026-06-01'), static function (): SymfonyResponse {
-            return new Response('', 200, ['Link' => '<https://example.com/users?page=2>; rel="next"']);
-        });
+        $headers  = ['Link' => '<https://example.com/users?page=2>; rel="next"'];
+        $response = $this->handle($this->request('/users', '2026-06-01'), static fn (): SymfonyResponse => new Response('', 200, $headers));
 
         self::assertSame('@1798761600', $response->headers->get('Deprecation'));
         self::assertSame('Wed, 01 Dec 2027 00:00:00 GMT', $response->headers->get('Sunset'));
@@ -369,6 +455,10 @@ final class ResolveApiVersionTest extends TestCase
      * without a sunset or guide it does not declare.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testScheduledDeprecationIsAnnouncedAhead(): void
     {
@@ -384,6 +474,10 @@ final class ResolveApiVersionTest extends TestCase
      * deprecation or guide.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testUndeprecatedVersionAnnouncesNoDeprecation(): void
     {
@@ -415,6 +509,10 @@ final class ResolveApiVersionTest extends TestCase
      * @param  string  $uri
      * @param  string  $date
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     #[DataProvider('removedOperationProvider')]
     public function testRemovedOperationIsNotFound(string $uri, string $date): void
@@ -430,6 +528,10 @@ final class ResolveApiVersionTest extends TestCase
      * removal.
      *
      * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     public function testRemovedOperationIsServedBeforeItsRemoval(): void
     {
@@ -483,6 +585,8 @@ final class ResolveApiVersionTest extends TestCase
              * @param  \Closure(\Illuminate\Http\Request): (string|null)  $resolve
              */
             public function __construct(
+
+                /** Resolves the pinned version of a request */
                 private \Closure $resolve,
             ) {}
 
@@ -492,6 +596,7 @@ final class ResolveApiVersionTest extends TestCase
              * @param  \Illuminate\Http\Request  $request
              * @return string|null
              */
+            #[\Override]
             public function resolve(Request $request): ?string
             {
                 return ($this->resolve)($request);
@@ -505,6 +610,10 @@ final class ResolveApiVersionTest extends TestCase
      * @param  \Illuminate\Http\Request  $request
      * @param  (\Closure(\Illuminate\Http\Request): \Symfony\Component\HttpFoundation\Response)|null  $next
      * @return \Symfony\Component\HttpFoundation\Response
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
      */
     private function handle(Request $request, ?\Closure $next = null): SymfonyResponse
     {

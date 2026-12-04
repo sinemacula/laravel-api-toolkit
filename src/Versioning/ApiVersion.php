@@ -112,7 +112,7 @@ final readonly class ApiVersion
      *
      * @throws \InvalidArgumentException
      */
-    public function before(string $date): bool
+    public function isBefore(string $date): bool
     {
         return $this->date < $this->registry->get($date)->date;
     }
@@ -125,7 +125,7 @@ final readonly class ApiVersion
      *
      * @throws \InvalidArgumentException
      */
-    public function atLeast(string $date): bool
+    public function isAtLeast(string $date): bool
     {
         return $this->date >= $this->registry->get($date)->date;
     }

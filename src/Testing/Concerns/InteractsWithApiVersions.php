@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace SineMacula\ApiToolkit\Testing;
+namespace SineMacula\ApiToolkit\Testing\Concerns;
 
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 

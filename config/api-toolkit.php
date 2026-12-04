@@ -297,10 +297,7 @@ return [
 
         'fallback' => null,
 
-        'versions' => [
-            // e.g. ['date' => '2026-01-01'],
-            //      ['date' => '2027-03-01', 'changes' => [RenameName::class]]
-        ],
+        'versions' => [],
 
     ],
 

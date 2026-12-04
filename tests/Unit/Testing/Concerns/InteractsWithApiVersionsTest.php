@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-namespace Tests\Unit\Testing;
+namespace Tests\Unit\Testing\Concerns;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\CoversTrait;
-use SineMacula\ApiToolkit\Testing\InteractsWithApiVersions;
+use SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions;
 use Tests\TestCase;
 
 /**
