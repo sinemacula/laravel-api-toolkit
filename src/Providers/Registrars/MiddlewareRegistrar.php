@@ -142,9 +142,11 @@ final readonly class MiddlewareRegistrar
             $router->aliasMiddleware($alias, $middleware);
         }
 
-        if (!array_key_exists('idempotent', $aliases)) {
-            $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
+        if (array_key_exists('idempotent', $aliases)) {
+            return;
         }
+
+        $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
     }
 
     /**

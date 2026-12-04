@@ -149,8 +149,8 @@ final class MiddlewareRegistrarTest extends TestCase
     }
 
     /**
-     * Test that the router's own groups and aliases survive the priority update,
-     * which syncs the kernel's over them.
+     * Test that the router's own groups and aliases survive the priority
+     * update, which syncs the kernel's over them.
      *
      * @return void
      */
