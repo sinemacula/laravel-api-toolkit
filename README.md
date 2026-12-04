@@ -1456,13 +1456,14 @@ middleware, a denied one behind an authorization check (a `can:` gate, an `#[Aut
 `AuthorizedController` resource action, or an action marked `#[CustomAuthorization]`), a missing record when the route
 binds a parameter, a validation failure when the operation accepts a request body or the toolkit's query parameters, a
 refusal behind a rate limit, a missing `If-Match` on a `PUT`, `PATCH` or `DELETE` behind `RequireIfMatch`, a body that
-is not JSON on a `POST`, `PUT` or `PATCH` behind `RequireJsonBody`, and an unhandled exception always. Each is
-documented as the exception map renders it: by default a `400`, `401`, `403`, `404`, `415`, `422`, `428`, `429` and
-`500`. A list operation also documents the query cost refusal under `422` while any query cost cap is enabled. The
-unhandled exception is looked up as a `Throwable`, so a `Throwable` key changes it and a narrower catch-all such as
-`RuntimeException` does not. A denial with a status of its own is documented only where the route already lists the
-error that status stands for, as a path with parameters does for `denyAsNotFound()`. Middleware is read as the router
-resolves it, so a guard or limit applied through a group counts and one removed with `withoutMiddleware()` does not.
+is not JSON on a `POST`, `PUT` or `PATCH` behind `RequireJsonBody` that documents a request body, and an unhandled
+exception always. Each is documented as the exception map renders it: by default a `400`, `401`, `403`, `404`, `415`,
+`422`, `428`, `429` and `500`. A list operation also documents the query cost refusal under `422` while any query cost
+cap is enabled. The unhandled exception is looked up as a `Throwable`, so a `Throwable` key changes it and a narrower
+catch-all such as `RuntimeException` does not. A denial with a status of its own is documented only where the route
+already lists the error that status stands for, as a path with parameters does for `denyAsNotFound()`. Middleware is
+read as the router resolves it, so a guard or limit applied through a group counts and one removed with
+`withoutMiddleware()` does not.
 
 Each `ApiException` subclass named in the `@throws` tags of the action, or of the `handle()` (else `__invoke()`) of any
 middleware the route runs, read as the router resolves it, is added under its status too; other throwables in those tags
