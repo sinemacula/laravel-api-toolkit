@@ -15,7 +15,8 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\RequestSchema;
  * FormRequest, and a directive naming the plain input. The resolver must
  * document a byte-identical body from each, which is the flow-parity oracle.
  * The plain input and the directive validate the request themselves, as an
- * application must.
+ * application must. A sign-in action validates a plain input whose fields
+ * depend on the value of another.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -61,5 +62,17 @@ final class ParityRequestBodyController
     public function attribute(Request $request): void
     {
         $request->validate(ParityInput::rules());
+    }
+
+    /**
+     * Sign in with the method the type-hinted plain input names.
+     *
+     * @param  \Tests\Fixtures\OpenApi\SignInRequestInput  $input
+     * @param  \Illuminate\Http\Request  $request
+     * @return void
+     */
+    public function signIn(SignInRequestInput $input, Request $request): void
+    {
+        $request->validate($input::rules());
     }
 }

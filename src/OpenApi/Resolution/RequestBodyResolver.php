@@ -83,6 +83,9 @@ final readonly class RequestBodyResolver
     /**
      * Determine whether the schema refuses an empty body.
      *
+     * An empty body takes a condition's else branch when its if requires a
+     * field, and its then branch otherwise.
+     *
      * @param  array<array-key, mixed>  $schema
      * @return bool
      */
@@ -98,8 +101,15 @@ final readonly class RequestBodyResolver
         /** @var list<array<array-key, mixed>> $allOf */
         $allOf = $schema['allOf'] ?? [];
 
+        /** @var array{required?: list<string>} $condition */
+        $condition = $schema['if'] ?? [];
+
+        /** @var array<array-key, mixed> $branch */
+        $branch = $schema[($condition['required'] ?? []) === [] ? 'then' : 'else'] ?? [];
+
         return ($anyOf !== [] && array_filter($anyOf, fn (array $branch): bool => !$this->demandsBody($branch)) === [])
-            || array_filter($allOf, $this->demandsBody(...)) !== [];
+            || array_filter($allOf, $this->demandsBody(...)) !== []
+            || ($branch !== [] && $this->demandsBody($branch));
     }
 
     /**

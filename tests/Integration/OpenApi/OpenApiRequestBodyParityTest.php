@@ -85,6 +85,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         Route::post('payload', [ParityRequestBodyController::class, 'payload']);
         Route::post('form-request', [ParityRequestBodyController::class, 'formRequest']);
         Route::post('attribute', [ParityRequestBodyController::class, 'attribute']);
+        Route::post('sign-in', [ParityRequestBodyController::class, 'signIn']);
         Route::put('users/{user}', [ParityProfileController::class, 'update']);
         Route::post('users/{user}/avatar', [ParityProfileController::class, 'avatar']);
         Route::apiResource('articles', ArticleController::class)->middleware([ParseApiQuery::class, 'auth', SubstituteBindings::class]);
@@ -136,7 +137,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
 
     /**
      * Test that every documented example reduced to the fields its schema
-     * requires is accepted by its route.
+     * requires of it is accepted by its route.
      *
      * @param  string  $method
      * @param  string  $path
@@ -145,12 +146,8 @@ final class OpenApiRequestBodyParityTest extends TestCase
     #[DataProvider('documentedBodyProvider')]
     public function testExamplesReducedToTheirRequiredFieldsAreAcceptedByTheRoute(string $method, string $path): void
     {
-        $required = $this->resolveReference($this->document, '#' . $this->requestSchemaPointer($method, $path) . '/required') ?? [];
-
-        self::assertIsArray($required);
-
         foreach ($this->examplesOf($method, $path) as $name => $body) {
-            $this->assertAcceptedAsDocumented($method, $path, $name . ' reduced to its required fields', Arr::only($body, $required));
+            $this->assertAcceptedAsDocumented($method, $path, $name . ' reduced to its required fields', Arr::only($body, $this->requiredOf($method, $path, $body)));
         }
     }
 
@@ -166,6 +163,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         yield 'payload' => ['POST', '/payload', []];
         yield 'form request' => ['POST', '/form-request', []];
         yield 'request schema directive' => ['POST', '/attribute', []];
+        yield 'conditional presence' => ['POST', '/sign-in', ['method' => 'passkey']];
         yield 'form request preparing its input against the route' => ['PUT', '/users/{user}', []];
         yield 'resource store payload' => ['POST', '/articles', []];
         yield 'resource replace payload' => ['PUT', '/articles/{article}', ['status' => 'archived']];
@@ -265,6 +263,43 @@ final class OpenApiRequestBodyParityTest extends TestCase
         $result = $this->validateAgainstExported($this->document, $this->uriPointer($pointer . '/schema'), $body);
 
         self::assertTrue($result->isValid(), 'The refusal must validate against its documented schema: ' . $this->formatErrors($result));
+    }
+
+    /**
+     * Read the fields the operation's JSON request schema requires of a body,
+     * with those the branch each of its conditions takes requires.
+     *
+     * @param  string  $method
+     * @param  string  $path
+     * @param  array<array-key, mixed>  $body
+     * @return list<string>
+     */
+    private function requiredOf(string $method, string $path, array $body): array
+    {
+        $pointer = $this->requestSchemaPointer($method, $path);
+        $schema  = $this->resolveReference($this->document, '#' . $pointer);
+
+        self::assertIsArray($schema);
+
+        $parts    = [$pointer => $schema];
+        $required = (array) ($schema['required'] ?? []);
+        $json     = json_decode(json_encode((object) $body, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+
+        foreach ((array) ($schema['allOf'] ?? []) as $index => $part) {
+            $parts[$pointer . '/allOf/' . $index] = (array) $part;
+        }
+
+        foreach ($parts as $at => $part) {
+
+            if (!isset($part['if'])) {
+                continue;
+            }
+
+            $branch   = $this->validateAgainstExported($this->document, $this->uriPointer($at . '/if'), $json)->isValid() ? 'then' : 'else';
+            $required = [...$required, ...(array) ($part[$branch]['required'] ?? [])];
+        }
+
+        return array_values(array_filter($required, is_string(...)));
     }
 
     /**

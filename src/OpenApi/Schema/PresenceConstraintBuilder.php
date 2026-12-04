@@ -10,7 +10,10 @@ namespace SineMacula\ApiToolkit\OpenApi\Schema;
  *
  * Only sibling references are expressed; a partial `_all` rule is dropped so it
  * never demands more than the validator. A confirmation names the one field it
- * repeats, which no schema keyword can express.
+ * repeats, which no schema keyword can express. A rule on another field's value
+ * is left out when that field may be excluded or never sent.
+ *
+ * @phpstan-import-type ValueRule from \SineMacula\ApiToolkit\OpenApi\Schema\ValueConditionBuilder
  *
  * @phpstan-type Constraints array{
  *     properties: array<string, mixed>,
@@ -33,15 +36,22 @@ final readonly class PresenceConstraintBuilder
         'required_with', 'required_with_all', 'required_without', 'required_without_all',
     ];
 
+    /** The rules requiring or prohibiting a field by the value of another */
+    private const array VALUE_RULES = ['required_if', 'required_unless', 'prohibited_if', 'prohibited_unless'];
+
     /**
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldPresence  $fields
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\ValueConditionBuilder  $values
      */
     public function __construct(
 
         /** The reader of how a field's rules govern its presence. */
         private FieldPresence $fields = new FieldPresence,
+
+        /** The builder of the conditions on another field's value. */
+        private ValueConditionBuilder $values = new ValueConditionBuilder,
     ) {}
 
     /**
@@ -75,18 +85,7 @@ final readonly class PresenceConstraintBuilder
             $constraints = $this->confirm($constraints, $properties, $prefix, (string) $key, $tokens[$key] ?? []);
         }
 
-        foreach ($properties as $key => $schema) {
-            $name = (string) $key;
-            $own  = $tokens[$key] ?? [];
-
-            if (in_array($name, $required, true) || $this->arguments($own, 'sometimes') !== [] || $this->fields->isExcludable($own)) {
-                continue;
-            }
-
-            $constraints = $this->conditions($constraints, $prefix, $name, $own);
-        }
-
-        return $this->assemble($object, $constraints);
+        return $this->assemble($object, $this->withFieldConditions($constraints, $properties, $tokens, $prefix, $required));
     }
 
     /**
@@ -194,6 +193,111 @@ final readonly class PresenceConstraintBuilder
             $rule === 'required_without'                              => $this->addCondition($constraints, [[$name], $references]),
             default                                                   => $this->addCondition($constraints, [[$name], ...$alone]),
         };
+    }
+
+    /**
+     * Add the constraints the presence rules of each field the validator always
+     * runs express, those requiring the field only where it is optional, and
+     * the fields the value rules require or prohibit whatever the other holds.
+     *
+     * @param  Constraints  $constraints
+     * @param  array<array-key, mixed>  $properties
+     * @param  array<array-key, list<string>>  $tokens
+     * @param  string  $prefix
+     * @param  list<string>  $required
+     * @return Constraints
+     */
+    private function withFieldConditions(array $constraints, array $properties, array $tokens, string $prefix, array $required): array
+    {
+        $rules = [];
+
+        foreach (array_keys($properties) as $key) {
+            $name     = (string) $key;
+            $own      = $tokens[$key] ?? [];
+            $optional = !in_array($name, $required, true) && $this->arguments($own, 'sometimes') === [];
+
+            if ($this->fields->isExcludable($own)) {
+                continue;
+            }
+
+            if ($optional) {
+                $constraints = $this->conditions($constraints, $prefix, $name, $own);
+            }
+
+            $rules = [...$rules, ...$this->valueRules($constraints['properties'], $tokens, $prefix, $name, $optional)];
+        }
+
+        $built = $this->values->build($rules, $constraints['properties'], $tokens);
+
+        foreach ($built['required'] as $field) {
+            $constraints = $this->requireAlways($constraints, $field);
+        }
+
+        foreach ($built['prohibited'] as $field) {
+            $constraints['properties'][$field] = false;
+        }
+
+        foreach ($built['conditions'] as $condition) {
+            $constraints['conditions'][json_encode($condition, JSON_THROW_ON_ERROR)] = $condition;
+        }
+
+        return $constraints;
+    }
+
+    /**
+     * Read the value rules of a field that may be sent which name a sibling
+     * that is always validated and may be sent, the requiring ones only on an
+     * optional field.
+     *
+     * @param  array<array-key, mixed>  $properties
+     * @param  array<array-key, list<string>>  $tokens
+     * @param  string  $prefix
+     * @param  string  $name
+     * @param  bool  $optional
+     * @return list<ValueRule>
+     */
+    private function valueRules(array $properties, array $tokens, string $prefix, string $name, bool $optional): array
+    {
+        if ($properties[$name] === false) {
+            return [];
+        }
+
+        $rules = [];
+
+        foreach ($tokens[$name] ?? [] as $token) {
+            [$rule, $arguments] = $this->parse($token);
+
+            if (!in_array($rule, self::VALUE_RULES, true) || count($arguments) < 2 || (!$optional && str_starts_with($rule, 'required'))) {
+                continue;
+            }
+
+            $other = $this->validatedSibling($properties, $tokens, $prefix, $arguments[0]);
+
+            if ($other === null) {
+                continue;
+            }
+
+            $rules[] = ['rule' => $rule, 'field' => $name, 'other' => $other, 'values' => array_slice($arguments, 1)];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Resolve a field path to the sibling it denotes when that sibling is
+     * always validated and may be sent.
+     *
+     * @param  array<array-key, mixed>  $properties
+     * @param  array<array-key, list<string>>  $tokens
+     * @param  string  $prefix
+     * @param  string  $path
+     * @return string|null
+     */
+    private function validatedSibling(array $properties, array $tokens, string $prefix, string $path): ?string
+    {
+        $sibling = $this->sibling($prefix, $path);
+
+        return $sibling === null || ($properties[$sibling] ?? false) === false || $this->fields->isExcludable($tokens[$sibling] ?? []) ? null : $sibling;
     }
 
     /**

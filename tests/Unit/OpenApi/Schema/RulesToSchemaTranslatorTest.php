@@ -720,6 +720,10 @@ final class RulesToSchemaTranslatorTest extends TestCase
                 'notes' => ['type' => 'string'],
             ],
             'required' => ['name', 'kind'],
+            'allOf'    => [
+                ['if' => ['properties' => ['name' => ['const' => 'x']], 'required' => ['name']], 'then' => ['properties' => ['kind' => false]]],
+                ['if' => ['properties' => ['name' => ['const' => 'y']], 'required' => ['name']], 'else' => ['properties' => ['notes' => false]]],
+            ],
         ], $schema);
     }
 
@@ -823,6 +827,63 @@ final class RulesToSchemaTranslatorTest extends TestCase
             ['items' => 'required|array', 'items.*.a' => 'required_without:items.*.b|string', 'items.*.b' => 'string'],
             [['items' => [['a' => 'x'], ['b' => 'x']]], ['items' => [['a' => 'x', 'b' => 'y']]], ['items' => [['b' => 'x'], ['c' => 'x']]]],
         ];
+
+        yield 'sign in' => [
+            [
+                'method'     => ['required', Rule::in(['password', 'passkey'])],
+                'email'      => ['required_if:method,password', 'prohibited_unless:method,password', 'email'],
+                'password'   => ['required_if:method,password', 'prohibited_unless:method,password', 'string'],
+                'challenge'  => ['required_if:method,passkey', 'prohibited_unless:method,passkey', 'uuid'],
+                'credential' => ['required_if:method,passkey', 'prohibited_unless:method,passkey', 'array'],
+            ],
+            [
+                [],
+                ['method' => 'password'],
+                ['method' => 'password', 'email' => 'ada@example.com'],
+                ['method' => 'password', 'email' => 'ada@example.com', 'password' => 'secret'],
+                ['method' => 'password', 'email' => 'ada@example.com', 'password' => 'secret', 'challenge' => $uuid],
+                ['method' => 'passkey', 'challenge' => $uuid],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['id' => 'x', 'response' => ['data' => 'y']]],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['x']],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['id' => 'x'], 'password' => 'secret'],
+                ['method' => 'other', 'email' => 'ada@example.com', 'password' => 'secret'],
+            ],
+        ];
+
+        yield 'required unless with the other absent or null' => [
+            ['n' => 'nullable|string', 'a' => 'required_unless:n,x|string'],
+            [[], ['n' => 'x'], ['n' => 'y'], ['n' => null], ['n' => 'y', 'a' => 'z'], ['n' => null, 'a' => 'z']],
+        ];
+
+        yield 'prohibited with null values' => [
+            ['n' => 'nullable|string', 'b' => 'prohibited_if:n,null|string', 'c' => 'prohibited_unless:n,NULL,x|string'],
+            [['b' => 'z'], ['n' => 'y', 'b' => 'z'], ['n' => 'null', 'b' => 'z'], ['n' => null, 'c' => 'z'], ['c' => 'z'], ['n' => 'x', 'c' => 'z'], ['n' => 'y', 'c' => 'z']],
+        ];
+
+        yield 'boolean other' => [
+            ['flag' => 'boolean', 'a' => 'required_if:flag,true|string', 'b' => 'prohibited_if:flag,1|string'],
+            [['a' => 'x'], ['flag' => true], ['flag' => true, 'a' => 'x'], ['flag' => false], ['flag' => true, 'a' => 'x', 'b' => 'y']],
+        ];
+
+        yield 'boolean rule on an integer other' => [
+            ['flag' => 'integer|boolean', 'a' => 'required_unless:flag,false|string', 'b' => 'prohibited_if:flag,true|string'],
+            [[], ['flag' => 0], ['flag' => 1, 'a' => 'x'], ['flag' => 0, 'b' => 'x'], ['flag' => 1, 'a' => 'x', 'b' => 'y']],
+        ];
+
+        yield 'numeric other' => [
+            ['count' => 'integer', 'a' => 'required_if:count,1.0|string', 'b' => 'prohibited_unless:count,2|string'],
+            [[], ['count' => 1], ['count' => 1, 'a' => 'x'], ['count' => 2, 'b' => 'x'], ['count' => 3, 'b' => 'x'], ['b' => 'x']],
+        ];
+
+        yield 'absent parent' => [
+            ['meta.kind' => 'string', 'meta.note' => 'required_unless:meta.kind,x|string'],
+            [[], ['meta' => ['kind' => 'x']], ['meta' => ['note' => 'y']], ['meta' => ['kind' => 'y']]],
+        ];
+
+        yield 'array item values' => [
+            ['items' => 'required|array', 'items.*.type' => 'required|string', 'items.*.url' => 'required_if:items.*.type,link|string'],
+            [['items' => [['type' => 'link', 'url' => 'u'], ['type' => 'text']]], ['items' => [['type' => 'link']]]],
+        ];
     }
 
     /**
@@ -925,12 +986,12 @@ final class RulesToSchemaTranslatorTest extends TestCase
     {
         yield 'array' => [
             ['tags' => ['required', 'array'], 'tags.0' => ['required', 'string']],
-            ['type' => 'array', 'minItems' => 1],
+            ['type' => ['object', 'array'], 'minItems' => 1, 'minProperties' => 1],
         ];
 
         yield 'nullable array' => [
             ['tags' => ['nullable', 'array', 'max:3'], 'tags.0' => 'string', 'tags.1.name' => 'string'],
-            ['type' => ['array', 'null'], 'maxItems' => 3],
+            ['type' => ['object', 'array', 'null'], 'maxItems' => 3, 'maxProperties' => 3],
         ];
 
         yield 'array with items' => [
@@ -977,6 +1038,46 @@ final class RulesToSchemaTranslatorTest extends TestCase
             ],
             'required' => ['meta'],
         ], $schema);
+    }
+
+    /**
+     * Provide array fields no child or key rule shapes, with their schemas.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: array<string, mixed>}>
+     */
+    public static function unkeyedArrayProvider(): iterable
+    {
+        yield 'bare' => [['tags' => 'array'], ['type' => ['object', 'array']]];
+        yield 'nullable' => [['tags' => 'nullable|array'], ['type' => ['object', 'array', 'null']]];
+        yield 'required' => [['tags' => 'required|array'], ['type' => ['object', 'array'], 'minItems' => 1, 'minProperties' => 1]];
+
+        yield 'sized' => [
+            ['tags' => 'array|between:1,3'],
+            ['type' => ['object', 'array'], 'minItems' => 1, 'maxItems' => 3, 'minProperties' => 1, 'maxProperties' => 3],
+        ];
+
+        yield 'in' => [
+            ['tags' => ['array', Rule::in(['a', 'b'])]],
+            ['type' => ['object', 'array'], 'items' => ['enum' => ['a', 'b']], 'additionalProperties' => ['enum' => ['a', 'b']]],
+        ];
+
+        yield 'list' => [['tags' => 'array|list'], ['type' => 'array']];
+        yield 'wildcard child' => [['tags' => 'array', 'tags.*' => 'string'], ['type' => 'array', 'items' => ['type' => 'string']]];
+        yield 'index child' => [['tags' => 'array', 'tags.0' => 'string'], ['type' => ['object', 'array']]];
+    }
+
+    /**
+     * Test that an array field no child or key rule shapes documents an object
+     * of any keys or a list.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  array<string, mixed>  $expected
+     * @return void
+     */
+    #[DataProvider('unkeyedArrayProvider')]
+    public function testUnkeyedArrayFieldDocumentsAnObjectOrAList(array $rules, array $expected): void
+    {
+        self::assertSame($expected, $this->translator()->translate($rules)['properties']['tags']);
     }
 
     /**
@@ -1138,6 +1239,24 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
+     * Provide array fields no child or key rule shapes, with bodies to check.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: list<string>}>
+     */
+    public static function unkeyedArrayBodies(): iterable
+    {
+        yield 'unkeyed' => [
+            ['tags' => 'array'],
+            ['{"tags":{"id":"x","response":{"data":1}}}', '{"tags":["x"]}', '{"tags":{}}', '{"tags":[]}', '{"tags":"x"}'],
+        ];
+
+        yield 'unkeyed required' => [['tags' => 'required|array'], ['{}', '{"tags":{}}', '{"tags":[]}', '{"tags":{"a":1}}']];
+        yield 'unkeyed sized' => [['tags' => 'array|max:1'], ['{"tags":{"a":1}}', '{"tags":{"a":1,"b":2}}']];
+        yield 'unkeyed in' => [['tags' => ['array', Rule::in(['a'])]], ['{"tags":{"k":"a"}}', '{"tags":{"k":"b"}}', '{"tags":["a"]}']];
+        yield 'unkeyed list' => [['tags' => 'array|list'], ['{"tags":{"a":1}}', '{"tags":[1]}']];
+    }
+
+    /**
      * Test that the schema accepts exactly what the validator accepts.
      *
      * @param  array<string, mixed>  $rules
@@ -1145,6 +1264,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      * @return void
      */
     #[DataProvider('keyedArrayBodies')]
+    #[DataProvider('unkeyedArrayBodies')]
     public function testKeyedArrayFieldAcceptsWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
         $schema = $this->translator()->translate($rules);
@@ -1252,7 +1372,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
         yield 'required array beneath an excludable parent' => [
             ['meta' => 'exclude|array', 'meta.tags' => 'required|nullable|array', 'meta.x.y' => 'required'],
             'meta',
-            ['type' => ['object', 'array'], 'properties' => ['tags' => ['type' => ['array', 'null']], 'x' => ['type' => 'object', 'properties' => ['y' => []]]]],
+            ['type' => ['object', 'array'], 'properties' => ['tags' => ['type' => ['object', 'array', 'null']], 'x' => ['type' => 'object', 'properties' => ['y' => []]]]],
         ];
 
         yield 'excludable parent' => [

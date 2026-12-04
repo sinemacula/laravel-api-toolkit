@@ -1281,6 +1281,11 @@ final class OpenApiExporterValidityTest extends TestCase
             '{"name":{"type":"string","maxLength":255},"email":false,"role":{"type":"string"},"nickname":{"type":"string"},"zone":{},"labels":{"type":"array","items":{}}}',
             json_encode($schema['properties'], JSON_THROW_ON_ERROR),
         );
+        self::assertSame(
+            '[{"if":{"properties":{"name":{"const":"root"}},"required":["name"]},"then":{"properties":{"role":false}}},'
+            . '{"if":{"properties":{"name":{"const":"guest"}},"required":["name"]},"else":{"properties":{"nickname":false}}}]',
+            json_encode($schema['allOf'], JSON_THROW_ON_ERROR),
+        );
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
@@ -1428,7 +1433,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $indexed  = $document['paths']['/indexed']['post']['requestBody']['content']['application/json']['schema'];
 
         self::assertSame(
-            '{"type":"object","properties":{"0":{"type":"string"},"tags":{"type":"array","minItems":1},'
+            '{"type":"object","properties":{"0":{"type":"string"},"tags":{"type":["object","array"],"minItems":1,"minProperties":1},'
             . '"meta":{"type":"object","properties":{"0":{"type":"string"}},"required":["0"]}},"required":["0","tags","meta"]}',
             json_encode($numbered, JSON_THROW_ON_ERROR),
         );

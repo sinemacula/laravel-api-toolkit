@@ -490,6 +490,99 @@ final class PresenceConstraintBuilderTest extends TestCase
     }
 
     /**
+     * Test that a lone value condition is inlined, and one beside another
+     * condition joins it under allOf.
+     *
+     * @return void
+     */
+    public function testValueConditionIsInlinedAloneAndCombinedOtherwise(): void
+    {
+        $condition = [
+            'if'   => ['properties' => ['kind' => ['const' => 'a']], 'required' => ['kind']],
+            'then' => ['required' => ['note']],
+            'else' => ['properties' => ['note' => false]],
+        ];
+
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['kind' => [], 'note' => []], ...$condition],
+            $this->build(['kind' => [], 'note' => ['required_if:kind,a', 'prohibited_unless:kind,a']]),
+        );
+        self::assertSame(
+            [['anyOf' => [['required' => ['note']], ['required' => ['b']]]], $condition],
+            $this->build(['kind' => [], 'b' => [], 'note' => ['required_if:kind,a', 'required_without:b', 'prohibited_unless:kind,a']])['allOf'],
+        );
+    }
+
+    /**
+     * Test that value rules apply only where the validator runs them against a
+     * field that is always validated and may be sent.
+     *
+     * @return void
+     */
+    public function testValueRulesApplyOnlyWhereTheValidatorRunsThem(): void
+    {
+        $tokens = [
+            'kind'   => [],
+            'hidden' => ['prohibited'],
+            'skip'   => ['exclude_unless:kind,q'],
+            'r'      => ['required', 'required_if:kind,a', 'prohibited_if:kind,b'],
+            's'      => ['sometimes', 'required_unless:kind,c', 'prohibited_unless:kind,d'],
+            'e'      => ['exclude_if:kind,z', 'required_if:kind,a'],
+            'f'      => ['prohibited', 'required_if:kind,a'],
+            'g'      => [
+                'required_unless:hidden,a',
+                'required_unless:skip,a',
+                'required_unless:other.kind,a',
+                'required_unless:missing,a',
+                'required_unless:kind',
+                'prohibited_if:kind,e',
+            ],
+        ];
+
+        $schema = $this->builder()->build(
+            ['type' => 'object', 'properties' => ['kind' => [], 'hidden' => false, 'skip' => [], 'r' => [], 's' => [], 'e' => [], 'f' => false, 'g' => []], 'required' => ['r']],
+            '',
+            $tokens,
+        );
+
+        self::assertSame(['r'], $schema['required']);
+        self::assertSame([
+            ['if' => ['properties' => ['kind' => ['const' => 'b']], 'required' => ['kind']], 'then' => ['properties' => ['r' => false]]],
+            ['if' => ['properties' => ['kind' => ['const' => 'd']], 'required' => ['kind']], 'else' => ['properties' => ['s' => false]]],
+            ['if' => ['properties' => ['kind' => ['const' => 'e']], 'required' => ['kind']], 'then' => ['properties' => ['g' => false]]],
+        ], $schema['allOf']);
+    }
+
+    /**
+     * Test that an unless rule on a value the other field never holds requires
+     * or prohibits its field outright.
+     *
+     * @return void
+     */
+    public function testUnlessRuleOnAnUnreachableValueAppliesOutright(): void
+    {
+        $schema = $this->builder()->build(
+            ['type' => 'object', 'properties' => ['kind' => ['type' => 'integer'], 'n' => [], 'p' => ['type' => 'string']], 'required' => ['kind']],
+            '',
+            ['kind' => ['required'], 'n' => ['required_unless:kind,x'], 'p' => ['prohibited_unless:kind,x']],
+        );
+
+        self::assertSame(['type' => 'object', 'properties' => ['kind' => ['type' => 'integer'], 'n' => [], 'p' => false], 'required' => ['kind', 'n']], $schema);
+    }
+
+    /**
+     * Test that array item fields name one another's values by wildcard path.
+     *
+     * @return void
+     */
+    public function testArrayItemValueRulesResolveByTheirWildcardPaths(): void
+    {
+        $schema = $this->build(['a' => [], 'b' => ['required_if:items.*.a,x']], [], 'items.*');
+
+        self::assertSame(['properties' => ['a' => ['const' => 'x']], 'required' => ['a']], $schema['if']);
+    }
+
+    /**
      * Test that an object without properties gains only an empty map.
      *
      * @return void
