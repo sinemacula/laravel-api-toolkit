@@ -12,6 +12,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Http\Middleware\EnsureActionIsAuthorized;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
@@ -189,6 +190,39 @@ final class RouteMiddlewareResolverTest extends TestCase
     {
         self::assertTrue($this->resolver()->requiresJsonBody($this->route(RequireJsonBody::class)));
         self::assertFalse($this->resolver()->requiresJsonBody($this->route(RequireIfMatch::class)));
+    }
+
+    /**
+     * Test that the idempotency middleware is recognised by alias, class and
+     * group, and not once excluded.
+     *
+     * @return void
+     */
+    public function testAcceptingAnIdempotencyKeyIsRecognised(): void
+    {
+        $this->router()->middlewareGroup('retryable', ['idempotent']);
+
+        self::assertTrue($this->resolver()->acceptsIdempotencyKey($this->route('idempotent')));
+        self::assertTrue($this->resolver()->acceptsIdempotencyKey($this->route(HandleIdempotencyKey::class)));
+        self::assertTrue($this->resolver()->acceptsIdempotencyKey($this->route('retryable')));
+        self::assertFalse($this->resolver()->acceptsIdempotencyKey($this->route('retryable')->withoutMiddleware('idempotent')));
+        self::assertFalse($this->resolver()->acceptsIdempotencyKey($this->route(RequireIfMatch::class)));
+    }
+
+    /**
+     * Test that a key is required where any occurrence of the idempotency
+     * middleware requires one, and the parameters of each are listed.
+     *
+     * @return void
+     */
+    public function testRequiringAnIdempotencyKeyIsRecognised(): void
+    {
+        $route = $this->route('idempotent', 'idempotent: required ');
+
+        self::assertTrue($this->resolver()->requiresIdempotencyKey($route));
+        self::assertSame([[], ['required']], $this->resolver()->idempotencyParameters($route));
+        self::assertFalse($this->resolver()->requiresIdempotencyKey($this->route('idempotent')));
+        self::assertFalse($this->resolver()->requiresIdempotencyKey($this->route('throttle:required')));
     }
 
     /**

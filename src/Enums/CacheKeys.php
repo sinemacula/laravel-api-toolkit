@@ -26,6 +26,12 @@ enum CacheKeys: string
     // Store the generation every metadata key is namespaced by
     case METADATA_GENERATION = 'metadata-generation';
 
+    // Store the response to an idempotent request, per caller and key
+    case IDEMPOTENT_RESPONSE = 'idempotent-response:%s';
+
+    // Lock an idempotency key while its request runs, per caller and key
+    case IDEMPOTENCY_LOCK = 'idempotency-lock:%s';
+
     /**
      * Resolves the cache key with the necessary prefix and replaces any
      * placeholders.

@@ -22,8 +22,8 @@ use SineMacula\Http\Enums\HttpHeader;
  *
  * A resource action keeps the full resource contract; any other route still
  * documents an operation with an undocumented body. A verb that replaces,
- * modifies or deletes documents its If-Match precondition, and one that sends a
- * body its JSON body refusals.
+ * modifies or deletes documents its If-Match precondition, one that sends a
+ * body its JSON body refusals, and either its Idempotency-Key.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -44,6 +44,9 @@ final readonly class PathBuilder
 
     /** @var \SineMacula\ApiToolkit\OpenApi\Builder\DomainServerBuilder */
     private DomainServerBuilder $domainServers;
+
+    /** @var \SineMacula\ApiToolkit\OpenApi\Builder\IdempotencyBuilder */
+    private IdempotencyBuilder $idempotency;
 
     /**
      * Constructor.
@@ -84,6 +87,7 @@ final readonly class PathBuilder
         private RouteMiddlewareResolver $middleware,
     ) {
         $this->domainServers = new DomainServerBuilder;
+        $this->idempotency   = new IdempotencyBuilder($middleware);
     }
 
     /**
@@ -299,7 +303,9 @@ final readonly class PathBuilder
             ? null
             : $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], Versioned::class, true));
 
-        $responses   = $this->successResponse->declare($contract ?? $this->declaredResponses($controllerClass, $action), $controllerClass, $action);
+        $idempotent  = $this->idempotency->accepts($route->route, $conditional || $bodied);
+        $responses   = $contract ?? $this->declaredResponses($controllerClass, $action);
+        $responses   = $this->successResponse->declare($responses, $controllerClass, $action, $this->idempotency->successHeaders($idempotent));
         $requestBody = array_intersect($route->verbs, self::BODY_VERBS) === []
             ? []
             : $this->requestBody->resolve($controllerClass, $action) ?? [];
@@ -317,11 +323,14 @@ final readonly class PathBuilder
             ...$queryExceptions,
             ...$this->preconditionExceptions($route, $conditional),
             ...$this->jsonBodyExceptions($route, $bodied && $requestBody !== []),
+            ...$this->idempotency->exceptions($route->route, $idempotent),
         ];
 
         $responses += $this->errors->build($controllerClass, $action, $route->route, $route->form, $inputExceptions);
 
-        return $this->assembleOperation($responses, $route, $requestBody, $queryParameters, $conditional ? $this->ifMatchParameters($responses) : []);
+        $headerParameters = [...($conditional ? $this->ifMatchParameters($responses) : []), ...$this->idempotency->parameters($route->route, $idempotent)];
+
+        return $this->assembleOperation($responses, $route, $requestBody, $queryParameters, $headerParameters);
     }
 
     /**

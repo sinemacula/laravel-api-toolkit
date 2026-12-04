@@ -171,6 +171,9 @@ Choose the narrowest row that is true of the column. README "Schema-Driven ApiRe
 - Every other action on an `AuthorizedController` is gated by `#[Authorize]` or a route `can:`, is marked
   `#[CustomAuthorization]` or `#[SkipAuthorization]`, or is listed in `except`; any other fails closed with a `500`.
   README "Controllers and Authorization".
+- Make a write safe to retry with `->middleware('idempotent')`, or `idempotent:required` to refuse one without an
+  `Idempotency-Key`. It runs after auth, throttling, bindings and `can:`; declare admission checks of your own before
+  it. README "Middleware".
 
 ## Errors and OpenAPI
 

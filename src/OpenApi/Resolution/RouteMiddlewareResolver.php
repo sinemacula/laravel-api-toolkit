@@ -11,12 +11,13 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 
 /**
  * Reads the middleware classes of a route and its authentication,
- * authorization, throttling, If-Match and JSON body facts.
+ * authorization, throttling, If-Match, JSON body and idempotency facts.
  *
  * Middleware is resolved as the router dispatches it, so groups, aliases and
  * exclusions apply.
@@ -27,7 +28,7 @@ use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 final readonly class RouteMiddlewareResolver
 {
     /** The middleware documented from its route fact, not from its throws tags */
-    public const array FACT_MIDDLEWARE = [RequireIfMatch::class, RequireJsonBody::class];
+    public const array FACT_MIDDLEWARE = [RequireIfMatch::class, RequireJsonBody::class, HandleIdempotencyKey::class];
 
     /** The default guard assumed when none is configured */
     private const string DEFAULT_GUARD_FALLBACK = 'web';
@@ -138,6 +139,41 @@ final readonly class RouteMiddlewareResolver
     public function requiresJsonBody(Route $route): bool
     {
         return $this->parametersOf($route, RequireJsonBody::class) !== [];
+    }
+
+    /**
+     * Determine whether the route accepts an Idempotency-Key on its writes.
+     *
+     * @param  \Illuminate\Routing\Route  $route
+     * @return bool
+     */
+    public function acceptsIdempotencyKey(Route $route): bool
+    {
+        return $this->idempotencyParameters($route) !== [];
+    }
+
+    /**
+     * Determine whether the route refuses a write that sends no
+     * Idempotency-Key.
+     *
+     * @param  \Illuminate\Routing\Route  $route
+     * @return bool
+     */
+    public function requiresIdempotencyKey(Route $route): bool
+    {
+        return in_array(HandleIdempotencyKey::REQUIRED, array_merge(...$this->idempotencyParameters($route)), true);
+    }
+
+    /**
+     * List the parameters of each occurrence of the idempotency middleware on
+     * the route.
+     *
+     * @param  \Illuminate\Routing\Route  $route
+     * @return list<array<int, string>>
+     */
+    public function idempotencyParameters(Route $route): array
+    {
+        return $this->parametersOf($route, HandleIdempotencyKey::class);
     }
 
     /**

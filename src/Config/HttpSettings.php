@@ -6,6 +6,7 @@ namespace SineMacula\ApiToolkit\Config;
 
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
+use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 
 /**
  * The typed settings of the request, response and middleware layer.
@@ -127,6 +128,58 @@ final class HttpSettings
     public static function throttleClass(): ?string
     {
         return ToolkitConfig::readNullableString('middleware.throttle.class');
+    }
+
+    /**
+     * Return the cache store idempotent responses are kept in, or null for the
+     * default store.
+     *
+     * @return string|null
+     */
+    public static function idempotencyStore(): ?string
+    {
+        return ToolkitConfig::readNullableString('idempotency.store');
+    }
+
+    /**
+     * Return the seconds a stored idempotent response is replayed for.
+     *
+     * @return int
+     */
+    public static function idempotencyTtl(): int
+    {
+        return ToolkitConfig::readInteger('idempotency.ttl', 1);
+    }
+
+    /**
+     * Return the seconds a request holds its idempotency key while it runs.
+     *
+     * @return int
+     */
+    public static function idempotencyLockTimeout(): int
+    {
+        return ToolkitConfig::readInteger('idempotency.lock_timeout', 1);
+    }
+
+    /**
+     * Return the response headers an idempotent response is stored and replayed
+     * with, beside its Content-Type.
+     *
+     * @return list<string>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function idempotencyReplayedHeaders(): array
+    {
+        $headers = ToolkitConfig::readList('idempotency.replayed_headers');
+
+        foreach ($headers as $index => $header) {
+            if (strcasecmp($header, 'Set-Cookie') === 0) {
+                throw InvalidConfigurationException::mustBe(ToolkitConfig::key('idempotency.replayed_headers.' . $index), 'a header name other than Set-Cookie', $header);
+            }
+        }
+
+        return $headers;
     }
 
     /**

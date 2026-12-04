@@ -34,6 +34,8 @@ final class CacheKeysTest extends TestCase
         yield 'MODEL_SCHEMA_INDEXES' => [CacheKeys::MODEL_SCHEMA_INDEXES, 'model-schema-indexes:%s:%s:%s'];
         yield 'SEARCH_INDEX_PROOF' => [CacheKeys::SEARCH_INDEX_PROOF, 'search-index-proof:%s:%s'];
         yield 'METADATA_GENERATION' => [CacheKeys::METADATA_GENERATION, 'metadata-generation'];
+        yield 'IDEMPOTENT_RESPONSE' => [CacheKeys::IDEMPOTENT_RESPONSE, 'idempotent-response:%s'];
+        yield 'IDEMPOTENCY_LOCK' => [CacheKeys::IDEMPOTENCY_LOCK, 'idempotency-lock:%s'];
     }
 
     /**
@@ -114,7 +116,7 @@ final class CacheKeysTest extends TestCase
      */
     public function testExpectedCaseCount(): void
     {
-        self::assertCount(4, CacheKeys::cases());
+        self::assertCount(6, CacheKeys::cases());
     }
 
     /**

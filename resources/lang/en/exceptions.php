@@ -100,6 +100,27 @@ return [
         'detail' => 'The request body is in a format this endpoint does not accept, please check its Content-Type',
     ],
 
+    // Idempotency errors
+    ErrorCode::IDEMPOTENCY_KEY_REQUIRED->getCode() => [
+        'title'  => 'Idempotency Key Required',
+        'detail' => 'This request must send an Idempotency-Key header, please send a new unique key with it',
+    ],
+
+    ErrorCode::INVALID_IDEMPOTENCY_KEY->getCode() => [
+        'title'  => 'Invalid Idempotency Key',
+        'detail' => 'The Idempotency-Key header must be a single value of 1 to 255 printable ASCII characters',
+    ],
+
+    ErrorCode::IDEMPOTENCY_KEY_IN_USE->getCode() => [
+        'title'  => 'Idempotency Key In Use',
+        'detail' => 'A request with this Idempotency-Key is still being processed, please retry it shortly',
+    ],
+
+    ErrorCode::IDEMPOTENCY_KEY_REUSED->getCode() => [
+        'title'  => 'Idempotency Key Reused',
+        'detail' => 'This Idempotency-Key was already used for a different request, please send a new key',
+    ],
+
     // Application errors
     ErrorCode::MAINTENANCE_MODE->getCode() => [
         'title'  => 'Maintenance Mode',

@@ -45,6 +45,9 @@ final class SuccessResponseBuilderTest extends TestCase
     /** The total-count header the exporter emits on a collection */
     private const array TOTAL_COUNT_HEADER = ['Total-Count' => ['$ref' => '#/components/headers/Total-Count']];
 
+    /** The replay header the route of an idempotent write emits */
+    private const array REPLAYED_HEADER = ['Idempotent-Replayed' => ['schema' => ['type' => 'string', 'enum' => ['true']]]];
+
     /** The reference to the widget shape's component */
     private const string WIDGET_REF = '#/components/schemas/WidgetShape';
 
@@ -199,6 +202,38 @@ final class SuccessResponseBuilderTest extends TestCase
         ));
 
         $this->builder()->declare(['200' => ['description' => 'Done.', 'headers' => self::TOTAL_COUNT_HEADER]], PathHeaderCollisionController::class, 'index');
+    }
+
+    /**
+     * Test that the headers the route emits survive a declared no-content
+     * status, ahead of the declared headers.
+     *
+     * @return void
+     */
+    public function testEmittedHeadersSurviveADeclaredStatus(): void
+    {
+        $responses = ['200' => ['description' => 'Done.', 'headers' => self::TOTAL_COUNT_HEADER, 'content' => self::CONTENT]];
+
+        self::assertSame(
+            [204 => ['description' => 'No Content.', 'headers' => [...self::REPLAYED_HEADER, ...self::REQUEST_ID_HEADER]]],
+            $this->builder()->declare($responses, PathStatusUserController::class, 'update', self::REPLAYED_HEADER),
+        );
+    }
+
+    /**
+     * Test that redeclaring a header the route emits, under any case, fails.
+     *
+     * @return void
+     */
+    public function testRedeclaringAnEmittedHeaderFails(): void
+    {
+        $this->expectException(ResponseHeaderCollisionException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The idempotent-replayed header declared for %s::store is emitted by the exporter and cannot be redeclared',
+            PathHeaderCollisionController::class,
+        ));
+
+        $this->builder()->declare(['201' => ['description' => 'Created.']], PathHeaderCollisionController::class, 'store', self::REPLAYED_HEADER);
     }
 
     /**

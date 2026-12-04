@@ -1019,7 +1019,9 @@ precondition is checked, and an `If-Match` naming neither the current tag nor `*
 `LogicException` outside a transaction on the model's connection, or on a handle carrying `withApiCriteria()` or
 `withApiFilters()`. `ServiceContext::fromRequest()` captures the field, so a queued run compares on the worker, where a
 `412` fails the job without a retry. A request without the field writes unconditionally: add `RequireIfMatch` to a route
-group to answer a `PUT`, `PATCH` or `DELETE` without it with a `428` (code `10115`), while other methods pass.
+group to answer a `PUT`, `PATCH` or `DELETE` without it with a `428` (code `10115`), while other methods pass. It runs
+after authentication, rate limiting, route model binding and `can:` gates wherever the route declares it, so a missing
+record is a `404` first.
 
 Tags compare weakly on both sides, where RFC 9110 compares `If-Match` strongly: the toolkit's tags are weak, and proxies
 such as nginx weaken a strong tag they compress. A `412` carries no tag, so the client re-reads before retrying. The
@@ -1033,7 +1035,8 @@ lock turns a race into a busy error.
 
 The export documents the `ETag` on the show, store and update responses of a versioned resource, a required `If-Match`
 on the `PUT`, `PATCH` and `DELETE` operations behind `RequireIfMatch`, and an optional one where such an operation
-documents a `412`.
+documents a `412`. Behind `idempotent` it documents the `Idempotency-Key` parameter, required behind
+`idempotent:required`, and `Idempotent-Replayed` on the success responses.
 
 ### Filter-Operator Registry
 
@@ -1342,7 +1345,36 @@ succeeds as a no-op, and it reads a form body as input too. `RequireJsonBody` re
 `PATCH`: a body sent under a type other than `application/json` or a `+json` type, whatever its parameters, is a `415`
 (code `10116`), and one that is not a JSON object or array, such as a scalar or `null`, is a `400` (code `10100`). An
 empty body and other methods pass, and a JSON type in any case is passed on lowercased, as Laravel reads JSON only under
-that case. It is not registered, so add it to the route groups that take JSON.
+that case. It is not registered, so add it to the route groups that take JSON. It runs after authentication, rate
+limiting, route model binding and `can:` gates wherever the route declares it.
+
+**Idempotency keys** - A client whose write timed out cannot tell whether it ran. On a route behind `idempotent`, a
+`POST`, `PUT`, `PATCH` or `DELETE` sending an `Idempotency-Key` header is safe to retry; other methods, and writes
+without the header, pass. `idempotent:required` refuses a write without one with a `400` (code `10117`):
+
+```php
+Route::post('payments', [PaymentController::class, 'store'])->middleware('idempotent:required');
+```
+
+A key is 1 to 255 printable ASCII characters, taken verbatim. Any other value, or two `Idempotency-Key` fields, is a
+`400` (code `10118`). A key belongs to its caller: the authenticated user, else the session the guest's cookie names,
+else their IP. The first request with a key runs, and its response is kept for `api-toolkit.idempotency.ttl` seconds, a
+day by default. A retry with the same key and the same request (method, host, path, query, media type, `If-Match` and
+body) gets the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by default) and body, with
+`Idempotent-Replayed: true`, and the action does not run. The key with another request is a `422` (code `10120`), on any
+endpoint, and a retry while the first request still runs is a `409` (code `10119`).
+
+Only a success or a client error is kept. A `5xx`, a `401`, `403`, `419` or `429`, a failed validation and a held
+service lock keep nothing, so a retry with the same key runs again. A streamed or file response is never kept, nor is
+`Set-Cookie`. A kept `412` answers a retry with a revised `If-Match` with a `422`, so send a fresh key with it, and a
+retried `DELETE` meets the route binding's `404` before the replay.
+
+The middleware runs after authentication, rate limiting, route model binding, `can:` gates, `RequireJsonBody`,
+`RequireIfMatch` and `EnsureActionIsAuthorized` wherever the route declares it, so a replay never skips them; declare
+admission checks of your own before it. A request holds its key for `lock_timeout` seconds while it runs: keep that
+above the slowest action, or a retry can run it again. `store` names the cache store, the default one when null. It must
+support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
+eventually consistent, a retry can miss a response just kept and run again.
 
 ### Schema Introspection and OpenAPI Export
 
@@ -1456,20 +1488,21 @@ middleware, a denied one behind an authorization check (a `can:` gate, an `#[Aut
 `AuthorizedController` resource action, or an action marked `#[CustomAuthorization]`), a missing record when the route
 binds a parameter, a validation failure when the operation accepts a request body or the toolkit's query parameters, a
 refusal behind a rate limit, a missing `If-Match` on a `PUT`, `PATCH` or `DELETE` behind `RequireIfMatch`, a body that
-is not JSON on a `POST`, `PUT` or `PATCH` that documents a request body behind `RequireJsonBody`, and an unhandled
-exception always. Each is documented as the exception map renders it: by default a `400`, `401`, `403`, `404`, `415`,
-`422`, `428`, `429` and `500`. A list operation also documents the query cost refusal under `422` while any query cost
-cap is enabled. The unhandled exception is looked up as a `Throwable`, so a `Throwable` key changes it and a narrower
-catch-all such as `RuntimeException` does not. A denial with a status of its own is documented only where the route
-already lists the error that status stands for, as a path with parameters does for `denyAsNotFound()`. Middleware is
-read as the router resolves it, so a guard or limit applied through a group counts and one removed with
-`withoutMiddleware()` does not.
+is not JSON on a `POST`, `PUT` or `PATCH` that documents a request body behind `RequireJsonBody`, an invalid, held or
+reused `Idempotency-Key` on a `POST`, `PUT`, `PATCH` or `DELETE` behind `idempotent` (and a missing one behind
+`idempotent:required`), and an unhandled exception always. Each is documented as the exception map renders it: by
+default a `400`, `401`, `403`, `404`, `409`, `415`, `422`, `428`, `429` and `500`. A list operation also documents the
+query cost refusal under `422` while any query cost cap is enabled. The unhandled exception is looked up as a
+`Throwable`, so a `Throwable` key changes it and a narrower catch-all such as `RuntimeException` does not. A denial with
+a status of its own is documented only where the route already lists the error that status stands for, as a path with
+parameters does for `denyAsNotFound()`. Middleware is read as the router resolves it, so a guard or limit applied
+through a group counts and one removed with `withoutMiddleware()` does not.
 
 Each `ApiException` subclass named in the `@throws` tags of the action, or of the `handle()` (else `__invoke()`) of any
 middleware the route runs, read as the router resolves it, is added under its status too; other throwables in those tags
-are ignored. Global middleware is not read, nor are `RequireIfMatch` and `RequireJsonBody`, which are documented from
-their route facts, and a middleware the container rebinds is read from the class the route names. Class names in
-`@throws` resolve as PHP would in the file declaring the method, so imported, aliased, same-namespace and fully
+are ignored. Global middleware is not read, nor are `RequireIfMatch`, `RequireJsonBody` and `idempotent`, which are
+documented from their route facts, and a middleware the container rebinds is read from the class the route names. Class
+names in `@throws` resolve as PHP would in the file declaring the method, so imported, aliased, same-namespace and fully
 qualified names all work, and a union such as `@throws A|B` names both. Each error code is documented once, as the
 `components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and as
 the `components.schemas` envelope `Error<code>`, which pins `error.code` and types `error.meta` as the code's exception
