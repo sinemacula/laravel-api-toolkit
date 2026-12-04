@@ -10,7 +10,6 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException;
-use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use Tests\Concerns\BuildsDocumentedRoutes;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\TestCase;
@@ -50,7 +49,7 @@ final class TagListTest extends TestCase
     {
         $this->useDocsDirectory(['operations/users.index.md' => 'Lists the users.']);
 
-        self::assertNull((new TagList)->for('public', $this->routes(['public' => ['User']])));
+        self::assertNull((new TagList)->for('public', self::taggedRoutes(['public' => ['User']])));
     }
 
     /**
@@ -62,10 +61,22 @@ final class TagListTest extends TestCase
     {
         $this->useDocsDirectory(['audiences/internal/tags/User.md' => 'Staff accounts.']);
 
-        $routes = $this->routes(['public' => ['User', 'Article'], 'internal' => ['User']]);
+        $routes = self::taggedRoutes(['public' => ['User', 'Article'], 'internal' => ['User']]);
 
         self::assertSame([['name' => 'Article'], ['name' => 'User']], (new TagList)->for('public', $routes));
         self::assertSame([['name' => 'User', 'description' => 'Staff accounts.']], (new TagList)->for('internal', $routes));
+    }
+
+    /**
+     * Test that tag groups alone turn the list on.
+     *
+     * @return void
+     */
+    public function testGroupsAloneTurnTheListOn(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+
+        self::assertSame([['name' => 'Article'], ['name' => 'User']], (new TagList)->for('public', self::taggedRoutes(['public' => ['User', 'Article']])));
     }
 
     /**
@@ -103,7 +114,7 @@ final class TagListTest extends TestCase
         $this->expectException($exception);
         $this->expectExceptionMessageMatches('/^' . preg_quote($message, '/') . '$/');
 
-        (new TagList)->for('public', $this->routes(['public' => ['User', 'Article', '7']]));
+        (new TagList)->for('public', self::taggedRoutes(['public' => ['User', 'Article', '7']]));
     }
 
     /**
@@ -116,12 +127,25 @@ final class TagListTest extends TestCase
     {
         config()->set('api-toolkit.openapi.tags', ['Widget', 'Account']);
 
-        $routes = $this->routes(['public' => ['item10', 'Account', 'item2', 'apple', 'Widget', 'Item2'], 'internal' => ['Staff']]);
+        $routes = self::taggedRoutes(['public' => ['item10', 'Account', 'item2', 'apple', 'Widget', 'Item2'], 'internal' => ['Staff']]);
 
         self::assertSame(
             [['name' => 'Widget'], ['name' => 'Account'], ['name' => 'apple'], ['name' => 'Item2'], ['name' => 'item2'], ['name' => 'item10']],
             (new TagList)->for('public', $routes),
         );
+    }
+
+    /**
+     * Test that ordering leads with the configured tags given, then the rest
+     * naturally, keeping none it was not given.
+     *
+     * @return void
+     */
+    public function testOrderLeadsWithConfiguredTagsThenNatural(): void
+    {
+        config()->set('api-toolkit.openapi.tags', ['Widget', 'Ghost', 'Account']);
+
+        self::assertSame(['Widget', 'Account', 'item2', 'item10'], (new TagList)->order([3 => 'item10', 5 => 'Account', 7 => 'item2', 9 => 'Widget']));
     }
 
     /**
@@ -133,7 +157,7 @@ final class TagListTest extends TestCase
     {
         config()->set('api-toolkit.openapi.tags', ['Staff', 'User']);
 
-        $routes = $this->routes(['public' => ['User'], 'internal' => ['Staff', 'User']]);
+        $routes = self::taggedRoutes(['public' => ['User'], 'internal' => ['Staff', 'User']]);
 
         self::assertSame([['name' => 'User']], (new TagList)->for('public', $routes));
         self::assertSame([['name' => 'Staff'], ['name' => 'User']], (new TagList)->for('internal', $routes));
@@ -153,7 +177,7 @@ final class TagListTest extends TestCase
 
         self::assertSame(
             [['name' => 'Article'], ['name' => 'User', 'description' => 'Accounts.'], ['name' => 'Widget']],
-            (new TagList)->for('public', $this->routes(['public' => ['Widget', 'User', 'Article']])),
+            (new TagList)->for('public', self::taggedRoutes(['public' => ['Widget', 'User', 'Article']])),
         );
     }
 
@@ -172,7 +196,7 @@ final class TagListTest extends TestCase
             '/',
         ) . '$/');
 
-        (new TagList)->for('public', $this->routes(['public' => ['User'], 'internal' => ['Staff']]));
+        (new TagList)->for('public', self::taggedRoutes(['public' => ['User'], 'internal' => ['Staff']]));
     }
 
     /**
@@ -187,7 +211,7 @@ final class TagListTest extends TestCase
         $this->expectException(OrphanedDocumentationException::class);
         $this->expectExceptionMessageMatches('/^' . preg_quote(sprintf('The tag description [%s/tags/Ghost.md] matches no tag in any audience.', $dir), '/') . '$/');
 
-        (new TagList)->for('public', $this->routes(['public' => ['User']]));
+        (new TagList)->for('public', self::taggedRoutes(['public' => ['User']]));
     }
 
     /**
@@ -199,23 +223,6 @@ final class TagListTest extends TestCase
     {
         config()->set('api-toolkit.openapi.tags', ['User']);
 
-        self::assertNull((new TagList)->for('partner', $this->routes(['public' => ['User'], 'partner' => []])));
-    }
-
-    /**
-     * Build routes, one per tag, for each audience.
-     *
-     * @param  array<string, list<string>>  $tagsByAudience
-     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
-     */
-    private function routes(array $tagsByAudience): DocumentedRoutes
-    {
-        $byAudience = [];
-
-        foreach ($tagsByAudience as $audience => $tags) {
-            $byAudience[$audience] = array_map(static fn (string $tag) => self::documentedRoute('/' . $audience . '/' . $tag, tag: $tag), $tags);
-        }
-
-        return new DocumentedRoutes($byAudience, false);
+        self::assertNull((new TagList)->for('partner', self::taggedRoutes(['public' => ['User'], 'partner' => []])));
     }
 }

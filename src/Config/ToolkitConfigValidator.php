@@ -75,16 +75,7 @@ final class ToolkitConfigValidator
             ResourceSettings::sensitiveColumns(...),
             ResourceSettings::shouldNarrowColumns(...),
             ResourceSettings::relationLimit(...),
-            OpenApiSettings::output(...),
-            OpenApiSettings::docsPath(...),
-            OpenApiSettings::defaultAudience(...),
-            OpenApiSettings::info(...),
-            OpenApiSettings::shouldExportOperationIds(...),
-            OpenApiSettings::tags(...),
-            OpenApiSettings::tagNamespaces(...),
-            OpenApiSettings::securityDrivers(...),
-            OpenApiSettings::excludedNamespaces(...),
-            OpenApiSettings::exceptionNamespaces(...),
+            ...self::openApiReadChecks(),
             HttpSettings::parserAlias(...),
             HttpSettings::shouldRegisterParserMiddleware(...),
             QuerySettings::maxLimit(...),
@@ -112,6 +103,29 @@ final class ToolkitConfigValidator
             HttpSettings::jsonPrettyPrintScope(...),
             HttpSettings::shouldRegisterThrottle(...),
             HttpSettings::maintenanceExcept(...),
+        ];
+    }
+
+    /**
+     * List the reads of the OpenAPI settings checked on their own.
+     *
+     * @return list<callable(): mixed>
+     */
+    private static function openApiReadChecks(): array
+    {
+        return [
+            OpenApiSettings::output(...),
+            OpenApiSettings::docsPath(...),
+            OpenApiSettings::defaultAudience(...),
+            OpenApiSettings::info(...),
+            OpenApiSettings::shouldExportOperationIds(...),
+            OpenApiSettings::tags(...),
+            OpenApiSettings::tagNamespaces(...),
+            OpenApiSettings::tagGroups(...),
+            OpenApiSettings::defaultTagGroup(...),
+            OpenApiSettings::securityDrivers(...),
+            OpenApiSettings::excludedNamespaces(...),
+            OpenApiSettings::exceptionNamespaces(...),
         ];
     }
 

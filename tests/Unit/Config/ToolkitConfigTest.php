@@ -295,6 +295,27 @@ final class ToolkitConfigTest extends TestCase
     }
 
     /**
+     * Test that a checked list is returned as given, and its refusal names the
+     * setting with the given expectation or the entry it refuses.
+     *
+     * @return void
+     */
+    public function testCheckedListNamesTheSettingOrTheEntryItRefuses(): void
+    {
+        self::assertSame(['Orders'], ToolkitConfig::checkedList('openapi.tag_groups.Billing', ['Orders'], 'a group'));
+
+        $this->assertRefused(
+            static fn (): array => ToolkitConfig::checkedList('openapi.tag_groups.Billing', ['Orders' => 'Orders'], 'a group'),
+            'The api-toolkit.openapi.tag_groups.Billing setting must be a group; [array] given.',
+        );
+
+        $this->assertRefused(
+            static fn (): array => ToolkitConfig::checkedList('openapi.tag_groups.Billing', ['Orders', ''], 'a group'),
+            'The api-toolkit.openapi.tag_groups.Billing.1 setting must be a non-empty string; [\'\'] given.',
+        );
+    }
+
+    /**
      * Test that an enum reads its case and refuses any other value, listing the
      * cases.
      *
@@ -348,6 +369,7 @@ final class ToolkitConfigTest extends TestCase
         self::assertFalse(ToolkitConfig::isSection('resources.fixed_fields', ['id']));
         self::assertFalse(ToolkitConfig::isSection('openapi.tags', []));
         self::assertFalse(ToolkitConfig::isSection('openapi.audiences', ['public' => []]));
+        self::assertFalse(ToolkitConfig::isSection('openapi.tag_groups', ['Billing' => ['Orders']]));
     }
 
     /**

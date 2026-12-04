@@ -194,14 +194,22 @@ return [
 
         // The order of the top-level tags list; tags not named follow in
         // natural, case-insensitive order. Each must be a tag some audience
-        // uses. The list is exported once this is set or a tags/ directory
-        // under <docs_path> holds a file
+        // uses. The list is exported once this or `tag_groups` is set, or a
+        // tags/ directory under <docs_path> holds a file
         'tags' => [],
 
         // The tag of each controller action without a #[Tag] on it or its
         // controller, keyed by the namespace prefix the controller sits under,
         // e.g. ['App\Billing' => 'Billing']; the longest matching prefix wins
         'tag_namespaces' => [],
+
+        // Tags grouped under a heading as x-tagGroups, keyed by group name,
+        // e.g. ['Billing' => ['Orders', 'Invoices']]. Each tag sits in one
+        // group and must be one some audience uses; tags no group lists form a
+        // trailing group named by `default_tag_group`
+        'tag_groups' => [],
+
+        'default_tag_group' => 'Other',
 
         // The documents the exporter can produce, keyed by audience name. A
         // `blocklist` posture (the default) documents every route not excluded
