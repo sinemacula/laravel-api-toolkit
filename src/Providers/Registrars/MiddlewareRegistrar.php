@@ -12,9 +12,13 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
+use SineMacula\ApiToolkit\Http\Middleware\EnsureActionIsAuthorized;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\JsonPrettyPrint;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
+use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
+use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
 
@@ -26,6 +30,9 @@ use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
  */
 final readonly class MiddlewareRegistrar
 {
+    /** The route middleware run after Laravel's, in order, wherever a route declares it */
+    private const array PRIORITY = [RequireJsonBody::class, RequireIfMatch::class, EnsureActionIsAuthorized::class, HandleIdempotencyKey::class];
+
     /**
      * Create a new middleware registrar instance.
      *
@@ -56,6 +63,7 @@ final readonly class MiddlewareRegistrar
 
         $this->registerMaintenanceModeMiddleware($kernel);
         $this->registerJsonPrettyPrintMiddleware($kernel);
+        $this->registerIdempotencyMiddleware($router, $kernel);
         $this->registerThrottleMiddleware($router);
     }
 
@@ -102,6 +110,30 @@ final readonly class MiddlewareRegistrar
         }
 
         $kernel->pushMiddleware(JsonPrettyPrint::class);
+    }
+
+    /**
+     * Register the idempotency middleware alias, unless the application claims
+     * it, and run the toolkit's route middleware after Laravel's.
+     *
+     * Running after authentication, throttling, bindings and authorization, a
+     * replay never answers a request one of them refuses, and the caller the
+     * key is scoped to is known. Syncing the priority to the router re-applies
+     * the kernel's aliases, so this runs before the throttle alias is set.
+     *
+     * @param  \Illuminate\Routing\Router  $router
+     * @param  \Illuminate\Foundation\Http\Kernel  $kernel
+     * @return void
+     */
+    private function registerIdempotencyMiddleware(Router $router, HttpKernel $kernel): void
+    {
+        if (!array_key_exists('idempotent', $router->getMiddleware())) {
+            $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
+        }
+
+        foreach (self::PRIORITY as $middleware) {
+            $kernel->appendToMiddlewarePriority($middleware);
+        }
     }
 
     /**

@@ -4,20 +4,27 @@ declare(strict_types = 1);
 
 namespace Tests\Integration\Providers\Registrars;
 
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance as FrameworkMaintenance;
 use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Middleware\ValidatePostSize;
+use Illuminate\Routing\Middleware\ThrottleRequests as FrameworkThrottle;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
+use SineMacula\ApiToolkit\Http\Middleware\EnsureActionIsAuthorized;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\JsonPrettyPrint;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
+use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
+use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
 use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
@@ -108,6 +115,71 @@ final class MiddlewareRegistrarTest extends TestCase
         $router = $app->make(Router::class);
 
         self::assertSame($expected, $router->getMiddleware()['throttle']);
+    }
+
+    /**
+     * Test that the idempotency middleware is aliased as idempotent.
+     *
+     * @return void
+     */
+    public function testIdempotentAliasIsRegistered(): void
+    {
+        $app = $this->getApplication();
+
+        (new MiddlewareRegistrar($app))->register();
+
+        self::assertSame(HandleIdempotencyKey::class, $app->make(Router::class)->getMiddleware()['idempotent']);
+    }
+
+    /**
+     * Test that an application's own idempotent alias is kept.
+     *
+     * @return void
+     */
+    public function testExistingIdempotentAliasIsKept(): void
+    {
+        $app    = $this->getApplication();
+        $router = $app->make(Router::class);
+
+        $router->aliasMiddleware('idempotent', ParseApiQuery::class);
+
+        (new MiddlewareRegistrar($app))->register();
+
+        self::assertSame(ParseApiQuery::class, $router->getMiddleware()['idempotent']);
+    }
+
+    /**
+     * Test that the toolkit's route middleware runs after authentication,
+     * throttling and authorization, in order, wherever a route declares it.
+     *
+     * @return void
+     */
+    public function testToolkitRouteMiddlewareRunsAfterLaravels(): void
+    {
+        $app = $this->getApplication();
+
+        (new MiddlewareRegistrar($app))->register();
+
+        $router = $app->make(Router::class);
+        $route  = $router->post('documents', static fn (): null => null)->middleware([
+            HandleIdempotencyKey::class,
+            EnsureActionIsAuthorized::class,
+            RequireIfMatch::class,
+            RequireJsonBody::class,
+            'can:create-document',
+            FrameworkThrottle::class . ':60,1',
+            Authenticate::class,
+        ]);
+
+        self::assertSame([
+            Authenticate::class,
+            FrameworkThrottle::class . ':60,1',
+            Authorize::class . ':create-document',
+            RequireJsonBody::class,
+            RequireIfMatch::class,
+            EnsureActionIsAuthorized::class,
+            HandleIdempotencyKey::class,
+        ], $router->gatherRouteMiddleware($route));
     }
 
     /**

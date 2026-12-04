@@ -103,6 +103,22 @@ final class ToolkitConfigValidator
             HttpSettings::jsonPrettyPrintScope(...),
             HttpSettings::shouldRegisterThrottle(...),
             HttpSettings::maintenanceExcept(...),
+            ...self::idempotencyReadChecks(),
+        ];
+    }
+
+    /**
+     * List the reads of the idempotency settings, but for the store, which its
+     * own check reads.
+     *
+     * @return list<callable(): mixed>
+     */
+    private static function idempotencyReadChecks(): array
+    {
+        return [
+            HttpSettings::idempotencyTtl(...),
+            HttpSettings::idempotencyLockTimeout(...),
+            HttpSettings::idempotencyReplayedHeaders(...),
         ];
     }
 
@@ -144,6 +160,7 @@ final class ToolkitConfigValidator
             self::checkDefaultAudience(...),
             self::checkDefaultLimit(...),
             self::checkThrottleClass(...),
+            self::checkIdempotencyStore(...),
         ];
     }
 
@@ -242,6 +259,24 @@ final class ToolkitConfigValidator
 
         if ($class !== null && !class_exists($class)) {
             throw InvalidConfigurationException::mustBe(ToolkitConfig::key('middleware.throttle.class'), 'an existing class, or null', $class);
+        }
+    }
+
+    /**
+     * Check that the idempotency store is a configured cache store.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     *
+     * @SuppressWarnings("php:S1144")
+     */
+    private static function checkIdempotencyStore(): void
+    {
+        $store = HttpSettings::idempotencyStore();
+
+        if ($store !== null && !Config::has('cache.stores.' . $store)) {
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('idempotency.store'), 'a store declared in cache.stores, or null', $store);
         }
     }
 

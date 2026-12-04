@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
@@ -2272,6 +2273,78 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
+     * Test that a route accepting an Idempotency-Key documents an optional key
+     * and its refusals on the verbs that write, and no other operation does.
+     *
+     * @return void
+     */
+    public function testIdempotencyKeyIsDocumentedOnWritesOnly(): void
+    {
+        $this->registerRestRoutes(HandleIdempotencyKey::class);
+        $this->router()->match(['GET', 'POST'], 'reports', [PathPlainController::class, 'report']);
+
+        $paths  = $this->build();
+        $writes = [['/users', 'post'], ['/users/{user}', 'put'], ['/users/{user}', 'patch'], ['/users/{user}', 'delete']];
+        $other  = [['/users', 'get'], ['/users/{user}', 'get'], ['/reports', 'get'], ['/reports', 'post']];
+
+        foreach ($writes as [$path, $verb]) {
+            self::assertSame([$this->idempotencyKeyParameter(false)], $this->headerParametersOf($paths, $path, $verb));
+            self::assertSame(['Error10118'], $this->examplesOf($paths, $path, $verb, 400));
+            self::assertContains('Error10119', $this->examplesOf($paths, $path, $verb, 409));
+            self::assertContains('Error10120', $this->examplesOf($paths, $path, $verb, 422));
+        }
+
+        foreach ($other as [$path, $verb]) {
+            self::assertSame([], $this->headerParametersOf($paths, $path, $verb));
+            self::assertSame([], array_intersect($this->statusesOf($paths, $path, $verb), [400, 409]));
+        }
+    }
+
+    /**
+     * Test that a route requiring an Idempotency-Key documents a required key
+     * and the refusal of a write without one.
+     *
+     * @return void
+     */
+    public function testRequiredIdempotencyKeyDocumentsTheMissingKeyError(): void
+    {
+        $this->router()->post('users', [PathFixtureController::class, 'store'])->middleware(HandleIdempotencyKey::class . ':' . HandleIdempotencyKey::REQUIRED);
+
+        $paths = $this->build();
+
+        self::assertSame([$this->idempotencyKeyParameter(true)], $this->headerParametersOf($paths, '/users', 'post'));
+        self::assertSame(['Error10117', 'Error10118'], $this->examplesOf($paths, '/users', 'post', 400));
+    }
+
+    /**
+     * Test that the replay header is documented on the success responses of a
+     * write accepting an Idempotency-Key, a declared no-content status
+     * included, and on no error or read.
+     *
+     * @return void
+     */
+    public function testReplayHeaderIsDocumentedOnSuccessResponses(): void
+    {
+        $router = $this->router();
+
+        $router->get('users/{user}', [PathStatusUserController::class, 'show'])->middleware(HandleIdempotencyKey::class);
+        $router->post('users', [PathStatusUserController::class, 'store'])->middleware(HandleIdempotencyKey::class);
+        $router->patch('users/{user}', [PathStatusUserController::class, 'update'])->middleware(HandleIdempotencyKey::class);
+
+        $paths    = $this->build();
+        $replayed = [
+            'description' => 'True when the response is the one kept for an earlier request with the same Idempotency-Key, replayed without running again.',
+            'schema'      => ['type' => 'string', 'enum' => ['true']],
+        ];
+        $requestId = ['schema' => ['type' => 'string']];
+
+        self::assertSame(['Idempotent-Replayed' => $replayed, 'X-Request-Id' => $requestId], $this->responseOf($paths, '/users', 'post', 201)['headers'] ?? null);
+        self::assertSame(['Idempotent-Replayed' => $replayed, 'X-Request-Id' => $requestId], $this->responseOf($paths, '/users/{user}', 'patch', 204)['headers'] ?? null);
+        self::assertSame(['X-Request-Id' => $requestId], $this->responseOf($paths, '/users/{user}', 'get', 200)['headers'] ?? null);
+        self::assertArrayNotHasKey('headers', $this->responseOf($paths, '/users', 'post', 409));
+    }
+
+    /**
      * Test that an action declaring a precondition failure documents an
      * optional If-Match field beside its 412, and no other operation does.
      *
@@ -2465,6 +2538,23 @@ final class PathBuilderTest extends TestCase
             'description' => 'The entity tag of the resource as last read. The write is refused with a 412 when the resource has changed since.',
             'required'    => $required,
             'schema'      => ['type' => 'string'],
+        ];
+    }
+
+    /**
+     * Build the Idempotency-Key header parameter.
+     *
+     * @param  bool  $required
+     * @return array<string, mixed>
+     */
+    private function idempotencyKeyParameter(bool $required): array
+    {
+        return [
+            'name'        => 'Idempotency-Key',
+            'in'          => 'header',
+            'description' => 'A unique key making the request safe to retry. A retry with the same key and request is answered with the first response, without running again.',
+            'required'    => $required,
+            'schema'      => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255, 'pattern' => '^[ -~]+$'],
         ];
     }
 

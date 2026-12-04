@@ -16,7 +16,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 /**
  * Applies what an action declares about its success response.
  *
- * A no-content status drops the body and any exporter-emitted headers.
+ * A no-content status drops the body and the headers of the default response.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -72,22 +72,23 @@ final readonly class SuccessResponseBuilder
 
     /**
      * Apply the action's declared status and headers to its default success
-     * response.
+     * response, adding the headers the route emits whatever the status.
      *
      * @param  array<int|string, array<string, mixed>>  $responses
      * @param  class-string|null  $controllerClass
      * @param  string  $action
+     * @param  array<string, array<string, mixed>>  $emitted
      * @return array<int|string, array<string, mixed>>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseHeaderCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException
      */
-    public function declare(array $responses, ?string $controllerClass, string $action): array
+    public function declare(array $responses, ?string $controllerClass, string $action, array $emitted = []): array
     {
         $declared = $this->responseHeaders->forAction($controllerClass, $action);
 
         return array_map(
-            fn (array $response): array => $this->withHeaders($response, $declared, $controllerClass, $action),
+            fn (array $response): array => $this->withHeaders($this->withHeaders($response, $emitted, $controllerClass, $action), $declared, $controllerClass, $action),
             $this->withStatus($responses, $controllerClass, $action),
         );
     }

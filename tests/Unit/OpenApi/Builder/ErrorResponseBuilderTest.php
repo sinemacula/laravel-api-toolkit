@@ -18,6 +18,7 @@ use SineMacula\ApiToolkit\Exceptions\ForbiddenException;
 use SineMacula\ApiToolkit\Exceptions\InvalidInputException;
 use SineMacula\ApiToolkit\Exceptions\QueryTooExpensiveException;
 use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
@@ -595,7 +596,7 @@ final class ErrorResponseBuilderTest extends TestCase
      */
     public function testFactMiddlewareThrowsAreNotDocumented(): void
     {
-        $route = $this->router()->get('reports', [PathPlainController::class, 'report'])->middleware([RequireIfMatch::class, RequireJsonBody::class]);
+        $route = $this->router()->get('reports', [PathPlainController::class, 'report'])->middleware([RequireIfMatch::class, RequireJsonBody::class, HandleIdempotencyKey::class]);
 
         self::assertSame([500], array_keys($this->build($route)));
     }

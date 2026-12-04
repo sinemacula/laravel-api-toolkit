@@ -11,7 +11,8 @@ use Tests\Fixtures\Models\User;
 
 /**
  * Fixture resource controller redeclaring, under a different case, the
- * total-count header the exporter emits on a collection.
+ * total-count header the exporter emits on a collection and the replay header
+ * it emits on an idempotent write.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -26,4 +27,12 @@ final class PathHeaderCollisionController extends AuthorizedController
      */
     #[ResponseHeader('TOTAL-COUNT', 'The total number of records.', ['type' => 'integer'])]
     public function index(): void {}
+
+    /**
+     * Create a resource, redeclaring the replay header.
+     *
+     * @return void
+     */
+    #[ResponseHeader('idempotent-replayed', 'Whether the response is replayed.')]
+    public function store(): void {}
 }

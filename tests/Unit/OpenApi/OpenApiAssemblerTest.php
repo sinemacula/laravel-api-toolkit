@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route as RouteFacade;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
@@ -513,6 +514,37 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame([200, 400, 404, 415, 422, 500], array_keys($responses));
         self::assertArrayHasKey('Error10100', $examples);
         self::assertArrayHasKey('Error10116', $examples);
+
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that a document of writes accepting an Idempotency-Key is a valid
+     * OpenAPI document whose idempotency errors resolve.
+     *
+     * @return void
+     */
+    public function testIdempotentWritesExportAValidDocument(): void
+    {
+        $router = $this->router();
+
+        $router->post('documents', [PathDocumentController::class, 'store'])->middleware(HandleIdempotencyKey::class . ':' . HandleIdempotencyKey::REQUIRED);
+        $router->patch('documents/{document}', [PathDocumentController::class, 'update'])->middleware(HandleIdempotencyKey::class);
+
+        $document = $this->makeAssembler([Document::class => DocumentResource::class, Tag::class => TagResource::class])->assemble();
+        $create   = $document['paths']['/documents']['post']['responses']             ?? null;
+        $update   = $document['paths']['/documents/{document}']['patch']['responses'] ?? null;
+        $examples = $document['components']['examples']                               ?? null;
+
+        self::assertIsArray($create);
+        self::assertIsArray($update);
+        self::assertIsArray($examples);
+        self::assertSame([201, 400, 403, 409, 422, 500], array_keys($create));
+        self::assertSame([200, 400, 403, 404, 409, 412, 422, 500], array_keys($update));
+
+        foreach (['Error10117', 'Error10118', 'Error10119', 'Error10120'] as $example) {
+            self::assertArrayHasKey($example, $examples);
+        }
 
         $this->assertValidDocument($document);
     }
