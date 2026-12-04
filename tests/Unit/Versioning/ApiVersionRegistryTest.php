@@ -4,12 +4,14 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Versioning;
 
+use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use Tests\Concerns\AssertsRefusedSettings;
 use Tests\Fixtures\Versioning\AbstractFieldChange;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
+use Tests\Fixtures\Versioning\RenameUserFullName;
 use Tests\Fixtures\Versioning\RenameUserName;
 use Tests\TestCase;
 
@@ -247,6 +249,27 @@ final class ApiVersionRegistryTest extends TestCase
         self::assertSame([], $registry->changesThrough($registry->get('2026-01-01')));
         self::assertSame([RenameUserName::class], $registry->changesThrough($registry->get('2027-01-01')));
         self::assertSame([RenameUserName::class, RemoveLegacyReports::class], $registry->changesThrough($registry->get('2028-01-01')));
+    }
+
+    /**
+     * Test that the changes after a version are those of every newer version, a
+     * staged one included, oldest first and in the order each lists them.
+     *
+     * @return void
+     */
+    public function testChangesAfterAVersionIncludeEveryNewerOneInOrder(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+
+        $registry = ApiVersionRegistry::from([
+            ['date' => '2026-01-01'],
+            ['date' => '2027-01-01', 'changes' => [RenameUserName::class, RenameUserFullName::class]],
+            ['date' => '2028-01-01', 'changes' => [RemoveLegacyReports::class]],
+        ]);
+
+        self::assertSame([RenameUserName::class, RenameUserFullName::class, RemoveLegacyReports::class], $registry->changesAfter($registry->get('2026-01-01')));
+        self::assertSame([RemoveLegacyReports::class], $registry->changesAfter($registry->get('2027-01-01')));
+        self::assertSame([], $registry->changesAfter($registry->get('2028-01-01')));
     }
 
     /**

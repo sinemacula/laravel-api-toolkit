@@ -1378,7 +1378,7 @@ eventually consistent, a retry can miss a response just kept and run again.
 
 ### API Versioning
 
-> In progress: version negotiation, lifecycle headers and removed operations are in place; request upgrades, response
+> In progress: version negotiation, lifecycle headers, removed operations and request upgrades are in place; response
 > downgrades and per-version OpenAPI documents are not yet.
 
 Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
@@ -1445,6 +1445,51 @@ final class RemoveLegacyExport extends VersionChange
     }
 }
 ```
+
+**Request upgrades** - a change lists the operations whose requests it upgrades, by route name or `Controller@action`,
+or `VersionChange::EVERY_OPERATION`:
+
+```php
+final class RenameUserFullName extends VersionChange
+{
+    public function description(): string
+    {
+        return 'The user full_name field is renamed to name.';
+    }
+
+    public function operations(): array
+    {
+        return ['users.index', 'users.store'];
+    }
+
+    public function upgradeRequest(VersionedRequest $request): void
+    {
+        $request->rename('full_name', 'name');
+
+        $query = $request->query();
+
+        $query->renameOrder('full_name', 'name');
+        $query->mapFilterFields(fn (string $name, array $relations, bool $isRelation): string =>
+            $name === 'full_name' && $relations === [] && !$isRelation ? 'name' : $name);
+    }
+}
+```
+
+Every change newer than the request's version that names its operation upgrades it, oldest first and staged changes
+included, before the query parser, route binding or validation run. The body, JSON or form, is read and written by dot
+path (`has`, `get`, `set`, `remove`, `rename`, `body`, `replaceBody`), a missing key kept apart from a null one;
+uploaded files and the raw body stay as sent. `query()` reads and writes `fields`, `aggregates`, `order` and `filters`
+as the parser reads them, and `mapFilterFields()` renames the fields and relations a filter names, through groups,
+`$has`, `$hasnt` and nested relations, leaving `$scope` arguments alone. `originalBody()` and `originalQuery()` hold
+what the client sent, and pagination links carry the client's own query. The route is matched before upgrades run, so an
+upgrade must not rewrite `_method`.
+
+A rename onto a key the client also sent answers `422`, as does `reject($path, $message)`, whose path and message reach
+the client as given. Any other exception from an upgrade is reported and answers `500`.
+
+**Newly required fields** - a field newly required from a version, which no upgrade can supply for older ones, takes
+`new RequiredFromVersion('2027-03-01')` in place of `required`. Its payload property needs a default, which
+`Payload::from()` checks on every version.
 
 **Behaviour gates** - reshaping a response cannot undo a side effect, so a change in what an action does is gated:
 

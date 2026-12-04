@@ -92,4 +92,8 @@ return [
         'not_permitted' => 'The trashed parameter is not permitted for this resource.',
     ],
 
+    'versioning' => [
+        'rename_collision' => 'The ":key" key cannot be sent together with ":other".',
+    ],
+
 ];

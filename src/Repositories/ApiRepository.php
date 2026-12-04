@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\Repositories\Concerns\PageOrder;
 use SineMacula\ApiToolkit\Repositories\Concerns\ResolvesResource;
 use SineMacula\ApiToolkit\Repositories\Criteria\ApiCriteria;
 use SineMacula\ApiToolkit\Repositories\Pagination\RawCursorPaginator;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\Repositories\Repository;
 
 /**
@@ -156,7 +157,7 @@ abstract class ApiRepository extends Repository
                 $results = $this->offsetPaginator->paginate($query, $page, $limit);
             }
 
-            $results->appends(Request::query());
+            $results->appends(VersionedRequest::clientQuery(Request::instance()));
 
             return $this->resetAndReturn($results);
         } catch (\Throwable $exception) {

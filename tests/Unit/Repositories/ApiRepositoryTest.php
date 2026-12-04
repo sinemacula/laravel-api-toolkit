@@ -25,6 +25,7 @@ use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
 use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
 use SineMacula\ApiToolkit\Repositories\ApiRepository;
 use SineMacula\ApiToolkit\Repositories\Criteria\ApiCriteria;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\Http\Enums\HttpMethod;
 use SineMacula\Repositories\Contracts\CriteriaInterface;
 use Tests\Concerns\CreatesDeferredWriteTargets;
@@ -286,6 +287,40 @@ final class ApiRepositoryTest extends TestCase
 
         self::assertInstanceOf(LengthAwarePaginator::class, $result);
         self::assertCount(2, $result);
+    }
+
+    /**
+     * Test that paginate links carry the query the client sent, not the one a
+     * version upgrade rewrote.
+     *
+     * @return void
+     *
+     * @throws \Throwable
+     */
+    public function testPaginateLinksCarryTheQueryTheClientSent(): void
+    {
+        $this->seedThreeUsers();
+
+        $request = Request::create('/users', HttpMethod::GET->getVerb(), ['legacy' => '1', 'limit' => '1']);
+
+        $request->attributes->set(VersionedRequest::class, new VersionedRequest($request));
+        $request->query->remove('legacy');
+
+        assert($this->app !== null);
+
+        $this->app->instance('request', $request);
+
+        \Illuminate\Support\Facades\Request::clearResolvedInstance('request');
+
+        $this->parseRequest($request);
+
+        $result = $this->repository->paginate();
+
+        assert($result instanceof LengthAwarePaginator);
+
+        parse_str((string) parse_url((string) $result->nextPageUrl(), PHP_URL_QUERY), $query);
+
+        self::assertSame(['legacy' => '1', 'limit' => '1', 'page' => '2'], $query);
     }
 
     /**

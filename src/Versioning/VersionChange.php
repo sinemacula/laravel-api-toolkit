@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Versioning;
 
+use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+
 /**
  * One breaking change, listed under the API version that introduces it.
  *
@@ -15,12 +17,26 @@ namespace SineMacula\ApiToolkit\Versioning;
  */
 abstract class VersionChange
 {
+    /** @var string The operation standing for every versioned operation */
+    public const string EVERY_OPERATION = '*';
+
     /**
      * Describe the change for the clients it breaks.
      *
      * @return string
      */
     abstract public function description(): string;
+
+    /**
+     * List the operations, by route name or Controller@action, whose requests
+     * the change upgrades.
+     *
+     * @return list<string>
+     */
+    public function operations(): array
+    {
+        return [];
+    }
 
     /**
      * List the operations, by route name or Controller@action, that the version
@@ -32,4 +48,13 @@ abstract class VersionChange
     {
         return [];
     }
+
+    /**
+     * Upgrade a request to one of the change's operations from the version
+     * before the change to the version introducing it.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\Http\VersionedRequest  $request
+     * @return void
+     */
+    public function upgradeRequest(VersionedRequest $request): void {}
 }
