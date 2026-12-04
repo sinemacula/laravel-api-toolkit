@@ -43,6 +43,12 @@ enum ErrorCode: int implements ErrorCodeInterface
     // Media type errors
     case UNSUPPORTED_MEDIA_TYPE = 10116;
 
+    // Idempotency errors
+    case IDEMPOTENCY_KEY_REQUIRED = 10117;
+    case INVALID_IDEMPOTENCY_KEY  = 10118;
+    case IDEMPOTENCY_KEY_IN_USE   = 10119;
+    case IDEMPOTENCY_KEY_REUSED   = 10120;
+
     // API errors
     case MAINTENANCE_MODE    = 10200;
     case QUERY_TOO_EXPENSIVE = 10201;

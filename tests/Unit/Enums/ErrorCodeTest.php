@@ -46,6 +46,10 @@ final class ErrorCodeTest extends TestCase
         yield 'PRECONDITION_FAILED' => [ErrorCode::PRECONDITION_FAILED, 10114];
         yield 'PRECONDITION_REQUIRED' => [ErrorCode::PRECONDITION_REQUIRED, 10115];
         yield 'UNSUPPORTED_MEDIA_TYPE' => [ErrorCode::UNSUPPORTED_MEDIA_TYPE, 10116];
+        yield 'IDEMPOTENCY_KEY_REQUIRED' => [ErrorCode::IDEMPOTENCY_KEY_REQUIRED, 10117];
+        yield 'INVALID_IDEMPOTENCY_KEY' => [ErrorCode::INVALID_IDEMPOTENCY_KEY, 10118];
+        yield 'IDEMPOTENCY_KEY_IN_USE' => [ErrorCode::IDEMPOTENCY_KEY_IN_USE, 10119];
+        yield 'IDEMPOTENCY_KEY_REUSED' => [ErrorCode::IDEMPOTENCY_KEY_REUSED, 10120];
         yield 'MAINTENANCE_MODE' => [ErrorCode::MAINTENANCE_MODE, 10200];
         yield 'QUERY_TOO_EXPENSIVE' => [ErrorCode::QUERY_TOO_EXPENSIVE, 10201];
         yield 'API_VERSION_REQUIRED' => [ErrorCode::API_VERSION_REQUIRED, 10202];
@@ -102,6 +106,10 @@ final class ErrorCodeTest extends TestCase
             'PRECONDITION_FAILED',
             'PRECONDITION_REQUIRED',
             'UNSUPPORTED_MEDIA_TYPE',
+            'IDEMPOTENCY_KEY_REQUIRED',
+            'INVALID_IDEMPOTENCY_KEY',
+            'IDEMPOTENCY_KEY_IN_USE',
+            'IDEMPOTENCY_KEY_REUSED',
             'MAINTENANCE_MODE',
             'QUERY_TOO_EXPENSIVE',
             'API_VERSION_REQUIRED',

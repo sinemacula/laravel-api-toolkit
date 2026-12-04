@@ -262,6 +262,11 @@ final class ToolkitConfigValidatorTest extends TestCase
             'App\Missing\Throttle',
             'The api-toolkit.middleware.throttle.class setting must be an existing class, or null; [\'App\Missing\Throttle\'] given.',
         ];
+        yield 'an undeclared idempotency store' => [
+            'idempotency.store',
+            'missing',
+            'The api-toolkit.idempotency.store setting must be a store declared in cache.stores, or null; [\'missing\'] given.',
+        ];
         yield 'a missing resource directory' => [
             'resources.paths',
             ['/nonexistent/resources'],
@@ -283,7 +288,7 @@ final class ToolkitConfigValidatorTest extends TestCase
     }
 
     /**
-     * Test that the classes and paths a setting names are checked.
+     * Test that the classes, paths and stores a setting names are checked.
      *
      * @param  string  $key
      * @param  mixed  $value
@@ -299,13 +304,14 @@ final class ToolkitConfigValidatorTest extends TestCase
     }
 
     /**
-     * Test that existing classes and directories pass.
+     * Test that existing classes, directories and cache stores pass.
      *
      * @return void
      */
-    public function testValidationAcceptsExistingClassesAndDirectories(): void
+    public function testValidationAcceptsExistingClassesDirectoriesAndStores(): void
     {
         Config::set('api-toolkit.middleware.throttle.class', ThrottleRequests::class);
+        Config::set('api-toolkit.idempotency.store', 'array');
         Config::set('api-toolkit.resources.paths', [__DIR__]);
         Config::set('api-toolkit.resources.resource_map', [User::class => UserResource::class]);
 
