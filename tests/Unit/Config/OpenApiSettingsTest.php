@@ -199,6 +199,20 @@ final class OpenApiSettingsTest extends TestCase
     }
 
     /**
+     * Test that the tag groups are read as a map of group names to tags.
+     *
+     * @return void
+     */
+    public function testTagGroupsAcceptAMapOfLists(): void
+    {
+        $groups = ['Billing' => ['Orders', 'Invoices'], 2024 => ['orders'], 'Catalogue' => ['Products']];
+
+        Config::set('api-toolkit.openapi.tag_groups', $groups);
+
+        self::assertSame($groups, OpenApiSettings::tagGroups());
+    }
+
+    /**
      * Provide malformed tag namespace maps, with the message each fails with.
      *
      * @return iterable<string, array{mixed, string}>
@@ -230,17 +244,35 @@ final class OpenApiSettingsTest extends TestCase
     }
 
     /**
-     * Test that the tag groups are read as a map of group names to tags.
+     * Test that a malformed tag namespace map fails naming the key.
+     *
+     * @param  mixed  $namespaces
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('malformedTagNamespaceProvider')]
+    public function testTagNamespacesRefuseMalformedEntries(mixed $namespaces, string $message): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', $namespaces);
+
+        $this->assertRefused(OpenApiSettings::tagNamespaces(...), $message);
+    }
+
+    /**
+     * Test that two keys naming one namespace once normalised fail, even with
+     * the same tag.
      *
      * @return void
      */
-    public function testTagGroupsAcceptAMapOfLists(): void
+    public function testTagNamespacesRefuseTwoKeysNamingOneNamespace(): void
     {
-        $groups = ['Billing' => ['Orders', 'Invoices'], 2024 => ['orders'], 'Catalogue' => ['Products']];
+        Config::set('api-toolkit.openapi.tag_namespaces', ['App\Billing' => 'Billing', '\App\Billing\\' => 'Billing']);
 
-        Config::set('api-toolkit.openapi.tag_groups', $groups);
-
-        self::assertSame($groups, OpenApiSettings::tagGroups());
+        $this->assertRefused(
+            OpenApiSettings::tagNamespaces(...),
+            'The api-toolkit.openapi.tag_namespaces.\App\Billing\ setting must be a namespace prefix distinct from the earlier key'
+            . ' "App\Billing" after normalisation; [\'\App\Billing\\\'] given.',
+        );
     }
 
     /**
@@ -280,38 +312,6 @@ final class OpenApiSettingsTest extends TestCase
             ['Billing' => ['Orders'], 'Catalogue' => ['Products', 'Orders']],
             'The api-toolkit.openapi.tag_groups.Catalogue.1 setting must be a tag not already listed by the Billing group; [\'Orders\'] given.',
         ];
-    }
-
-    /**
-     * Test that a malformed tag namespace map fails naming the key.
-     *
-     * @param  mixed  $namespaces
-     * @param  string  $message
-     * @return void
-     */
-    #[DataProvider('malformedTagNamespaceProvider')]
-    public function testTagNamespacesRefuseMalformedEntries(mixed $namespaces, string $message): void
-    {
-        Config::set('api-toolkit.openapi.tag_namespaces', $namespaces);
-
-        $this->assertRefused(OpenApiSettings::tagNamespaces(...), $message);
-    }
-
-    /**
-     * Test that two keys naming one namespace once normalised fail, even with
-     * the same tag.
-     *
-     * @return void
-     */
-    public function testTagNamespacesRefuseTwoKeysNamingOneNamespace(): void
-    {
-        Config::set('api-toolkit.openapi.tag_namespaces', ['App\Billing' => 'Billing', '\App\Billing\\' => 'Billing']);
-
-        $this->assertRefused(
-            OpenApiSettings::tagNamespaces(...),
-            'The api-toolkit.openapi.tag_namespaces.\App\Billing\ setting must be a namespace prefix distinct from the earlier key'
-            . ' "App\Billing" after normalisation; [\'\App\Billing\\\'] given.',
-        );
     }
 
     /**
