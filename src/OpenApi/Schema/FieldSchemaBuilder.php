@@ -263,7 +263,9 @@ final readonly class FieldSchemaBuilder
     /**
      * Apply a `not_in:` token's values as the enum the field must not match.
      *
-     * An array is refused only when wholly inside the list, so it is skipped.
+     * The validator skips a blank string, and null on a nullable field, and
+     * refuses an array when any item matches, so an array or untyped field's
+     * items are constrained too.
      *
      * @param  array<string, mixed>  $schema
      * @param  list<string>  $tokens
@@ -274,17 +276,26 @@ final readonly class FieldSchemaBuilder
     {
         $values = $this->argument($tokens, 'not_in');
 
-        if ($values === null || $type === 'array') {
+        if ($values === null) {
             return;
         }
 
-        $excluded = $this->inValues->forExclusion($values, $type);
+        $refused   = $this->inValues->forExclusion($values, $type === 'array' ? null : $type);
+        $skipsNull = $this->presence->acceptsNull($tokens);
+        $excluded  = array_values(array_filter(
+            $refused,
+            static fn (mixed $value): bool => is_string($value) ? trim($value) !== '' : $value !== null || !$skipsNull,
+        ));
 
-        if ($excluded === []) {
+        if ($type !== 'array' && $excluded !== []) {
+            $schema['not'] = ['enum' => $excluded];
+        }
+
+        if (!in_array($type, [null, 'array'], true) || $refused === []) {
             return;
         }
 
-        $schema['not'] = ['enum' => $excluded];
+        $schema['items']['not'] = ['enum' => $refused];
     }
 
     /**
