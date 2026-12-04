@@ -76,6 +76,41 @@ final class TagGroupListTest extends TestCase
     }
 
     /**
+     * Provide groups refused on export, with the message each fails with.
+     *
+     * @return iterable<string, array{array<array-key, mixed>, string}>
+     */
+    public static function refusedGroups(): iterable
+    {
+        yield 'a tag in two groups' => [
+            ['Billing' => ['Order'], 'Accounts' => ['User', 'Order']],
+            'The api-toolkit.openapi.tag_groups.Accounts.1 setting must be a tag not already listed by the Billing group; [\'Order\'] given.',
+        ];
+        yield 'a group named like the default' => [
+            ['Other' => ['Order']],
+            'The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
+        ];
+    }
+
+    /**
+     * Test that the export refuses groups boot validation refuses.
+     *
+     * @param  array<array-key, mixed>  $groups
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('refusedGroups')]
+    public function testRefusedGroupsFailTheExport(array $groups, string $message): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', $groups);
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote($message, '/') . '$/');
+
+        (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['User', 'Order']]));
+    }
+
+    /**
      * Test that groups and their tags are exported in the configured order.
      *
      * @return void
