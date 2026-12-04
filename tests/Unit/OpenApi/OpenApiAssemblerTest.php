@@ -72,6 +72,7 @@ use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\Alternate\SignedInShape as AlternateSignedInShape;
+use Tests\Fixtures\OpenApi\Billing\InvoiceController;
 use Tests\Fixtures\OpenApi\EnvelopeNamedShape;
 use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\NumericNamedShape;
@@ -1157,6 +1158,43 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame([['name' => 'User']], $this->makeAssembler()->assemble('internal')['tags']);
         self::assertSame([['name' => 'User', 'description' => 'Accounts.']], $this->makeAssembler()->assemble()['tags']);
+    }
+
+    /**
+     * Test that a namespace-mapped tag reaches the operation and the top-level
+     * tag list with its description.
+     *
+     * @return void
+     */
+    public function testNamespaceMappedTagReachesTheOperationAndTheTagList(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        $this->useDocsDirectory(['tags/Billing.md' => 'Invoices and payments.']);
+        $this->router()->get('invoices', [InvoiceController::class, 'index']);
+
+        $document = $this->assemble();
+
+        self::assertSame(['Billing'], $document['paths']['/invoices']['get']['tags']);
+        self::assertSame([['name' => 'Billing', 'description' => 'Invoices and payments.']], $document['tags']);
+    }
+
+    /**
+     * Test that a namespace-mapped tag alone does not export the top-level tag
+     * list.
+     *
+     * @return void
+     */
+    public function testNamespaceMapAloneExportsNoTagList(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        $this->router()->get('invoices', [InvoiceController::class, 'index']);
+
+        $document = $this->assemble();
+
+        self::assertSame(['Billing'], $document['paths']['/invoices']['get']['tags']);
+        self::assertArrayNotHasKey('tags', $document);
     }
 
     /**

@@ -198,6 +198,11 @@ return [
         // tags/ directory under <docs_path> holds a file
         'tags' => [],
 
+        // The tag of each controller action without a #[Tag] on it or its
+        // controller, keyed by the namespace prefix the controller sits under,
+        // e.g. ['App\Billing' => 'Billing']; the longest matching prefix wins
+        'tag_namespaces' => [],
+
         // Tags grouped under a heading as x-tagGroups, keyed by group name,
         // e.g. ['Billing' => ['Orders', 'Invoices']]. Each tag sits in one
         // group and must be one some audience uses; tags no group lists form a
