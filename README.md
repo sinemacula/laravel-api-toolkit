@@ -1517,9 +1517,9 @@ A request field's presence rules shape its object's schema:
   and `missing_unless` are expressed with `if`/`then`/`else`, one condition for each field they name and set of values
   it matches: the `_if` rules apply in its `then` and the `_unless` rules in its `else`, a `present_` rule requiring the
   field and a `missing_` rule prohibiting it. Values match as the validator compares them with the named field's
-  documented type or `enum`, so `true` matches a boolean and `null` an absent field too, and an `_unless` rule that
-  neither a value of the field nor its absence matches applies always. A numeric value spelled another way, such as
-  `01` for `1`, is not matched.
+  documented type or `enum`, so `true` matches a boolean and `null` an absent field too, except to `required_if`, and an
+  `_unless` rule that neither a value of the field nor its absence matches applies always. A numeric value spelled
+  another way, such as `01` for `1`, is not matched.
 - `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted` and `prohibited_if_declined` apply in the
   `then` of a condition that the named field holds a value `accepted` or `declined` takes. A number written another
   way, such as `1.0` for `1`, matches in the schema although the validator refuses it.
