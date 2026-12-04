@@ -166,6 +166,39 @@ final class OpenApiSettingsTest extends TestCase
     }
 
     /**
+     * Test that each tag namespace key is read as its prefix with one trailing
+     * backslash, in the declared order.
+     *
+     * @return void
+     */
+    public function testTagNamespacesAreNormalised(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', [
+            '\App\Catalogue\\'       => 'Catalogue',
+            'App\Billing'            => 'Billing',
+            'App\Billing\Invoices\\' => 'Invoices',
+        ]);
+
+        self::assertSame([
+            'App\Catalogue\\'        => 'Catalogue',
+            'App\Billing\\'          => 'Billing',
+            'App\Billing\Invoices\\' => 'Invoices',
+        ], OpenApiSettings::tagNamespaces());
+    }
+
+    /**
+     * Test that a non-ASCII namespace prefix is accepted, as PHP allows one.
+     *
+     * @return void
+     */
+    public function testTagNamespacesAcceptANonAsciiPrefix(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['App\Facturación' => 'Facturación']);
+
+        self::assertSame(['App\Facturación\\' => 'Facturación'], OpenApiSettings::tagNamespaces());
+    }
+
+    /**
      * Test that the tag groups are read as a map of group names to tags.
      *
      * @return void
@@ -177,6 +210,69 @@ final class OpenApiSettingsTest extends TestCase
         Config::set('api-toolkit.openapi.tag_groups', $groups);
 
         self::assertSame($groups, OpenApiSettings::tagGroups());
+    }
+
+    /**
+     * Provide malformed tag namespace maps, with the message each fails with.
+     *
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function malformedTagNamespaceProvider(): iterable
+    {
+        $keys = 'The api-toolkit.openapi.tag_namespaces setting must be a map keyed by namespace prefixes; [%s] given.';
+
+        yield 'a list' => [['Billing'], sprintf($keys, '0')];
+        yield 'an empty key' => [['' => 'Billing'], sprintf($keys, '\'\'')];
+        yield 'a lone separator' => [['\\' => 'Billing'], sprintf($keys, '\'\\\'')];
+        yield 'a slash separator' => [['App/Billing' => 'Billing'], sprintf($keys, '\'App/Billing\'')];
+        yield 'a doubled separator' => [['App\\\Billing' => 'Billing'], sprintf($keys, '\'App\\\Billing\'')];
+        yield 'a leading digit' => [['1App' => 'Billing'], sprintf($keys, '\'1App\'')];
+        yield 'a trailing newline' => [["App\\Billing\n" => 'Billing'], sprintf($keys, "'App\\Billing\n'")];
+        yield 'a malformed key with an array tag' => [['App/Billing' => ['Billing']], sprintf($keys, '\'App/Billing\'')];
+        yield 'an empty tag' => [
+            ['App\Billing' => ''],
+            'The api-toolkit.openapi.tag_namespaces.App\Billing setting must be a non-empty string; [\'\'] given.',
+        ];
+        yield 'a tag that is not a string' => [
+            ['App\Billing' => ['Billing']],
+            'The api-toolkit.openapi.tag_namespaces.App\Billing setting must be a non-empty string; [array] given.',
+        ];
+        yield 'not an array' => [
+            'App\Billing',
+            'The api-toolkit.openapi.tag_namespaces setting must be an array; [\'App\Billing\'] given.',
+        ];
+    }
+
+    /**
+     * Test that a malformed tag namespace map fails naming the key.
+     *
+     * @param  mixed  $namespaces
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('malformedTagNamespaceProvider')]
+    public function testTagNamespacesRefuseMalformedEntries(mixed $namespaces, string $message): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', $namespaces);
+
+        $this->assertRefused(OpenApiSettings::tagNamespaces(...), $message);
+    }
+
+    /**
+     * Test that two keys naming one namespace once normalised fail, even with
+     * the same tag.
+     *
+     * @return void
+     */
+    public function testTagNamespacesRefuseTwoKeysNamingOneNamespace(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['App\Billing' => 'Billing', '\App\Billing\\' => 'Billing']);
+
+        $this->assertRefused(
+            OpenApiSettings::tagNamespaces(...),
+            'The api-toolkit.openapi.tag_namespaces.\App\Billing\ setting must be a namespace prefix distinct from the earlier key'
+            . ' "App\Billing" after normalisation; [\'\App\Billing\\\'] given.',
+        );
     }
 
     /**
