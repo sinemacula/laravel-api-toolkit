@@ -2197,7 +2197,7 @@ API_TOOLKIT_NOTIFICATIONS_LOG_CHANNEL=notifications
 ## Requirements
 
 - PHP ^8.3
-- Laravel 13.39+
+- Laravel 13.45+
 - MySQL 8.4+, where the search layer is used
 - PostgreSQL 15+
 
