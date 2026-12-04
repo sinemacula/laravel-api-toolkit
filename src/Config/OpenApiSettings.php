@@ -23,6 +23,15 @@ final class OpenApiSettings
     /** @var string What a driver mapping to an already declared scheme accepts */
     private const string SHARED_SCHEME = 'the %s definition the %s driver declares';
 
+    /** @var string A namespace without its boundary backslashes */
+    private const string NAMESPACE = '/^[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*(?:\\\[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)*\z/';
+
+    /** @var string What a tag namespace map is keyed by */
+    private const string NAMESPACE_KEYS = 'a map keyed by namespace prefixes';
+
+    /** @var string What a tag namespace key naming an earlier key's namespace accepts */
+    private const string DISTINCT_NAMESPACE = 'a namespace prefix distinct from the earlier key "%s" after normalisation';
+
     /** @var list<string> The keys an audience may declare */
     private const array AUDIENCE_KEYS = ['posture', 'info', 'servers'];
 
@@ -97,6 +106,39 @@ final class OpenApiSettings
     public static function tags(): array
     {
         return ToolkitConfig::readList('openapi.tags');
+    }
+
+    /**
+     * Return the tags keyed by the namespace prefix they group, each prefix
+     * ending in a single backslash.
+     *
+     * @return array<string, string>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function tagNamespaces(): array
+    {
+        $key  = ToolkitConfig::key('openapi.tag_namespaces');
+        $tags = [];
+        $keys = [];
+
+        foreach (ToolkitConfig::readMap('openapi.tag_namespaces') as $namespace => $tag) {
+
+            $prefix = self::namespacePrefix($key, $namespace);
+
+            if (!is_string($tag) || $tag === '') {
+                throw InvalidConfigurationException::mustBe($key . '.' . $namespace, ToolkitConfig::A_NON_EMPTY_STRING, $tag);
+            }
+
+            if (isset($keys[$prefix])) {
+                throw InvalidConfigurationException::mustBe($key . '.' . $namespace, sprintf(self::DISTINCT_NAMESPACE, $keys[$prefix]), $namespace);
+            }
+
+            $keys[$prefix] = $namespace;
+            $tags[$prefix] = $tag;
+        }
+
+        return $tags;
     }
 
     /**
@@ -183,6 +225,26 @@ final class OpenApiSettings
             && is_string($scheme['name'] ?? null)
             && $scheme['name'] !== ''
             && is_array($scheme['definition'] ?? null);
+    }
+
+    /**
+     * Normalise a tag namespace key to its prefix with one trailing backslash.
+     *
+     * @param  string  $key
+     * @param  int|string  $namespace
+     * @return string
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    private static function namespacePrefix(string $key, int|string $namespace): string
+    {
+        $trimmed = is_string($namespace) ? trim($namespace, '\\') : '';
+
+        if (preg_match(self::NAMESPACE, $trimmed) !== 1) {
+            throw InvalidConfigurationException::mustBe($key, self::NAMESPACE_KEYS, $namespace);
+        }
+
+        return $trimmed . '\\';
     }
 
     /**

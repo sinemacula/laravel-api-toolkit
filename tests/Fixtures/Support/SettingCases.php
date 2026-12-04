@@ -280,6 +280,16 @@ final class SettingCases
             self::refused('openapi.tags', self::LIST, '\'Users\''),
         ];
 
+        yield 'tag namespaces' => [
+            OpenApiSettings::class,
+            'openapi.tag_namespaces',
+            OpenApiSettings::tagNamespaces(...),
+            ['App\Billing' => 'Billing'],
+            ['App\Billing\\' => 'Billing'],
+            ['App\Billing' => ''],
+            self::refused('openapi.tag_namespaces.App\Billing', 'a non-empty string', '\'\''),
+        ];
+
         yield 'audiences' => [
             OpenApiSettings::class,
             'openapi.audiences',
