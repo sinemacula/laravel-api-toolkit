@@ -5,12 +5,15 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Resolution;
 
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
+use Tests\Fixtures\OpenApi\Billing\InvoiceController;
 use Tests\Fixtures\OpenApi\PathInvokableController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathTaggedController;
+use Tests\TestCase;
 
 /**
  * Tests for the tag resolver.
@@ -157,6 +160,176 @@ final class TagResolverTest extends TestCase
             $this->route('{any}'),
             null,
         ));
+    }
+
+    /**
+     * Test that a controller under a mapped namespace takes its tag, even for
+     * an action it inherits from a class in another namespace.
+     *
+     * @return void
+     */
+    public function testNamespaceMapTagsAControllerUnderItsPrefix(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        self::assertSame('Billing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a prefix covers controllers in namespaces nested beneath it.
+     *
+     * @return void
+     */
+    public function testNamespaceMapCoversNestedNamespaces(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi' => 'OpenApi']);
+
+        self::assertSame('OpenApi', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Provide one map of nested prefixes in both declaration orders.
+     *
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function nestedPrefixProvider(): iterable
+    {
+        yield 'shorter first' => [['Tests\Fixtures\OpenApi\\' => 'OpenApi', 'Tests\Fixtures\OpenApi\Billing' => 'Billing']];
+        yield 'longer first' => [['Tests\Fixtures\OpenApi\Billing' => 'Billing', 'Tests\Fixtures\OpenApi\\' => 'OpenApi']];
+    }
+
+    /**
+     * Test that the longest matching prefix wins whatever the declaration
+     * order, and a shorter one still covers its nested namespaces.
+     *
+     * @param  array<string, string>  $namespaces
+     * @return void
+     */
+    #[DataProvider('nestedPrefixProvider')]
+    public function testLongestMatchingPrefixWins(array $namespaces): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', $namespaces);
+
+        self::assertSame('Billing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+        self::assertSame('OpenApi', $this->resolver->resolve(PathPlainController::class, 'index', $this->route('plain'), null));
+    }
+
+    /**
+     * Test that a prefix ending part way through a namespace segment does not
+     * match.
+     *
+     * @return void
+     */
+    public function testPartialSegmentPrefixDoesNotMatch(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Bill' => 'Bill']);
+
+        self::assertSame('Invoice', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a prefix differing from the namespace only in case does not
+     * match.
+     *
+     * @return void
+     */
+    public function testNamespaceMatchIsCaseSensitive(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['tests\fixtures\openapi\billing' => 'Billing']);
+
+        self::assertSame('Invoice', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a key naming the controller class itself is a namespace that
+     * does not contain it.
+     *
+     * @return void
+     */
+    public function testKeyNamingTheControllerClassDoesNotMatchIt(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', [InvoiceController::class => 'Invoices']);
+
+        self::assertSame('Invoice', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a class-level tag overrides the namespace map.
+     *
+     * @return void
+     */
+    public function testClassTagOverridesTheNamespaceMap(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi' => 'OpenApi']);
+
+        self::assertSame('Widgets', $this->resolver->resolve(PathTaggedController::class, 'index', $this->route('widgets'), null));
+    }
+
+    /**
+     * Test that a method-level tag overrides the namespace map.
+     *
+     * @return void
+     */
+    public function testMethodTagOverridesTheNamespaceMap(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi' => 'OpenApi']);
+
+        self::assertSame('Reports', $this->resolver->resolve(PathTaggedController::class, 'report', $this->route('reports'), null));
+    }
+
+    /**
+     * Test that the namespace map overrides the resource schema name.
+     *
+     * @return void
+     */
+    public function testNamespaceMapOverridesSchemaName(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        self::assertSame('Billing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), 'User'));
+    }
+
+    /**
+     * Test that a controller outside every mapped namespace keeps the schema
+     * name and basename fallbacks.
+     *
+     * @return void
+     */
+    public function testUnmappedControllerKeepsSchemaAndBasenameFallbacks(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        self::assertSame('User', $this->resolver->resolve(PathPlainController::class, 'index', $this->route('plain'), 'User'));
+        self::assertSame('PathInvokable', $this->resolver->resolve(PathInvokableController::class, '__invoke', $this->route('widgets'), null));
+    }
+
+    /**
+     * Test that the namespace map is read afresh on each resolution.
+     *
+     * @return void
+     */
+    public function testNamespaceMapChangedAtRuntimeIsSeenOnTheNextResolution(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        self::assertSame('Billing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Invoicing']);
+
+        self::assertSame('Invoicing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a closure route keeps its URI tag under a map covering the
+     * namespace it is declared in.
+     *
+     * @return void
+     */
+    public function testClosureIgnoresTheNamespaceMap(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests' => 'Tests']);
+
+        self::assertSame('health', $this->resolver->resolve(null, \Closure::class, $this->route('health'), null));
     }
 
     /**

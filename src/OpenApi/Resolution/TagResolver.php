@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
 use Illuminate\Routing\Route;
+use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\OpenApi\Attributes\Tag;
 
 /**
@@ -19,7 +20,10 @@ final readonly class TagResolver
     private const string FALLBACK_TAG = 'default';
 
     /**
-     * Resolve the tag for the operation.
+     * Resolve the tag for the operation: the action's #[Tag], else the
+     * controller's, else the tag of the longest configured namespace prefix the
+     * controller sits under, else the schema name, else the controller
+     * basename. A closure takes its first literal URI segment.
      *
      * @param  class-string|null  $controllerClass
      * @param  string  $action
@@ -29,34 +33,25 @@ final readonly class TagResolver
      */
     public function resolve(?string $controllerClass, string $action, Route $route, ?string $schemaName): string
     {
-        $explicit = $this->explicitTag($controllerClass, $action);
-
-        if ($explicit !== null) {
-            return $explicit;
+        if ($controllerClass === null) {
+            return $this->uriTag($route);
         }
 
-        if ($schemaName !== null) {
-            return $schemaName;
-        }
-
-        return $controllerClass === null
-            ? $this->uriTag($route)
-            : $this->controllerTag($controllerClass);
+        return $this->explicitTag($controllerClass, $action)
+            ?? $this->namespaceTag($controllerClass)
+            ?? $schemaName
+            ?? $this->controllerTag($controllerClass);
     }
 
     /**
      * Read the #[Tag] declared on the method, else on the controller class.
      *
-     * @param  class-string|null  $controllerClass
+     * @param  class-string  $controllerClass
      * @param  string  $action
      * @return string|null
      */
-    private function explicitTag(?string $controllerClass, string $action): ?string
+    private function explicitTag(string $controllerClass, string $action): ?string
     {
-        if ($controllerClass === null || !class_exists($controllerClass)) {
-            return null;
-        }
-
         $method = method_exists($controllerClass, $action)
             ? $this->tagFrom(new \ReflectionMethod($controllerClass, $action))
             : null;
@@ -75,6 +70,28 @@ final readonly class TagResolver
         $attributes = $reflector->getAttributes(Tag::class);
 
         return $attributes === [] ? null : $attributes[0]->newInstance()->name;
+    }
+
+    /**
+     * Read the tag of the longest configured namespace prefix the controller
+     * sits under.
+     *
+     * @param  class-string  $controllerClass
+     * @return string|null
+     */
+    private function namespaceTag(string $controllerClass): ?string
+    {
+        $tags = OpenApiSettings::tagNamespaces();
+
+        uksort($tags, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        foreach ($tags as $prefix => $tag) {
+            if (str_starts_with($controllerClass, $prefix)) {
+                return $tag;
+            }
+        }
+
+        return null;
     }
 
     /**

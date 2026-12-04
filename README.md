@@ -1740,9 +1740,22 @@ audience that is not configured.
 
 #### Tags
 
-An operation's tag is the action's `#[Tag]`, else its controller's, else the resource's schema name. Failing those, a
-controller route takes the controller basename without `Controller`, and a closure the first URI segment that is not a
-parameter, else `default`.
+An operation's tag is the action's `#[Tag]`, else its controller's, else the tag `api-toolkit.openapi.tag_namespaces`
+maps to the controller's namespace, else the resource's schema name. Failing those, a controller route takes the
+controller basename without `Controller`, and a closure the first URI segment that is not a parameter, else `default`.
+
+```php
+'tag_namespaces' => [
+    'App\Http\Controllers\Billing'         => 'Billing',
+    'App\Http\Controllers\Billing\Refunds' => 'Refunds',
+],
+```
+
+A key matches every controller in that namespace or one nested beneath it, case-sensitively and on whole segments:
+`App\Bill` does not match `App\Billing\InvoiceController`, and a key naming a controller class does not match that
+class. The longest matching key wins whatever the order, and leading or trailing backslashes are optional. Each key must
+be a namespace and each tag a non-empty string; two keys naming one namespace are refused, and a key matching no route
+is allowed. The map tags operations but does not by itself export the top-level `tags` list.
 
 The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag, a tag group is configured,
 or a `tags/` directory, shared or an audience's, holds a file. It lists the tags the audience's operations use: those
