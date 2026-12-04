@@ -33,7 +33,7 @@ final readonly class ExportOpenApiComponents
         /** The assembler that builds the OpenAPI components document. */
         private OpenApiAssembler $assembler,
 
-        /** The catalogue naming the resources whose schemas are counted. */
+        /** The catalogue naming the resources whose schemas take an example. */
         private MetadataCatalogue $catalogue,
 
         /** The composer validating and generating the document's examples. */
@@ -56,13 +56,15 @@ final readonly class ExportOpenApiComponents
     public function export(?string $audience = null): ExportResult
     {
         $audience    = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
-        $composition = $this->examples->compose($this->assembler->assemble($audience), $audience);
+        $assembled   = $this->assembler->assemble($audience);
+        $resources   = $this->resourceSchemaNames($assembled);
+        $composition = $this->examples->compose($assembled, $audience, $resources);
         $document    = $composition->document;
 
         return new ExportResult(
             document         : $document,
             operationCount   : $this->countOperations($document),
-            resourceCount    : $this->countResourceSchemas($document),
+            resourceCount    : count($resources),
             parameterCount   : $this->countComponents($document, 'parameters'),
             errorExampleCount: $this->countComponents($document, 'examples'),
             skippedExamples  : $composition->skipped,
@@ -93,17 +95,17 @@ final readonly class ExportOpenApiComponents
     }
 
     /**
-     * Count the resource component schemas, excluding envelope, defined and
-     * enum schemas.
+     * Name the document's resource component schemas, excluding envelope,
+     * defined and enum schemas.
      *
      * @param  array<string, mixed>  $document
-     * @return int
+     * @return list<array-key>
      */
-    private function countResourceSchemas(array $document): int
+    private function resourceSchemaNames(array $document): array
     {
         $names = array_map(SchemaComponentName::fromResource(...), $this->catalogue->getResourceMap());
 
-        return count(array_intersect_key($this->componentSection($document, 'schemas'), array_flip($names)));
+        return array_keys(array_intersect_key($this->componentSection($document, 'schemas'), array_flip($names)));
     }
 
     /**

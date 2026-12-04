@@ -234,8 +234,65 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
+     * Test that each resource schema carries one example its schema accepts,
+     * the resource each of its single and collection responses holds.
+     *
+     * @return void
+     */
+    public function testEachResourceSchemaCarriesOneExampleItsSchemaAccepts(): void
+    {
+        $this->registerRoutes();
+
+        $document = $this->export()->document;
+
+        foreach (['User', 'Organization', 'Post', 'Tag'] as $name) {
+
+            $examples = $this->resolveReference($document, '#/components/schemas/' . $name . '/examples');
+
+            self::assertIsArray($examples);
+            self::assertCount(1, $examples);
+
+            $example = json_decode(json_encode($examples[0], JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+            $result  = $this->validateAgainstExported($document, '/components/schemas/' . $name, $example);
+
+            self::assertTrue($result->isValid(), sprintf('The example of %s does not match its schema: %s', $name, $this->formatErrors($result)));
+        }
+
+        $user = $this->resolveReference($document, '#/components/schemas/User/examples/0');
+        $user = json_decode(json_encode($user, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(['default' => ['data' => $user]], $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'));
+        self::assertSame(['default' => ['data' => $user]], $this->examplesOf($document, '/paths/~1users/post/responses/201/content/application~1json'));
+
+        foreach ($this->examplesOf($document, '/paths/~1users/get/responses/200/content/application~1json') as $page) {
+            self::assertIsArray($page);
+            self::assertSame([$user], $page['data']);
+        }
+    }
+
+    /**
+     * Test that only resource schemas gain an example, beside the pagination
+     * schemas that carry their own.
+     *
+     * @return void
+     */
+    public function testOnlyResourceSchemasGainAnExample(): void
+    {
+        $this->registerRoutes();
+
+        $schemas = $this->export()->document['components']['schemas'];
+
+        self::assertIsArray($schemas);
+        self::assertSame(
+            ['CursorPaginationLinks', 'CursorPaginationMeta', 'Organization', 'PaginationLinks', 'PaginationMeta', 'Post', 'Tag', 'User'],
+            array_keys(array_filter($schemas, static fn (mixed $schema): bool => is_array($schema) && array_key_exists('examples', $schema))),
+        );
+    }
+
+    /**
      * Test that a resource field's declared example is exported as examples,
-     * keeps the type inferred for it, and is used by the response example.
+     * keeps the type inferred for it, and is used by the response example and
+     * the resource schema's example.
      *
      * @return void
      */
@@ -254,6 +311,10 @@ final class OpenApiExamplesTest extends TestCase
         self::assertSame(
             ['default' => ['data' => ['_type' => 'exampled_users', 'id' => 1, 'name' => 'Ada Lovelace']]],
             $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'),
+        );
+        self::assertSame(
+            '[{"_type":"exampled_users","id":1,"name":"Ada Lovelace"}]',
+            json_encode($this->resolveReference($document, '#/components/schemas/ExampledUser/examples'), JSON_THROW_ON_ERROR),
         );
     }
 

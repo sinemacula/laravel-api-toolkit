@@ -11,10 +11,11 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 
 /**
  * Validates the examples an assembled document carries, then generates one for
- * every JSON request body and success body that has none.
+ * every JSON request body and success body that has none, and one for each
+ * named resource schema.
  *
- * A body needing an undocumented value gets no example and is reported; the
- * envelope of a wholly undocumented body gets none silently.
+ * A body or resource schema needing an undocumented value gets no example and
+ * is reported; the envelope of a wholly undocumented body gets none silently.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -49,16 +50,18 @@ final readonly class ExampleComposer
     ) {}
 
     /**
-     * Compose the examples of an assembled document for its audience.
+     * Compose the examples of an assembled document for its audience, giving
+     * each named resource schema the value its responses hold.
      *
      * @param  array<string, mixed>  $document
      * @param  string  $audience
+     * @param  list<array-key>  $resources
      * @return \SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposition
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
      */
-    public function compose(array $document, string $audience): ExampleComposition
+    public function compose(array $document, string $audience, array $resources = []): ExampleComposition
     {
         $schemas   = SchemaDocument::of($document);
         $generator = new ExampleGenerator($schemas);
@@ -76,77 +79,96 @@ final readonly class ExampleComposer
             $examples = $generator->generate($body->schemaPointer(), $body->scope);
 
             if ($examples instanceof MissingValue) {
-                $skipped[] = $this->skip($body, $examples, $audience);
+                $skipped[] = $this->skip($body->target, $body->scope, $examples, $audience);
 
                 continue;
             }
 
-            $this->assertMatches($schemas, $body, $examples, $audience);
+            $this->assertMatches($schemas, $body->schemaPointer(), $body->target, $examples, $audience);
 
-            $document['paths'] = $this->withExamples((array) $document['paths'], array_slice($body->keys, 1), $examples);
+            $named = array_map(static fn (mixed $value): array => ['value' => $value], $examples);
+
+            $document['paths'] = $this->withExamples((array) $document['paths'], array_slice($body->keys, 1), $named);
+        }
+
+        foreach ($resources as $name) {
+
+            $pointer = SchemaDocument::append('/components/schemas', $name);
+            $example = $generator->component($pointer);
+
+            if ($example instanceof MissingValue) {
+                $skipped[] = $this->skip('#' . $pointer, ExampleScope::RESPONSE, $example, $audience);
+
+                continue;
+            }
+
+            $this->assertMatches($schemas, $pointer, '#' . $pointer, [$example], $audience);
+
+            $document['components'] = $this->withExamples((array) $document['components'], ['schemas', $name], [$example]);
         }
 
         return new ExampleComposition($document, $skipped);
     }
 
     /**
-     * Report a body left without an example for an undocumented value, failing
-     * when the value is not undocumented.
+     * Report a target left without an example for an undocumented value,
+     * failing when the value is not undocumented.
      *
-     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Body  $body
+     * @param  string  $target
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\MissingValue  $missing
      * @param  string  $audience
      * @return string
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
      */
-    private function skip(Body $body, MissingValue $missing, string $audience): string
+    private function skip(string $target, ExampleScope $scope, MissingValue $missing, string $audience): string
     {
         if (!$missing->undocumented) {
-            $remedy = $body->scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY;
+            $remedy = $scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY;
 
-            throw new ExampleGenerationException(sprintf(self::UNSATISFIED_MESSAGE, $body->target, $audience, $missing->pointer, $remedy));
+            throw new ExampleGenerationException(sprintf(self::UNSATISFIED_MESSAGE, $target, $audience, $missing->pointer, $remedy));
         }
 
-        return sprintf(self::SKIPPED_MESSAGE, $body->target, $audience, $missing->pointer);
+        return sprintf(self::SKIPPED_MESSAGE, $target, $audience, $missing->pointer);
     }
 
     /**
-     * Assert that every generated example matches its body's schema.
+     * Assert that every generated example matches the schema at a pointer.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
-     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Body  $body
-     * @param  array<string, mixed>  $examples
+     * @param  string  $pointer
+     * @param  string  $target
+     * @param  array<array-key, mixed>  $examples
      * @param  string  $audience
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
      */
-    private function assertMatches(SchemaDocument $schemas, Body $body, array $examples, string $audience): void
+    private function assertMatches(SchemaDocument $schemas, string $pointer, string $target, array $examples, string $audience): void
     {
         foreach ($examples as $name => $value) {
 
-            $mismatch = $schemas->mismatch($value, $body->schemaPointer());
+            $mismatch = $schemas->mismatch($value, $pointer);
 
             if ($mismatch !== null) {
-                throw new ExampleMismatchException(sprintf(ExampleValidator::MISMATCH_MESSAGE, 'generated', $name, $body->target, $audience, $mismatch));
+                throw new ExampleMismatchException(sprintf(ExampleValidator::MISMATCH_MESSAGE, 'generated', $name, $target, $audience, $mismatch));
             }
         }
     }
 
     /**
-     * Write the named examples onto the media type object the keys lead to from
-     * a node.
+     * Write the examples onto the object the keys lead to from a node.
      *
      * @param  array<array-key, mixed>  $node
      * @param  list<int|string>  $keys
-     * @param  array<string, mixed>  $examples
+     * @param  array<array-key, mixed>  $examples
      * @return array<array-key, mixed>
      */
     private function withExamples(array $node, array $keys, array $examples): array
     {
         if ($keys === []) {
-            return [...$node, 'examples' => array_map(static fn (mixed $value): array => ['value' => $value], $examples)];
+            return [...$node, 'examples' => $examples];
         }
 
         $key = array_shift($keys);

@@ -1819,6 +1819,11 @@ repeats the field it confirms. To document another branch of a condition, give t
 shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
 per shape, named by its title or component. A multipart body takes none.
 
+Each resource's component schema carries the same value under `examples`: the resource its responses hold at `data`, for
+a docs site to show beside the schema. Fields only an `include` or `fields` selection returns are not in it, a resource
+whose fields take several shapes carries the first that validates, and a copy nested in another resource may hold less,
+as a reference cycle ends sooner and a pivot holds only required fields.
+
 Give a value where the exporter finds none, such as for a field with a `regex` rule, or where a realistic one reads
 better. The structure around it stays generated:
 
@@ -1870,7 +1875,9 @@ offline. A mismatch fails the export, naming the example and where it fails, and
 finds no value for. A body needing an undocumented field, such as an uncast column exported without a database, gets no
 example, and the export command warns, naming the operation and the field; a wholly undocumented body gets none
 silently. A `date_format` field is a `date` or `date-time` only when every format it lists renders that form, and its
-example is rendered in its own format.
+example is rendered in its own format. A resource schema's example is held to the same rules, so one needing an
+undocumented field gets none and is warned about, and one with no valid value fails the export, even when the resource
+is only ever nested.
 
 #### Operation Ids, Summaries and Descriptions
 
