@@ -35,7 +35,8 @@ final class DependentRuleValuesTest extends TestCase
         yield 'number beyond exact integers' => [['type' => 'number'], ['9007199254740992.0', '1e20'], false, [9.007199254740992E15, 1.0E20]];
         yield 'boolean by type' => [['type' => 'boolean'], ['false', '0'], false, [false]];
         yield 'string false' => [['type' => 'string'], ['false'], false, ['false']];
-        yield 'boolean by rule' => [['type' => 'string'], ['false'], true, []];
+        yield 'boolean by rule' => [['type' => 'string'], ['false'], true, ['0']];
+        yield 'boolean rule on an integer' => [['type' => 'integer'], ['true'], true, [1]];
         yield 'null in any case' => [['type' => ['string', 'null']], ['NuLL'], false, ['NuLL', null]];
         yield 'unknown type' => [[], ['1', 'true', 'null'], false, ['1', 1, 'true', 'null', true, null]];
         yield 'no match' => [['type' => 'integer'], ['x'], false, []];

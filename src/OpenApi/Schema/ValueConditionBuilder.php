@@ -10,9 +10,9 @@ namespace SineMacula\ApiToolkit\OpenApi\Schema;
  *
  * Rules naming one field and matching the same of its values share a single
  * condition, an `_if` rule applying in its `then` and an `_unless` rule in its
- * `else`. A prohibited field is the false schema there. When no value the field
- * may take matches, an `_if` rule never applies and an `_unless` rule always
- * does.
+ * `else`. A prohibited field is the false schema there. When neither a value
+ * the field may take nor its absence matches, an `_if` rule never applies and
+ * an `_unless` rule always does.
  *
  * @phpstan-type ValueRule array{rule: string, field: string, other: string, values: list<string>}
  * @phpstan-type Branch array{required: list<string>, prohibited: list<string>}

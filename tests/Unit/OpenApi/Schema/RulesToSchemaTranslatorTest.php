@@ -838,6 +838,11 @@ final class RulesToSchemaTranslatorTest extends TestCase
             [['a' => 'x'], ['flag' => true], ['flag' => true, 'a' => 'x'], ['flag' => false], ['flag' => true, 'a' => 'x', 'b' => 'y']],
         ];
 
+        yield 'boolean rule on an integer other' => [
+            ['flag' => 'integer|boolean', 'a' => 'required_unless:flag,false|string', 'b' => 'prohibited_if:flag,true|string'],
+            [[], ['flag' => 0], ['flag' => 1, 'a' => 'x'], ['flag' => 0, 'b' => 'x'], ['flag' => 1, 'a' => 'x', 'b' => 'y']],
+        ];
+
         yield 'numeric other' => [
             ['count' => 'integer', 'a' => 'required_if:count,1.0|string', 'b' => 'prohibited_unless:count,2|string'],
             [[], ['count' => 1], ['count' => 1, 'a' => 'x'], ['count' => 2, 'b' => 'x'], ['count' => 3, 'b' => 'x'], ['b' => 'x']],

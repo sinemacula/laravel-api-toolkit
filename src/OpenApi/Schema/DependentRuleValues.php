@@ -20,6 +20,9 @@ final readonly class DependentRuleValues
     /** The JSON types a field of no documented type may hold */
     private const array ANY_TYPE = ['string', 'number', 'boolean', 'null'];
 
+    /** The values the boolean rule accepts */
+    private const array BOOLEAN_VALUES = [true, false, 0, 1, '0', '1'];
+
     /** The magnitude below which a float holds an exact integer */
     private const int EXACT_INTEGER_LIMIT = 2 ** 53;
 
@@ -54,7 +57,8 @@ final readonly class DependentRuleValues
      * matches against the rule's values.
      *
      * The values a schema lists are each tested; otherwise each form a rule
-     * value may take is tested against the schema's types.
+     * value may take, and each value the boolean rule accepts where the field
+     * has it, is tested against the schema's types.
      *
      * @param  array<array-key, mixed>  $schema
      * @param  list<string>  $values
@@ -65,7 +69,7 @@ final readonly class DependentRuleValues
     {
         $matching = [];
 
-        foreach ($this->candidates($schema, $values) as $candidate) {
+        foreach ($this->candidates($schema, $values, $boolean) as $candidate) {
             if (in_array($candidate, $matching, true) || !$this->matches($candidate, $values, $boolean)) {
                 continue;
             }
@@ -81,9 +85,10 @@ final readonly class DependentRuleValues
      *
      * @param  array<array-key, mixed>  $schema
      * @param  list<string>  $values
+     * @param  bool  $boolean
      * @return array<array-key, mixed>
      */
-    private function candidates(array $schema, array $values): array
+    private function candidates(array $schema, array $values, bool $boolean): array
     {
         if (is_array($schema['enum'] ?? null)) {
             return $schema['enum'];
@@ -103,7 +108,7 @@ final readonly class DependentRuleValues
 
         $types = array_key_exists('type', $schema) ? (array) $schema['type'] : self::ANY_TYPE;
 
-        return array_filter([...$candidates, true, false, null], fn (mixed $candidate): bool => $this->isOfAny($candidate, $types));
+        return array_filter([...$candidates, ...($boolean ? self::BOOLEAN_VALUES : [true, false]), null], fn (mixed $candidate): bool => $this->isOfAny($candidate, $types));
     }
 
     /**

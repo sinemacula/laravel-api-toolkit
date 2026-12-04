@@ -104,11 +104,15 @@ final class ValueConditionBuilderTest extends TestCase
      */
     public function testMixedMatchingValuesShareAConditionInAnyOrder(): void
     {
-        $built = $this->build([$this->rule('required_if', 'email', '1', 'true'), $this->rule('required_if', 'name', 'true', '1')], ['method' => []]);
+        $built   = $this->build([$this->rule('required_if', 'email', '1', 'true'), $this->rule('required_if', 'name', 'true', '1')], ['method' => []]);
+        $numeric = $this->build([$this->rule('required_if', 'email', '10', '1e1'), $this->rule('required_if', 'name', '1e1', '10')], ['method' => []]);
 
         self::assertSame([
             ['if' => ['properties' => ['method' => ['enum' => ['1', 1, 'true', true]]], 'required' => ['method']], 'then' => ['required' => ['email', 'name']]],
         ], $built['conditions']);
+        self::assertSame([
+            ['if' => ['properties' => ['method' => ['enum' => ['10', 10, '1e1']]], 'required' => ['method']], 'then' => ['required' => ['email', 'name']]],
+        ], $numeric['conditions']);
     }
 
     /**
@@ -183,7 +187,8 @@ final class ValueConditionBuilderTest extends TestCase
     }
 
     /**
-     * Test that a boolean other field reads true and false as booleans.
+     * Test that a boolean other field reads true and false as booleans, which
+     * the values the boolean rule accepts match loosely.
      *
      * @return void
      */
@@ -194,7 +199,7 @@ final class ValueConditionBuilderTest extends TestCase
         $boolean = $this->build($rules, ['method' => []], 'method', ['boolean'])['conditions'][0]['if'];
         $string  = $this->build($rules, ['method' => []])['conditions'][0]['if'];
 
-        self::assertSame(['properties' => ['method' => ['const' => false]], 'required' => ['method']], $boolean);
+        self::assertSame(['properties' => ['method' => ['enum' => [false, 0, '0']]], 'required' => ['method']], $boolean);
         self::assertSame(['properties' => ['method' => ['enum' => ['false', false]]], 'required' => ['method']], $string);
     }
 
