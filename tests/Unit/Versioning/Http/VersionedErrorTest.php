@@ -25,13 +25,13 @@ final class VersionedErrorTest extends TestCase
     private const array ENVELOPE = ['error' => ['status' => 422, 'code' => 10106, 'title' => 'Invalid Input', 'detail' => 'The input is invalid.']];
 
     /**
-     * Test that the error reads its envelope, its meta as an array.
+     * Test that the error reads its envelope.
      *
      * @return void
      */
     public function testErrorReadsItsEnvelope(): void
     {
-        $error = $this->error(['error' => [...self::ENVELOPE['error'], 'meta' => (object) ['name' => ['The name is required.']]]], ['Retry-After' => '5']);
+        $error = $this->error(['error' => [...self::ENVELOPE['error'], 'meta' => ['name' => ['The name is required.']]]], ['Retry-After' => '5']);
 
         self::assertSame(422, $error->status());
         self::assertSame('5', $error->headers()->get('Retry-After'));
@@ -68,7 +68,7 @@ final class VersionedErrorTest extends TestCase
         self::assertSame('invalid', $error->code());
         self::assertSame('Bad Request', $error->title());
         self::assertSame('Check the input.', $error->detail());
-        self::assertEquals((object) ['full_name' => ['The full name is required.']], $versioned->get('error.meta'));
+        self::assertSame(['The full name is required.'], $versioned->get('error.meta.full_name'));
     }
 
     /**
@@ -79,7 +79,7 @@ final class VersionedErrorTest extends TestCase
      */
     public function testEmptyValuesAreLeftOut(): void
     {
-        $versioned = new VersionedResponse(new JsonResponse, ['error' => [...self::ENVELOPE['error'], 'meta' => (object) ['reason' => 'x']]]);
+        $versioned = new VersionedResponse(new JsonResponse, ['error' => [...self::ENVELOPE['error'], 'meta' => ['reason' => 'x']]]);
         $error     = new VersionedError($versioned);
 
         $error->setTitle(null);

@@ -188,6 +188,32 @@ final class ResourceTreeTest extends TestCase
     }
 
     /**
+     * Test that a nested resource is resolved as encoding it would, through
+     * its own serialisation.
+     *
+     * @return void
+     */
+    public function testNestedResourceIsResolvedAsEncodingItWould(): void
+    {
+        $serialised = new class (['n' => 1]) extends JsonResource {
+            /**
+             * Serialise the resource differently from its array form.
+             *
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public function jsonSerialize(): array
+            {
+                return ['n' => 2];
+            }
+        };
+
+        $resource = new PlainJsonResource(['child' => $serialised]);
+
+        $this->assertSerialisesAsEncoded($resource, $this->build($resource));
+    }
+
+    /**
      * Test that the nodes are listed each after the nodes it holds, through
      * arrays at any depth.
      *
@@ -225,9 +251,7 @@ final class ResourceTreeTest extends TestCase
      */
     private function build(JsonResource $resource): array|ResourceNode
     {
-        $request = request();
-
-        return ResourceTree::build($resource, $resource->resolve($request), $request);
+        return ResourceTree::build($resource, $resource->resolve(request()));
     }
 
     /**

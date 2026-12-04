@@ -4,7 +4,6 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Versioning\Resources;
 
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use SineMacula\ApiToolkit\Http\Resources\PolymorphicResource;
@@ -26,15 +25,14 @@ final class ResourceTree
      *
      * @param  \Illuminate\Http\Resources\Json\JsonResource  $resource
      * @param  array<array-key, mixed>  $resolved
-     * @param  \Illuminate\Http\Request  $request
      * @return array<array-key, mixed>|\SineMacula\ApiToolkit\Versioning\Resources\ResourceNode
      *
      * @throws \LogicException
      */
-    public static function build(JsonResource $resource, array $resolved, Request $request): array|ResourceNode
+    public static function build(JsonResource $resource, array $resolved): array|ResourceNode
     {
         if (!$resource instanceof ResourceCollection) {
-            return self::node($resource, $resolved, $request);
+            return self::node($resource, $resolved);
         }
 
         $members = collect($resource->collection)->values()->all();
@@ -44,7 +42,7 @@ final class ResourceTree
 
             $member = array_shift($members);
 
-            $nodes[$key] = $member instanceof JsonResource && is_array($data) ? self::node($member, $data, $request) : self::walk($data, $request);
+            $nodes[$key] = $member instanceof JsonResource && is_array($data) ? self::node($member, $data) : self::walk($data);
         }
 
         return $nodes;
@@ -86,35 +84,34 @@ final class ResourceTree
      *
      * @param  \Illuminate\Http\Resources\Json\JsonResource  $resource
      * @param  array<array-key, mixed>  $resolved
-     * @param  \Illuminate\Http\Request  $request
      * @return \SineMacula\ApiToolkit\Versioning\Resources\ResourceNode
      *
      * @throws \LogicException
      */
-    private static function node(JsonResource $resource, array $resolved, Request $request): ResourceNode
+    private static function node(JsonResource $resource, array $resolved): ResourceNode
     {
         $schema = $resource instanceof PolymorphicResource ? $resource->resourceClass() ?? $resource::class : $resource::class;
 
         /** @var array<string, mixed> $fields */
-        $fields = self::walk($resolved, $request);
+        $fields = self::walk($resolved);
 
         return ResourceNode::make($schema, $fields);
     }
 
     /**
-     * Replace every resource the value holds with its node, at any depth.
+     * Replace every resource the value holds with its node, at any depth, each
+     * resolved as encoding it would.
      *
      * @param  mixed  $value
-     * @param  \Illuminate\Http\Request  $request
      * @return mixed
      *
      * @throws \LogicException
      */
-    private static function walk(mixed $value, Request $request): mixed
+    private static function walk(mixed $value): mixed
     {
         return match (true) {
-            $value instanceof JsonResource => self::build($value, $value->resolve($request), $request),
-            is_array($value)               => array_map(static fn (mixed $item): mixed => self::walk($item, $request), $value),
+            $value instanceof JsonResource => self::build($value, $value->jsonSerialize()),
+            is_array($value)               => array_map(self::walk(...), $value),
             default                        => $value,
         };
     }

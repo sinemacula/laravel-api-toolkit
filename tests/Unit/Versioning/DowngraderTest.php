@@ -231,6 +231,59 @@ final class DowngraderTest extends TestCase
     }
 
     /**
+     * Test that a node placed twice by a newer change is downgraded once by
+     * each older change.
+     *
+     * @return void
+     */
+    public function testNodePlacedTwiceIsDowngradedOnce(): void
+    {
+        $alias = new ScriptedChange(['users.index'], onResponse: static fn (VersionedResponse $response) => $response->set('copy', $response->get('data')));
+
+        $this->settle([$alias, $this->recording('older')], ['data' => $this->user('Ada')]);
+
+        self::assertSame(['older:resource:Ada', 'older:response'], $this->log);
+    }
+
+    /**
+     * Test that the root node of an unwrapped resource is downgraded as a node,
+     * and its fields as the body of each response hook.
+     *
+     * @return void
+     */
+    public function testUnwrappedRootIsDowngradedAsANode(): void
+    {
+        $response   = new JsonResponse;
+        $downgrader = new Downgrader([$this->recording('newer'), $this->recording('older')], self::OPERATION);
+
+        $downgrader->defer($response, $this->user('Ada'));
+        $downgrader->settle(Request::create('/users/1'), $response);
+
+        self::assertSame(['newer:resource:Ada', 'newer:response', 'older:resource:Ada', 'older:response'], $this->log);
+        self::assertSame(['name' => 'Ada', 'trail' => ['newer', 'older']], $response->getData(true));
+    }
+
+    /**
+     * Test that the downgraded response keeps the data it was built from.
+     *
+     * @return void
+     */
+    public function testDowngradeKeepsTheOriginalData(): void
+    {
+        $model      = new \stdClass;
+        $response   = new JsonResponse;
+        $downgrader = new Downgrader([$this->recording('only')], self::OPERATION);
+
+        $response->original = $model;
+
+        $downgrader->defer($response, ['data' => $this->user('Ada')]);
+        $downgrader->settle(Request::create('/users'), $response);
+
+        self::assertSame(['data' => ['name' => 'Ada'], 'trail' => ['only']], $response->getData(true));
+        self::assertSame($model, $response->original);
+    }
+
+    /**
      * Test that a held response is downgraded once, however often it is
      * settled.
      *
@@ -286,6 +339,24 @@ final class DowngraderTest extends TestCase
         self::assertSame(['newer:error', 'newer:response', 'older:error', 'older:response'], $this->log);
         self::assertSame(400, $response->getStatusCode());
         self::assertSame(['error' => ['status' => 400, 'meta' => ['full_name' => ['Required.']]], 'trail' => ['newer', 'older']], $response->getData(true));
+    }
+
+    /**
+     * Test that a response hook reads and writes an error's meta by dot path,
+     * the meta still encoded as an object.
+     *
+     * @return void
+     */
+    public function testErrorMetaIsReachedByDotPathAndEncodedAsAnObject(): void
+    {
+        $response = new JsonResponse(['error' => ['status' => 422]], 422);
+        $change   = new ScriptedChange(['users.index'], onResponse: static function (VersionedResponse $response): void {
+            $response->set('error.meta', [$response->get('error.meta.name.0')]);
+        });
+
+        (new Downgrader([$change], self::OPERATION))->downgradeError($response, ['error' => ['status' => 422, 'meta' => (object) ['name' => ['Required.']]]]);
+
+        self::assertSame('{"error":{"status":422,"meta":{"0":"Required."}}}', $response->getContent());
     }
 
     /**

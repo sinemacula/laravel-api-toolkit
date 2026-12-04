@@ -1533,7 +1533,7 @@ field errors and status the error hooks leave. A `reject()` refusal is already i
 downgraded.
 
 Raw `response()->json()` and `respondWithData()` responses, other `JsonResource`s, exports and streamed responses are
-not transformed; an application versions those itself. A resource response is downgraded only when it wraps its data.
+not transformed; an application versions those itself.
 
 **Entity tags** - the version in effect joins a resource's weak entity tag, so two versions' representations never
 share one.

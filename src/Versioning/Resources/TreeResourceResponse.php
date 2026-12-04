@@ -15,8 +15,9 @@ use SineMacula\ApiToolkit\Versioning\Downgrader;
  * The JSON response of a resource, paginated or not, held as a node tree until
  * the request's version downgrades it.
  *
- * The current contract is encoded at once, so the response is whole even when
- * nothing downgrades it.
+ * The body is wrapped as the standard response wraps it, and the current
+ * contract is encoded at once, so the response is whole even when nothing
+ * downgrades it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -41,12 +42,18 @@ final class TreeResourceResponse extends PaginatedResourceResponse
         $paginator = $resource->resource instanceof AbstractPaginator || $resource->resource instanceof AbstractCursorPaginator ? $resource->resource : null;
         $data      = $resource->resolve($request);
         $extra     = array_merge_recursive($paginator === null ? [] : $this->paginationInformation($request), $resource->with($request), $resource->additional);
+        $wrapped   = $this->haveDefaultWrapperAndDataIsUnwrapped($data) || $this->haveAdditionalInformationAndDataIsUnwrapped($data, $extra, []);
+        $body      = $this->wrap($data, $extra);
+        $key       = $this->wrapper() ?? 'data';
 
-        if (!$this->haveDefaultWrapperAndDataIsUnwrapped($data) && !$this->haveAdditionalInformationAndDataIsUnwrapped($data, $extra, [])) {
-            throw new \LogicException(sprintf('A [%s] response cannot be downgraded unless it wraps its data.', $resource::class));
+        if ($wrapped) {
+            /** @var array<array-key, mixed> $resolved */
+            $resolved   = $body[$key];
+            $body[$key] = ResourceTree::build($resource, $resolved);
+        } else {
+            $body = ResourceTree::build($resource, $body);
         }
 
-        $body     = array_merge_recursive([$resource::$wrap ?? 'data' => ResourceTree::build($resource, $data, $request)], $extra);
         $response = response()->json(ResourceTree::materialise($body), $this->calculateStatus(), [], $resource->jsonOptions());
 
         $original = static fn (mixed $member): mixed => $member instanceof JsonResource ? $member->resource : null;

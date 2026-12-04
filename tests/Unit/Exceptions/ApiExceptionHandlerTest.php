@@ -64,6 +64,7 @@ use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Tests\Fixtures\Enums\Magnitude;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\OpenApi\PaymentRequiredException;
+use Tests\Fixtures\Versioning\RemappedValidationException;
 use Tests\Fixtures\Versioning\ScriptedChange;
 
 /**
@@ -2049,6 +2050,21 @@ final class ApiExceptionHandlerTest extends TestCase
         $response = $this->renderToJson(ValidationException::withMessages(['name' => ['Required.']]), self::versioned(self::precognitiveRequest(self::ACCEPT_JSON)));
 
         self::assertSame(400, $response->getStatusCode());
+        self::assertSame(['message' => 'Required.', 'errors' => ['full_name' => ['Required.']]], $response->getData(true));
+    }
+
+    /**
+     * Test that a precognitive validation failure downgrades its own field
+     * errors, not the meta of the exception it maps to.
+     *
+     * @return void
+     */
+    public function testPrecognitiveFieldErrorsAreTheValidationErrors(): void
+    {
+        config()->set('api-toolkit.exceptions.map', [ValidationException::class => RemappedValidationException::class]);
+
+        $response = $this->renderToJson(ValidationException::withMessages(['name' => ['Required.']]), self::versioned(self::precognitiveRequest(self::ACCEPT_JSON)));
+
         self::assertSame(['message' => 'Required.', 'errors' => ['full_name' => ['Required.']]], $response->getData(true));
     }
 

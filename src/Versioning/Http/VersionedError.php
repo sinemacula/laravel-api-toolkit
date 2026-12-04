@@ -143,7 +143,7 @@ final readonly class VersionedError
     {
         $meta = $this->read('meta');
 
-        return is_array($meta) || is_object($meta) ? (array) $meta : [];
+        return is_array($meta) ? $meta : [];
     }
 
     /**
@@ -154,7 +154,7 @@ final readonly class VersionedError
      */
     public function setMeta(array $meta): void
     {
-        $this->write('meta', $meta === [] ? null : (object) $meta);
+        $this->write('meta', $meta === [] ? null : $meta);
     }
 
     /**

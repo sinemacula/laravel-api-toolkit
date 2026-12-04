@@ -6,8 +6,10 @@ namespace SineMacula\ApiToolkit\Versioning;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceTree;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final readonly class Downgrader
 {
-    /** @var \WeakMap<\Illuminate\Http\JsonResponse, array<array-key, mixed>> The resource responses awaiting their downgrade, with their bodies */
+    /** @var \WeakMap<\Illuminate\Http\JsonResponse, array<array-key, mixed>|\SineMacula\ApiToolkit\Versioning\Resources\ResourceNode> The resource responses awaiting their downgrade, with their bodies */
     private \WeakMap $deferred;
 
     /**
@@ -75,14 +77,15 @@ final readonly class Downgrader
     }
 
     /**
-     * Hold a resource response and the body it was encoded from until its
-     * status and headers are final.
+     * Hold a resource response and the body it was encoded from, or its root
+     * node when the data is not wrapped, until its status and headers are
+     * final.
      *
      * @param  \Illuminate\Http\JsonResponse  $response
-     * @param  array<array-key, mixed>  $body
+     * @param  array<array-key, mixed>|\SineMacula\ApiToolkit\Versioning\Resources\ResourceNode  $body
      * @return void
      */
-    public function defer(JsonResponse $response, array $body): void
+    public function defer(JsonResponse $response, array|ResourceNode $body): void
     {
         $this->deferred[$response] = $body;
     }
@@ -95,6 +98,8 @@ final readonly class Downgrader
      * @param  \Illuminate\Http\Request  $request
      * @param  \Symfony\Component\HttpFoundation\Response  $response
      * @return void
+     *
+     * @throws \LogicException
      */
     public function settle(Request $request, Response $response): void
     {
@@ -102,29 +107,34 @@ final readonly class Downgrader
             return;
         }
 
-        $versioned = new VersionedResponse($response, $this->deferred[$response]);
+        $body      = $this->deferred[$response];
+        $root      = $body instanceof ResourceNode ? $body : null;
+        $versioned = new VersionedResponse($response, $root === null ? $body : $root->fields());
 
         unset($this->deferred[$response]);
 
         foreach ($this->changes as $change) {
 
-            $this->downgradeResources($change, $versioned);
+            $this->downgradeResources($change, $root ?? $versioned->body());
 
             if (!$this->isInScope($change)) {
                 continue;
             }
 
-            $change->downgradeResponse($versioned);
+            $this->downgradeResponse($change, $versioned, $root);
         }
 
-        $response->setData(ResourceTree::materialise($versioned->body()));
+        $original = $response->original;
+
+        $response->setData(ResourceTree::materialise($root ?? $versioned->body()));
+        $response->original = $original;
         $response->prepare($request);
     }
 
     /**
      * Downgrade an error response rendered from the given envelope through each
      * newer change naming the operation: its error hook, then its response
-     * hook.
+     * hook, which reads the meta as an array.
      *
      * @param  \Illuminate\Http\JsonResponse  $response
      * @param  array<array-key, mixed>  $envelope
@@ -132,7 +142,7 @@ final readonly class Downgrader
      */
     public function downgradeError(JsonResponse $response, array $envelope): void
     {
-        $versioned = new VersionedResponse($response, $envelope);
+        $versioned = self::hold($response, $envelope);
         $error     = new VersionedError($versioned);
 
         foreach ($this->changes as $change) {
@@ -145,7 +155,7 @@ final readonly class Downgrader
             $change->downgradeResponse($versioned);
         }
 
-        $response->setData($versioned->body());
+        $response->setData(self::castMeta($versioned->body(), static fn (array|object $meta): object => (object) $meta));
     }
 
     /**
@@ -158,7 +168,7 @@ final readonly class Downgrader
      */
     public function downgradeFieldErrors(JsonResponse $response, array $envelope): array
     {
-        $error = new VersionedError(new VersionedResponse($response, $envelope));
+        $error = new VersionedError(self::hold($response, $envelope));
 
         foreach ($this->changes as $change) {
 
@@ -173,25 +183,90 @@ final readonly class Downgrader
     }
 
     /**
-     * Run the change's resource hook on every node of a resource it lists that
-     * the body holds when it starts, innermost first.
+     * Hold an error response for its hooks, the meta of its envelope read as an
+     * array.
+     *
+     * @param  \Illuminate\Http\JsonResponse  $response
+     * @param  array<array-key, mixed>  $envelope
+     * @return \SineMacula\ApiToolkit\Versioning\Http\VersionedResponse
+     */
+    private static function hold(JsonResponse $response, array $envelope): VersionedResponse
+    {
+        return new VersionedResponse($response, self::castMeta($envelope, static fn (array|object $meta): array => (array) $meta));
+    }
+
+    /**
+     * Return the error envelope with its meta cast by the given callback.
+     *
+     * @param  array<array-key, mixed>  $envelope
+     * @param  \Closure(array<array-key, mixed>|object): (array<array-key, mixed>|object)  $cast
+     * @return array<array-key, mixed>
+     */
+    private static function castMeta(array $envelope, \Closure $cast): array
+    {
+        $meta = Arr::get($envelope, 'error.meta');
+
+        if (is_array($meta) || is_object($meta)) {
+            Arr::set($envelope, 'error.meta', $cast($meta));
+        }
+
+        return $envelope;
+    }
+
+    /**
+     * Run the change's resource hook once on every node of a resource it lists
+     * that the body holds when it starts, innermost first.
      *
      * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
-     * @param  \SineMacula\ApiToolkit\Versioning\Http\VersionedResponse  $response
+     * @param  mixed  $body
      * @return void
      */
-    private function downgradeResources(VersionChange $change, VersionedResponse $response): void
+    private function downgradeResources(VersionChange $change, mixed $body): void
     {
         $schemas = $change->schemas();
+        $visited = [];
 
-        foreach (ResourceTree::nodes($response->body()) as $node) {
+        foreach (ResourceTree::nodes($body) as $node) {
 
-            if (!in_array($node->schema(), $schemas, true)) {
+            $id = spl_object_id($node);
+
+            if (isset($visited[$id]) || !in_array($node->schema(), $schemas, true)) {
                 continue;
             }
 
+            $visited[$id] = true;
+
             $change->downgradeResource($node);
         }
+    }
+
+    /**
+     * Run the change's response hook, the body of an unwrapped resource read
+     * from and written back to its root node.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
+     * @param  \SineMacula\ApiToolkit\Versioning\Http\VersionedResponse  $response
+     * @param  \SineMacula\ApiToolkit\Versioning\Resources\ResourceNode|null  $root
+     * @return void
+     *
+     * @throws \LogicException
+     */
+    private function downgradeResponse(VersionChange $change, VersionedResponse $response, ?ResourceNode $root): void
+    {
+        if ($root === null) {
+            $change->downgradeResponse($response);
+
+            return;
+        }
+
+        $response->replaceBody($root->fields());
+
+        $change->downgradeResponse($response);
+
+        /** @var array<string, mixed> $fields */
+        $fields = $response->body();
+
+        $root->replace($fields);
     }
 
     /**

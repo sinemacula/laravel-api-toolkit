@@ -135,7 +135,7 @@ final class ApiExceptionHandler
     }
 
     /**
-     * Render a precognitive validation failure, its field errors downgraded
+     * Render a precognitive validation failure, its own field errors downgraded
      * through the error hooks.
      *
      * @param  \Illuminate\Validation\ValidationException  $exception
@@ -151,7 +151,11 @@ final class ApiExceptionHandler
             return $response;
         }
 
-        $errors = $downgrader->downgradeFieldErrors($response, self::convertApiExceptionToArray($mapped, false));
+        $envelope = self::convertApiExceptionToArray($mapped, false);
+
+        $envelope['error']['meta'] = $exception->errors();
+
+        $errors = $downgrader->downgradeFieldErrors($response, $envelope);
 
         return $response->setData(['message' => $exception->getMessage(), 'errors' => $errors]);
     }

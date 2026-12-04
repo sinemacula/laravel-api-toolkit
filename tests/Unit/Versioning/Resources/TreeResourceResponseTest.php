@@ -11,6 +11,7 @@ use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
 use SineMacula\ApiToolkit\Versioning\Downgrader;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\ApiToolkit\Versioning\Resources\TreeResourceResponse;
 use Tests\Concerns\CreatesDocumentTables;
@@ -98,17 +99,43 @@ final class TreeResourceResponseTest extends TestCase
     }
 
     /**
-     * Test that a response whose data is not wrapped is refused, as its root
-     * would have no node.
+     * Test that extra data under the wrapper key merges into the resource's
+     * node, as the standard response merges it into the data.
      *
      * @return void
      */
-    public function testUnwrappedResponseIsRefused(): void
+    public function testExtraDataUnderTheWrapperMergesIntoTheNode(): void
     {
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('A [' . PlainJsonResource::class . '] response cannot be downgraded unless it wraps its data.');
+        $user     = (new UserResource(User::create(['name' => 'Ada', 'email' => 'ada@example.com'])))->additional(['data' => ['extra' => 1]]);
+        $request  = $this->request();
+        $response = $this->held($request, $user, UserResource::class);
 
-        (new TreeResourceResponse(new PlainJsonResource(['data' => 1])))->toResponse($this->request());
+        $this->assertRespondsAsStandard($user, $response);
+
+        Downgrader::of($request)?->settle($request, $response);
+
+        $body = $response->getData(true);
+
+        self::assertSame(['Ada', 1, true], [data_get($body, 'data.full_name'), data_get($body, 'data.extra'), data_get($body, 'legacy')]);
+    }
+
+    /**
+     * Test that a response whose data is not wrapped holds its resource as the
+     * root node, which the request's changes still downgrade.
+     *
+     * @return void
+     */
+    public function testUnwrappedDataIsHeldAsTheRootNode(): void
+    {
+        $resource = new PlainJsonResource(['data' => 1, 'name' => 'Ada']);
+        $request  = $this->request();
+        $response = $this->held($request, $resource, PlainJsonResource::class);
+
+        $this->assertRespondsAsStandard($resource, $response);
+
+        Downgrader::of($request)?->settle($request, $response);
+
+        self::assertSame('{"data":1,"full_name":"Ada","legacy":true}', $response->getContent());
     }
 
     /**
@@ -167,6 +194,29 @@ final class TreeResourceResponseTest extends TestCase
         self::assertSame($standard->getStatusCode(), $response->getStatusCode());
         self::assertSame(Arr::except($standard->headers->all(), ['date']), Arr::except($response->headers->all(), ['date']));
         self::assertEquals($standard->original, $response->original);
+    }
+
+    /**
+     * Build the response of the resource for a request whose one change renames
+     * the name of the given resource and marks the body legacy.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \Illuminate\Http\Resources\Json\JsonResource  $resource
+     * @param  class-string  $schema
+     * @return \Illuminate\Http\JsonResponse
+     */
+    private function held(Request $request, JsonResource $resource, string $schema): JsonResponse
+    {
+        $change = new ScriptedChange(
+            ['users.show'],
+            [$schema],
+            static fn (ResourceNode $node) => $node->rename('name', 'full_name'),
+            static fn (VersionedResponse $response) => $response->set('legacy', true),
+        );
+
+        $request->attributes->set(Downgrader::class, new Downgrader([$change], ['users.show', 'UserController@show']));
+
+        return (new TreeResourceResponse($resource))->toResponse($request);
     }
 
     /**
