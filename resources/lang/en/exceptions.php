@@ -111,6 +111,22 @@ return [
         'detail' => 'The query exceeds a limit on how much work a single request may ask for, please narrow it and try again',
     ],
 
+    // API versioning errors
+    ErrorCode::API_VERSION_REQUIRED->getCode() => [
+        'title'  => 'API Version Required',
+        'detail' => 'The request must name the API version it was built against',
+    ],
+
+    ErrorCode::UNSUPPORTED_API_VERSION->getCode() => [
+        'title'  => 'Unsupported API Version',
+        'detail' => 'The requested API version is not one this API serves',
+    ],
+
+    ErrorCode::RETIRED_API_VERSION->getCode() => [
+        'title'  => 'Retired API Version',
+        'detail' => 'The requested API version has been retired, please migrate to a supported version',
+    ],
+
     // Generic HTTP error titles, keyed by status code (e.g. 404 => 'Not Found')
     // to override the status-derived default; 'unknown' covers a status with no
     // enum case

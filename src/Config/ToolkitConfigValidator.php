@@ -78,6 +78,11 @@ final class ToolkitConfigValidator
             ...self::openApiReadChecks(),
             HttpSettings::parserAlias(...),
             HttpSettings::shouldRegisterParserMiddleware(...),
+            VersioningSettings::isEnabled(...),
+            VersioningSettings::header(...),
+            VersioningSettings::group(...),
+            VersioningSettings::fallback(...),
+            VersioningSettings::registry(...),
             QuerySettings::maxLimit(...),
             QuerySettings::defaultLimit(...),
             QuerySettings::canOrderRandomly(...),
@@ -144,6 +149,7 @@ final class ToolkitConfigValidator
             self::checkDefaultAudience(...),
             self::checkDefaultLimit(...),
             self::checkThrottleClass(...),
+            self::checkVersioningFallback(...),
         ];
     }
 
@@ -242,6 +248,26 @@ final class ToolkitConfigValidator
 
         if ($class !== null && !class_exists($class)) {
             throw InvalidConfigurationException::mustBe(ToolkitConfig::key('middleware.throttle.class'), 'an existing class, or null', $class);
+        }
+    }
+
+    /**
+     * Check that the fallback version is a released, unretired one.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     *
+     * @SuppressWarnings("php:S1144")
+     */
+    private static function checkVersioningFallback(): void
+    {
+        $fallback = VersioningSettings::fallback();
+
+        if ($fallback !== null && VersioningSettings::registry()->find($fallback)?->isSelectable() !== true) {
+            $expectation = 'a released, unretired version listed in ' . ToolkitConfig::key('versioning.versions') . ', or null';
+
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('versioning.fallback'), $expectation, $fallback);
         }
     }
 

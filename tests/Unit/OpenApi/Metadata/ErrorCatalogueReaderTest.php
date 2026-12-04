@@ -84,6 +84,9 @@ final class ErrorCatalogueReaderTest extends TestCase
         yield 'SERVICE_UNAVAILABLE -> 503' => [ErrorCode::SERVICE_UNAVAILABLE, 503];
         yield 'HTTP_ERROR -> 500' => [ErrorCode::HTTP_ERROR, 500];
         yield 'MAINTENANCE_MODE -> 503' => [ErrorCode::MAINTENANCE_MODE, 503];
+        yield 'API_VERSION_REQUIRED -> 400' => [ErrorCode::API_VERSION_REQUIRED, 400];
+        yield 'UNSUPPORTED_API_VERSION -> 400' => [ErrorCode::UNSUPPORTED_API_VERSION, 400];
+        yield 'RETIRED_API_VERSION -> 410' => [ErrorCode::RETIRED_API_VERSION, 410];
     }
 
     /**

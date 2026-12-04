@@ -9,6 +9,7 @@ use SineMacula\ApiToolkit\Config\LifecycleSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Config\QuerySettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\FlushStrategy;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
@@ -378,6 +379,66 @@ final class SettingCases
             25,
             '0',
             self::refused('parser.defaults.limit', 'an integer of at least 1', '\'0\''),
+        ];
+
+        yield 'versioning' => [
+            VersioningSettings::class,
+            'versioning.enabled',
+            VersioningSettings::isEnabled(...),
+            'on',
+            true,
+            'enabled',
+            self::refused('versioning.enabled', self::BOOLEAN, '\'enabled\''),
+        ];
+
+        yield 'version header' => [
+            VersioningSettings::class,
+            'versioning.header',
+            VersioningSettings::header(...),
+            'X-Api-Version',
+            'X-Api-Version',
+            'Api Version',
+            self::refused('versioning.header', 'an HTTP header name', '\'Api Version\''),
+        ];
+
+        yield 'version header not a string' => [
+            VersioningSettings::class,
+            'versioning.header',
+            VersioningSettings::header(...),
+            'Api-Version',
+            'Api-Version',
+            false,
+            self::refused('versioning.header', 'a non-empty string', 'false'),
+        ];
+
+        yield 'versioned group' => [
+            VersioningSettings::class,
+            'versioning.group',
+            VersioningSettings::group(...),
+            'partner',
+            'partner',
+            '',
+            self::refused('versioning.group', 'a non-empty string', '\'\''),
+        ];
+
+        yield 'fallback version' => [
+            VersioningSettings::class,
+            'versioning.fallback',
+            VersioningSettings::fallback(...),
+            '',
+            null,
+            20260101,
+            self::refused('versioning.fallback', 'a string, or null', '20260101'),
+        ];
+
+        yield 'versions' => [
+            VersioningSettings::class,
+            'versioning.versions',
+            static fn (): ?string => VersioningSettings::registry()->find('2026-01-01')?->date,
+            [['date' => '2026-01-01']],
+            '2026-01-01',
+            ['2026-01-01' => []],
+            self::refused('versioning.versions', 'a list of versions, oldest first', 'array'),
         ];
 
         yield 'random order' => [

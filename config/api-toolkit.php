@@ -268,6 +268,38 @@ return [
     ],
 
     /*
+    | API versioning
+    |
+    | `enabled` negotiates a dated API version on every route in the `group`
+    | middleware group, read from the `header` request header. A request without
+    | it uses the version a bound ResolvesPinnedApiVersion returns, then
+    | `fallback`, and is refused with a 400 when neither gives one.
+    |
+    | `versions` lists every published version, oldest first. Each entry takes a
+    | Y-m-d `date`, the VersionChange classes it introduces in `changes`, and
+    | its lifecycle: `deprecated_at` and `sunset_at` dates, a migration `guide`
+    | URL, and `retired`, which answers 410 to clients still sending it. An
+    | entry dated after today is staged and cannot be selected yet.
+    */
+
+    'versioning' => [
+
+        'enabled' => env('API_TOOLKIT_VERSIONING_ENABLED', false),
+
+        'header' => 'Api-Version',
+
+        'group' => 'api',
+
+        'fallback' => null,
+
+        'versions' => [
+            // e.g. ['date' => '2026-01-01'],
+            //      ['date' => '2027-03-01', 'changes' => [RenameName::class]]
+        ],
+
+    ],
+
+    /*
     | Repositories
     |
     | The per-query repository cache is configured in the

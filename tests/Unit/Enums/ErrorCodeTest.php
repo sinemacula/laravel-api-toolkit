@@ -48,6 +48,9 @@ final class ErrorCodeTest extends TestCase
         yield 'UNSUPPORTED_MEDIA_TYPE' => [ErrorCode::UNSUPPORTED_MEDIA_TYPE, 10116];
         yield 'MAINTENANCE_MODE' => [ErrorCode::MAINTENANCE_MODE, 10200];
         yield 'QUERY_TOO_EXPENSIVE' => [ErrorCode::QUERY_TOO_EXPENSIVE, 10201];
+        yield 'API_VERSION_REQUIRED' => [ErrorCode::API_VERSION_REQUIRED, 10202];
+        yield 'UNSUPPORTED_API_VERSION' => [ErrorCode::UNSUPPORTED_API_VERSION, 10203];
+        yield 'RETIRED_API_VERSION' => [ErrorCode::RETIRED_API_VERSION, 10204];
     }
 
     /**
@@ -101,6 +104,9 @@ final class ErrorCodeTest extends TestCase
             'UNSUPPORTED_MEDIA_TYPE',
             'MAINTENANCE_MODE',
             'QUERY_TOO_EXPENSIVE',
+            'API_VERSION_REQUIRED',
+            'UNSUPPORTED_API_VERSION',
+            'RETIRED_API_VERSION',
         ];
 
         $actualNames = array_map(fn (ErrorCode $case) => $case->name, ErrorCode::cases());

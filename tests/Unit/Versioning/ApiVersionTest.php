@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Tests\Unit\Versioning;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
+use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
+use Tests\TestCase;
+
+/**
+ * Tests for a published API version.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ *
+ * @internal
+ */
+#[CoversClass(ApiVersion::class)]
+final class ApiVersionTest extends TestCase
+{
+    /**
+     * Test that the gates compare the version against a published date.
+     *
+     * @return void
+     */
+    public function testGatesCompareAgainstAPublishedDate(): void
+    {
+        $registry = $this->registry();
+        $version  = $registry->get('2027-03-01');
+
+        self::assertSame([false, true], [$version->before('2026-01-01'), $version->atLeast('2026-01-01')]);
+        self::assertSame([false, true], [$version->before('2027-03-01'), $version->atLeast('2027-03-01')]);
+        self::assertSame([true, false], [$version->before('2028-01-01'), $version->atLeast('2028-01-01')]);
+    }
+
+    /**
+     * Test that a gate on a date no version is published under fails, so a
+     * mistyped date is caught.
+     *
+     * @return void
+     */
+    public function testGateOnAnUnpublishedDateFails(): void
+    {
+        $version = $this->registry()->get('2027-03-01');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('No API version is published as [2027-03-02].');
+
+        $version->atLeast('2027-03-02');
+    }
+
+    /**
+     * Test that the before gate fails on an unpublished date too.
+     *
+     * @return void
+     */
+    public function testBeforeGateOnAnUnpublishedDateFails(): void
+    {
+        $version = $this->registry()->get('2027-03-01');
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $version->before('2027-02-30');
+    }
+
+    /**
+     * Test that a version is staged until its date arrives in UTC.
+     *
+     * @return void
+     */
+    public function testVersionIsStagedUntilItsDateArrivesInUtc(): void
+    {
+        $version = $this->registry()->get('2027-03-01');
+
+        Carbon::setTestNow(Carbon::parse('2027-02-28 23:59:59', 'UTC'));
+
+        self::assertTrue($version->isStaged());
+        self::assertFalse($version->isSelectable());
+
+        Carbon::setTestNow(Carbon::parse('2027-03-01 00:00:00', 'UTC'));
+
+        self::assertFalse($version->isStaged());
+        self::assertTrue($version->isSelectable());
+
+        Carbon::setTestNow(Carbon::parse('2027-02-28 20:00:00', 'America/New_York'));
+
+        self::assertFalse($version->isStaged());
+    }
+
+    /**
+     * Test that a retired version cannot be selected.
+     *
+     * @return void
+     */
+    public function testRetiredVersionIsNotSelectable(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2028-01-01', 'UTC'));
+
+        self::assertFalse($this->registry()->get('2026-01-01')->isSelectable());
+        self::assertTrue($this->registry()->get('2027-03-01')->isSelectable());
+    }
+
+    /**
+     * Test that the static accessors read the version in effect.
+     *
+     * @return void
+     */
+    public function testStaticAccessorsReadTheVersionInEffect(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-03-01']]);
+
+        self::assertNull(ApiVersion::find());
+
+        $date = ApiVersion::using('2026-01-01', static fn (): string => ApiVersion::current()->date);
+
+        self::assertSame('2026-01-01', $date);
+
+        $request = Request::create('/');
+        $request->attributes->set(ApiVersion::class, $this->registry()->get('2027-03-01'));
+
+        $this->app?->instance('request', $request);
+
+        self::assertSame('2027-03-01', ApiVersion::find()?->date);
+    }
+
+    /**
+     * Build a registry of an oldest, retired version and a newer one.
+     *
+     * @return \SineMacula\ApiToolkit\Versioning\ApiVersionRegistry
+     */
+    private function registry(): ApiVersionRegistry
+    {
+        return ApiVersionRegistry::from([
+            ['date' => '2026-01-01', 'retired' => true],
+            ['date' => '2027-03-01'],
+            ['date' => '2028-01-01'],
+        ]);
+    }
+}

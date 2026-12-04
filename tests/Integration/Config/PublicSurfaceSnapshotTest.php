@@ -61,6 +61,7 @@ final class PublicSurfaceSnapshotTest extends TestCase
         'API_TOOLKIT_SEARCH_MAX_WORDS',
         'API_TOOLKIT_SEARCH_MIN_WORD_LENGTH',
         'API_TOOLKIT_SERVICES_CORRELATION_HEADER',
+        'API_TOOLKIT_VERSIONING_ENABLED',
     ];
 
     /** @var list<string> Every setting the config file ships, by full key. */
@@ -127,6 +128,11 @@ final class PublicSurfaceSnapshotTest extends TestCase
         'api-toolkit.search.min_word_length',
         'api-toolkit.search.unverified_connections',
         'api-toolkit.services.correlation_header',
+        'api-toolkit.versioning.enabled',
+        'api-toolkit.versioning.fallback',
+        'api-toolkit.versioning.group',
+        'api-toolkit.versioning.header',
+        'api-toolkit.versioning.versions',
     ];
 
     /** @var list<string> The package's Artisan commands with their arguments and options. */

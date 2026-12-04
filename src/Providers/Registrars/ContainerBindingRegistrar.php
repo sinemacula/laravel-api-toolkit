@@ -68,6 +68,7 @@ use SineMacula\ApiToolkit\Search\Drivers\SqliteSearchDriver;
 use SineMacula\ApiToolkit\Search\SearchDriverRegistry;
 use SineMacula\ApiToolkit\Services\Input\Payload;
 use SineMacula\ApiToolkit\Services\ServiceRunner;
+use SineMacula\ApiToolkit\Versioning\CurrentApiVersion;
 
 /**
  * Registers the toolkit container bindings.
@@ -108,6 +109,7 @@ final readonly class ContainerBindingRegistrar
         $this->registerOpenApiExporter();
         $this->registerServiceRunner();
         $this->registerPayloadResolution();
+        $this->registerCurrentApiVersion();
     }
 
     /**
@@ -336,5 +338,16 @@ final readonly class ContainerBindingRegistrar
 
             $app->bind($abstract, static fn (Container $app): Payload => $abstract::from($app->make(Request::class)));
         });
+    }
+
+    /**
+     * Bind the tracker of the API version in effect as a singleton, so every
+     * caller sees the versions set with using().
+     *
+     * @return void
+     */
+    private function registerCurrentApiVersion(): void
+    {
+        $this->container->singleton(CurrentApiVersion::class);
     }
 }

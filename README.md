@@ -1344,6 +1344,90 @@ succeeds as a no-op, and it reads a form body as input too. `RequireJsonBody` re
 empty body and other methods pass, and a JSON type in any case is passed on lowercased, as Laravel reads JSON only under
 that case. It is not registered, so add it to the route groups that take JSON.
 
+### API Versioning
+
+> In progress: version negotiation, lifecycle headers and removed operations are in place; request upgrades, response
+> downgrades and per-version OpenAPI documents are not yet.
+
+Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
+listed under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
+
+```php
+'versioning' => [
+    'enabled'  => true,
+    'versions' => [
+        [
+            'date'          => '2026-01-01',
+            'deprecated_at' => '2027-03-01',
+            'sunset_at'     => '2027-09-01',
+            'guide'         => 'https://example.com/migrating',
+        ],
+        ['date' => '2027-03-01', 'changes' => [RemoveLegacyExport::class]],
+    ],
+],
+```
+
+Each date is a real `Y-m-d` day after the one before it, each change a `VersionChange` listed once, and the oldest
+version lists none. A version dated after today (UTC) is staged: it cannot be selected yet. `retired` keeps a version
+listed so it answers `410` rather than `400`; reaching `sunset_at` does not retire it.
+
+**Selection** - the middleware is pushed onto the global stack immediately before `ParseApiQuery` and negotiates only
+routes in `api-toolkit.versioning.group` (`api`), including through nested groups, unless the route excludes it with
+`withoutMiddleware()`. Other routes, unmatched requests, a `405` and CORS preflights pass untouched. The version is:
+
+1. the `Api-Version` header (`api-toolkit.versioning.header`), else
+2. the version a bound `ResolvesPinnedApiVersion` returns for the caller, else
+3. `api-toolkit.versioning.fallback`, else the request is refused.
+
+| Refusal                                                          | Status | Code    |
+|------------------------------------------------------------------|--------|---------|
+| No version                                                       | `400`  | `10202` |
+| A header naming no version, an unknown or staged one, or several | `400`  | `10203` |
+| A retired version, named or pinned                               | `410`  | `10204` |
+
+Refusals use the current error contract and carry `Cache-Control: no-store`. A pin resolver runs before route
+middleware, so it identifies the caller from the request alone, such as by its API key; a pin or fallback naming an
+unknown or staged version is a server fault.
+
+**Responses** carry `Api-Version`, merged into `Vary`. One whose version did not come from the header is made
+`private`, as `Vary` cannot tell it apart from another caller's. A version with `deprecated_at` adds
+`Deprecation: @<unix seconds>`, a scheduled date included, and `Link: <guide>; rel="deprecation"` beside any existing
+link; one with `sunset_at` adds `Sunset`. Browser clients need `Api-Version` in the CORS allowed headers, and
+`Api-Version`, `Deprecation`, `Sunset` and `Link` in the exposed headers.
+
+**Changes** - a change describes itself and may list the operations, by route name or `Controller@action`, that its
+version and every newer one no longer serve; those answer `404`:
+
+```php
+final class RemoveLegacyExport extends VersionChange
+{
+    public function description(): string
+    {
+        return 'The legacy export is removed; use the exports endpoint.';
+    }
+
+    public function removesOperations(): array
+    {
+        return ['users.legacy-export'];
+    }
+}
+```
+
+**Behaviour gates** - reshaping a response cannot undo a side effect, so a change in what an action does is gated:
+
+```php
+if (ApiVersion::current()->before('2027-03-01')) {
+    // the older behaviour
+}
+```
+
+A gate naming an unpublished date throws, and `ApiVersion::current()` throws outside a versioned context. A console
+command or other caller sets one with `ApiVersion::using('2027-03-01', fn () => ...)`, which accepts staged and retired
+versions.
+
+**Testing** - `SineMacula\ApiToolkit\Testing\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a feature
+test's requests.
+
 ### Schema Introspection and OpenAPI Export
 
 The schema compiler resolves the filterable and sortable columns, traversable relations and field keys of any
