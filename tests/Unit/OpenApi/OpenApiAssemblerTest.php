@@ -502,7 +502,7 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testJsonBodyWritesExportAValidDocument(): void
     {
-        $this->router()->match(['PUT', 'PATCH'], 'documents/{document}', [PathDocumentController::class, 'update'])->middleware(RequireJsonBody::class);
+        $this->router()->match(['PUT', 'PATCH'], 'documents/{document}', [PathRequestBodyController::class, 'update'])->middleware(RequireJsonBody::class);
 
         $document  = $this->makeAssembler([Document::class => DocumentResource::class, Tag::class => TagResource::class])->assemble();
         $responses = $document['paths']['/documents/{document}']['put']['responses'] ?? null;
@@ -510,7 +510,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($responses);
         self::assertIsArray($examples);
-        self::assertSame([200, 400, 403, 404, 412, 415, 422, 500], array_keys($responses));
+        self::assertSame([200, 400, 404, 415, 422, 500], array_keys($responses));
         self::assertArrayHasKey('Error10100', $examples);
         self::assertArrayHasKey('Error10116', $examples);
 

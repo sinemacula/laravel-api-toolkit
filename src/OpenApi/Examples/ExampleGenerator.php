@@ -36,6 +36,9 @@ final class ExampleGenerator
     /** @var \SineMacula\ApiToolkit\OpenApi\Examples\ShapeUnionFinder The finder of a body's shape union. */
     private readonly ShapeUnionFinder $unions;
 
+    /** @var \SineMacula\ApiToolkit\OpenApi\Examples\ConditionalBranches The settler of an object's properties against its conditions. */
+    private readonly ConditionalBranches $branches;
+
     /**
      * Constructor.
      *
@@ -50,7 +53,8 @@ final class ExampleGenerator
         /** The reader of the values a node lists or its scalar type admits. */
         private readonly LiteralValues $literals = new LiteralValues,
     ) {
-        $this->unions = new ShapeUnionFinder($schemas);
+        $this->unions   = new ShapeUnionFinder($schemas);
+        $this->branches = new ConditionalBranches($schemas);
     }
 
     /**
@@ -265,7 +269,8 @@ final class ExampleGenerator
     /**
      * Yield an object from each set of properties the scope prefers, merged
      * across the node's conjuncts and the alternative each of their unions
-     * takes, until a required property has no value.
+     * takes and settled against their conditions, until a required property has
+     * no value.
      *
      * @param  array<array-key, mixed>  $node
      * @param  array<string, array<array-key, mixed>>  $parts
@@ -276,8 +281,9 @@ final class ExampleGenerator
     {
         $properties = [];
         $required   = [];
+        $parts      = $this->withAlternatives($parts);
 
-        foreach ($this->withAlternatives($parts) as $pointer => $part) {
+        foreach ($parts as $pointer => $part) {
 
             foreach (array_keys(is_array($part['properties'] ?? null) ? $part['properties'] : []) as $name) {
                 $properties[$name] ??= SchemaDocument::append(SchemaDocument::append($pointer, 'properties'), $name);
@@ -292,7 +298,14 @@ final class ExampleGenerator
 
         foreach ($this->propertySets($node, $names, $required) as $set) {
 
-            $object = $this->object($set, $properties, $required, $resolved, $stack);
+            $object = $this->branches->settle(
+                $set,
+                $names,
+                $parts,
+                function (array $current, array $demanded) use ($properties, $required, &$resolved, $stack): MissingValue|\stdClass {
+                    return $this->object($current, $properties, [...$required, ...$demanded], $resolved, $stack);
+                },
+            );
 
             yield $object;
 

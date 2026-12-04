@@ -312,7 +312,12 @@ final readonly class PathBuilder
                 $this->queryParameters->exceptionsFor($action, $resource['model'], $resource['resource']),
             ];
 
-        $inputExceptions = [...$bodyExceptions, ...$queryExceptions, ...$this->preconditionExceptions($route, $conditional), ...$this->jsonBodyExceptions($route, $bodied)];
+        $inputExceptions = [
+            ...$bodyExceptions,
+            ...$queryExceptions,
+            ...$this->preconditionExceptions($route, $conditional),
+            ...$this->jsonBodyExceptions($route, $bodied && $requestBody !== []),
+        ];
 
         $responses += $this->errors->build($controllerClass, $action, $route->route, $route->form, $inputExceptions);
 
@@ -332,7 +337,8 @@ final readonly class PathBuilder
     }
 
     /**
-     * List the exceptions a verb sending a body raises before its action runs.
+     * List the exceptions a verb sending a documented body raises before its
+     * action runs.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
      * @param  bool  $bodied

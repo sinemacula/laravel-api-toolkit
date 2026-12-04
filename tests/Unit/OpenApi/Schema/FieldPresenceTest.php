@@ -105,6 +105,10 @@ final class FieldPresenceTest extends TestCase
             'required without all mixed'    => [['required_without_all:address.zip,other'], false, false],
             'sometimes required without'    => [['required_without:address.zip', 'sometimes'], false, false],
             'required if'                   => [['required_if:address.type,x'], false, false],
+            'required unless within'        => [['required_unless:address.type,x'], true, true],
+            'required unless an index'      => [['required_unless:address.0,x'], true, false],
+            'required unless null'          => [['required_unless:address.type,NULL,x'], false, false],
+            'required unless outside'       => [['required_unless:other,x'], false, false],
         ];
     }
 

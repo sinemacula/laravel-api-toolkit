@@ -19,6 +19,17 @@ final readonly class FieldPresence
     private const array REQUIRING_RULES = ['required', 'accepted', 'declined'];
 
     /**
+     * Constructor.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\DependentRuleValues  $values
+     */
+    public function __construct(
+
+        /** The reader of which values of another field a rule matches. */
+        private DependentRuleValues $values = new DependentRuleValues,
+    ) {}
+
+    /**
      * Determine whether the field is required.
      *
      * @param  list<string>  $tokens
@@ -125,6 +136,7 @@ final readonly class FieldPresence
                 'required', 'present', 'accepted', 'declined' => true,
                 'required_without'                            => $absent !== [],
                 'required_without_all'                        => count($absent) === count($arguments),
+                'required_unless'                             => $missing($arguments[0]) && !$this->values->matches(null, array_slice($arguments, 1), false),
                 default                                       => false,
             };
 
@@ -172,7 +184,7 @@ final readonly class FieldPresence
      * does.
      *
      * @param  string  $token
-     * @return array{0: string, 1: list<string>}
+     * @return array{0: string, 1: non-empty-list<string>}
      */
     private function parse(string $token): array
     {

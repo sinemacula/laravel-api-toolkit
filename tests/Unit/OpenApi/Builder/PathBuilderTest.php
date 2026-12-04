@@ -2195,9 +2195,14 @@ final class PathBuilderTest extends TestCase
      */
     public function testRequiredJsonBodyIsDocumentedOnBodiedVerbsOnly(): void
     {
-        $this->registerDocumentRoutes(RequireJsonBody::class);
-        $this->router()->match(['GET', 'POST'], 'documents/{document}/copy', [PathDocumentController::class, 'show'])->middleware(RequireJsonBody::class);
-        $this->router()->match(['PATCH', 'DELETE'], 'documents/{document}/archive', [PathDocumentController::class, 'destroy'])->middleware(RequireJsonBody::class);
+        $router = $this->router();
+
+        $router->get('documents', [PathRequestBodyController::class, 'index'])->middleware(RequireJsonBody::class);
+        $router->post('documents', [PathRequestBodyController::class, 'store'])->middleware(RequireJsonBody::class);
+        $router->match(['GET', 'PUT', 'PATCH'], 'documents/{document}', [PathRequestBodyController::class, 'update'])->middleware(RequireJsonBody::class);
+        $router->delete('documents/{document}', [PathRequestBodyController::class, 'destroy'])->middleware(RequireJsonBody::class);
+        $router->match(['GET', 'POST'], 'documents/{document}/copy', [PathRequestBodyController::class, 'store'])->middleware(RequireJsonBody::class);
+        $router->match(['PATCH', 'DELETE'], 'documents/{document}/archive', [PathRequestBodyController::class, 'update'])->middleware(RequireJsonBody::class);
 
         $paths = $this->build();
 
@@ -2228,6 +2233,24 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
+     * Test that a write documenting no request body documents neither refusal
+     * of a body that is not JSON.
+     *
+     * @return void
+     */
+    public function testBodilessWriteDocumentsNoJsonBodyRefusals(): void
+    {
+        $this->registerDocumentRoutes(RequireJsonBody::class);
+
+        $paths = $this->build();
+
+        foreach ([['/documents', 'post'], ['/documents/{document}', 'put'], ['/documents/{document}', 'patch']] as [$path, $verb]) {
+            self::assertNotContains(400, $this->statusesOf($paths, $path, $verb));
+            self::assertNotContains(415, $this->statusesOf($paths, $path, $verb));
+        }
+    }
+
+    /**
      * Test that a route requiring both If-Match and a JSON body documents each
      * refusal only on the verbs it guards.
      *
@@ -2235,7 +2258,7 @@ final class PathBuilderTest extends TestCase
      */
     public function testIfMatchAndJsonBodyAreDocumentedOnTheirOwnVerbs(): void
     {
-        $this->router()->match(['POST', 'PATCH', 'DELETE'], 'documents/{document}', [PathDocumentController::class, 'update'])
+        $this->router()->match(['POST', 'PATCH', 'DELETE'], 'documents/{document}', [PathRequestBodyController::class, 'update'])
             ->middleware([RequireIfMatch::class, RequireJsonBody::class]);
 
         $paths    = $this->build();
