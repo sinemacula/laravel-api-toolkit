@@ -6,17 +6,25 @@ namespace SineMacula\ApiToolkit\OpenApi\Schema;
 
 /**
  * Reads which values of another field satisfy the value list of a dependent
- * rule, such as `required_if`, as the validator compares them.
+ * rule, such as `required_if`, or its acceptance, such as
+ * `required_if_accepted`, as the validator compares them.
  *
  * The validator compares loosely unless the other value is a boolean or null,
  * reads `true` and `false` as booleans when the other field is a boolean, and
- * `null` in any case as null when the other value is null or absent.
+ * `null` in any case as null when the other value is null or absent. It
+ * compares acceptance strictly, and never matches an absent value.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
 final readonly class DependentRuleValues
 {
+    /** The values the accepted and declined rules admit */
+    public const array ACCEPTANCE_VALUES = [
+        'accepted' => ['yes', 'on', '1', 1, true, 'true'],
+        'declined' => ['no', 'off', '0', 0, false, 'false'],
+    ];
+
     /** The JSON types a field of no documented type may hold */
     private const array ANY_TYPE = ['string', 'number', 'boolean', 'null'];
 
@@ -81,6 +89,23 @@ final readonly class DependentRuleValues
     }
 
     /**
+     * List the values the other field's schema admits that the accepted or
+     * declined rule admits.
+     *
+     * @param  array<array-key, mixed>  $schema
+     * @param  'accepted'|'declined'  $rule
+     * @return list<mixed>
+     */
+    public function accepting(array $schema, string $rule): array
+    {
+        $admitted   = self::ACCEPTANCE_VALUES[$rule];
+        $candidates = is_array($schema['enum'] ?? null) ? $schema['enum'] : $admitted;
+        $types      = $this->types($schema);
+
+        return array_values(array_filter($candidates, fn (mixed $value): bool => in_array($value, $admitted, true) && $this->isOfAny($value, $types)));
+    }
+
+    /**
      * List the values of the other field to test.
      *
      * @param  array<array-key, mixed>  $schema
@@ -106,9 +131,20 @@ final readonly class DependentRuleValues
             $candidates[] = $this->number($value);
         }
 
-        $types = array_key_exists('type', $schema) ? (array) $schema['type'] : self::ANY_TYPE;
+        $types = $this->types($schema);
 
         return array_filter([...$candidates, ...($boolean ? self::BOOLEAN_VALUES : [true, false]), null], fn (mixed $candidate): bool => $this->isOfAny($candidate, $types));
+    }
+
+    /**
+     * Read the JSON types a schema admits, any when it names none.
+     *
+     * @param  array<array-key, mixed>  $schema
+     * @return array<array-key, mixed>
+     */
+    private function types(array $schema): array
+    {
+        return array_key_exists('type', $schema) ? (array) $schema['type'] : self::ANY_TYPE;
     }
 
     /**

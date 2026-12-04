@@ -109,6 +109,15 @@ final class FieldPresenceTest extends TestCase
             'required unless an index'      => [['required_unless:address.0,x'], true, false],
             'required unless null'          => [['required_unless:address.type,NULL,x'], false, false],
             'required unless outside'       => [['required_unless:other,x'], false, false],
+            'required if null'              => [['required_if:address.type,null'], false, false],
+            'present if null'               => [['present_if:address.type,null'], true, true],
+            'present if'                    => [['present_if:address.type,x'], false, false],
+            'present unless within'         => [['present_unless:address.type,x'], true, true],
+            'present unless an index'       => [['present_unless:address.0,x'], true, false],
+            'present unless null'           => [['present_unless:address.type,null'], false, false],
+            'required if accepted'          => [['required_if_accepted:address.type'], false, false],
+            'missing if null'               => [['missing_if:address.type,null'], false, false],
+            'missing unless'                => [['missing_unless:address.type,x'], false, false],
         ];
     }
 
@@ -127,6 +136,17 @@ final class FieldPresenceTest extends TestCase
 
         self::assertSame($ancestor, $presence->demandsAncestor($tokens, 'address'));
         self::assertSame($namedKey, $presence->demandsNamedKey($tokens, 'address'));
+    }
+
+    /**
+     * Test that a value rule naming a field called null compares that field
+     * with its values alone.
+     *
+     * @return void
+     */
+    public function testValueRuleNamingAFieldCalledNullComparesOnlyItsValues(): void
+    {
+        self::assertTrue((new FieldPresence)->demandsAncestor(['present_unless:null,x'], 'null'));
     }
 
     /**

@@ -31,13 +31,18 @@ final readonly class PresenceConstraintBuilder
     /** The property extension naming the field a confirmation repeats */
     public const string CONFIRMS_KEY = 'x-confirms';
 
-    /** The rules requiring a field by the presence or absence of others */
+    /** The rules requiring a field by the presence or absence of others, by the rule each acts as */
     private const array CONDITIONAL_RULES = [
-        'required_with', 'required_with_all', 'required_without', 'required_without_all',
+        'required_with'        => 'required_with',
+        'required_with_all'    => 'required_with_all',
+        'required_without'     => 'required_without',
+        'required_without_all' => 'required_without_all',
+        'present_with'         => 'required_with',
+        'present_with_all'     => 'required_with_all',
     ];
 
-    /** The rules requiring or prohibiting a field by the value of another */
-    private const array VALUE_RULES = ['required_if', 'required_unless', 'prohibited_if', 'prohibited_unless'];
+    /** The rules prohibiting a field while others are sent */
+    private const array MISSING_RULES = ['missing_with', 'missing_with_all'];
 
     /**
      * Constructor.
@@ -85,7 +90,9 @@ final readonly class PresenceConstraintBuilder
             $constraints = $this->confirm($constraints, $properties, $prefix, (string) $key, $tokens[$key] ?? []);
         }
 
-        return $this->assemble($object, $this->withFieldConditions($constraints, $properties, $tokens, $prefix, $required));
+        $constraints = $this->withFieldConditions($constraints, $properties, $tokens, $prefix, $required);
+
+        return $this->assemble($object, $this->withMissingConditions($constraints, $tokens, $prefix));
     }
 
     /**
@@ -116,7 +123,7 @@ final readonly class PresenceConstraintBuilder
             $constraints = match (true) {
                 $excludable                                     => $constraints,
                 in_array($name, $constraints['required'], true) => $this->requireAlways($constraints, $target),
-                default                                         => $this->requireWith($constraints, $name, $target),
+                default                                         => $this->requireWith($constraints, [$name], $target),
             };
         }
 
@@ -156,14 +163,15 @@ final readonly class PresenceConstraintBuilder
         foreach ($tokens as $token) {
             [$rule, $arguments] = $this->parse($token);
 
-            if (!in_array($rule, self::CONDITIONAL_RULES, true)) {
+            $rule = self::CONDITIONAL_RULES[$rule] ?? null;
+
+            if ($rule === null) {
                 continue;
             }
 
-            $references = $this->references($constraints['properties'], $prefix, $arguments);
-            $partial    = count($references) < count(array_unique($arguments));
+            $references = $this->references($constraints['properties'], $prefix, $rule, $arguments);
 
-            if ($references === [] || ($partial && str_ends_with($rule, '_all'))) {
+            if ($references === []) {
                 continue;
             }
 
@@ -188,7 +196,7 @@ final readonly class PresenceConstraintBuilder
 
         return match (true) {
             $rule === 'required_with',
-            $rule === 'required_with_all' && count($references) === 1 => $this->requireWithAny($constraints, $references, $name),
+            $rule === 'required_with_all' && count($references) === 1 => $this->requireWith($constraints, $references, $name),
             $rule === 'required_with_all'                             => $this->addCondition($constraints, ['if' => $references, 'then' => [$name]]),
             $rule === 'required_without'                              => $this->addCondition($constraints, [[$name], $references]),
             default                                                   => $this->addCondition($constraints, [[$name], ...$alone]),
@@ -224,6 +232,10 @@ final readonly class PresenceConstraintBuilder
                 $constraints = $this->conditions($constraints, $prefix, $name, $own);
             }
 
+            if ($constraints['properties'][$name] === false) {
+                continue;
+            }
+
             $rules = [...$rules, ...$this->valueRules($constraints['properties'], $tokens, $prefix, $name, $optional)];
         }
 
@@ -233,9 +245,7 @@ final readonly class PresenceConstraintBuilder
             $constraints = $this->requireAlways($constraints, $field);
         }
 
-        foreach ($built['prohibited'] as $field) {
-            $constraints['properties'][$field] = false;
-        }
+        $constraints['properties'] = array_replace($constraints['properties'], array_fill_keys($built['prohibited'], false));
 
         foreach ($built['conditions'] as $condition) {
             $constraints['conditions'][json_encode($condition, JSON_THROW_ON_ERROR)] = $condition;
@@ -245,9 +255,8 @@ final readonly class PresenceConstraintBuilder
     }
 
     /**
-     * Read the value rules of a field that may be sent which name a sibling
-     * that is always validated and may be sent, the requiring ones only on an
-     * optional field.
+     * Read the value rules of a field which name a sibling that is always
+     * validated and may be sent, the requiring ones only on an optional field.
      *
      * @param  array<array-key, mixed>  $properties
      * @param  array<array-key, list<string>>  $tokens
@@ -258,76 +267,107 @@ final readonly class PresenceConstraintBuilder
      */
     private function valueRules(array $properties, array $tokens, string $prefix, string $name, bool $optional): array
     {
-        if ($properties[$name] === false) {
-            return [];
-        }
-
         $rules = [];
 
         foreach ($tokens[$name] ?? [] as $token) {
             [$rule, $arguments] = $this->parse($token);
 
-            if (!in_array($rule, self::VALUE_RULES, true) || count($arguments) < 2 || (!$optional && str_starts_with($rule, 'required'))) {
+            $definition = ValuePresenceRules::of($rule);
+
+            if ($definition === null || count($arguments) < $definition['arity'] || (!$optional && $definition['effect'] === 'required')) {
                 continue;
             }
 
-            $other = $this->validatedSibling($properties, $tokens, $prefix, $arguments[0]);
+            $other = $this->sibling($prefix, $arguments[0]);
 
-            if ($other === null) {
+            if ($other === null || ($properties[$other] ?? false) === false || $this->fields->isExcludable($tokens[$other] ?? [])) {
                 continue;
             }
 
-            $rules[] = ['rule' => $rule, 'field' => $name, 'other' => $other, 'values' => array_slice($arguments, 1)];
+            $rules[] = ['definition' => $definition, 'field' => $name, 'other' => $other, 'values' => array_slice($arguments, 1)];
         }
 
         return $rules;
     }
 
     /**
-     * Resolve a field path to the sibling it denotes when that sibling is
-     * always validated and may be sent.
+     * Add the conditions prohibiting each field that may be sent while the
+     * fields its missing rules name are sent, one for each set of them.
      *
-     * @param  array<array-key, mixed>  $properties
+     * @param  Constraints  $constraints
      * @param  array<array-key, list<string>>  $tokens
      * @param  string  $prefix
-     * @param  string  $path
-     * @return string|null
+     * @return Constraints
      */
-    private function validatedSibling(array $properties, array $tokens, string $prefix, string $path): ?string
+    private function withMissingConditions(array $constraints, array $tokens, string $prefix): array
     {
-        $sibling = $this->sibling($prefix, $path);
+        $conditions = [];
 
-        return $sibling === null || ($properties[$sibling] ?? false) === false || $this->fields->isExcludable($tokens[$sibling] ?? []) ? null : $sibling;
+        foreach ($constraints['properties'] as $key => $schema) {
+            $own = $tokens[$key] ?? [];
+
+            if ($schema === false || $this->fields->isExcludable($own)) {
+                continue;
+            }
+
+            foreach ($this->missingTriggers($constraints['properties'], $prefix, $own) as $triggers) {
+                sort($triggers);
+
+                $set = json_encode(['missing' => $triggers], JSON_THROW_ON_ERROR);
+
+                $conditions[$set]['if']                       = ['required' => $triggers];
+                $conditions[$set]['then']['properties'][$key] = false;
+            }
+        }
+
+        $constraints['conditions'] = [...$constraints['conditions'], ...$conditions];
+
+        return $constraints;
     }
 
     /**
-     * Require a field whenever any of the given fields is present.
+     * Read each set of sibling fields whose presence a missing rule of a field
+     * prohibits it beside.
+     *
+     * @param  array<string, mixed>  $properties
+     * @param  string  $prefix
+     * @param  list<string>  $tokens
+     * @return list<non-empty-list<string>>
+     */
+    private function missingTriggers(array $properties, string $prefix, array $tokens): array
+    {
+        $sets = [];
+
+        foreach ($tokens as $token) {
+            [$rule, $arguments] = $this->parse($token);
+
+            $references = in_array($rule, self::MISSING_RULES, true) ? $this->references($properties, $prefix, $rule, $arguments) : [];
+
+            if ($references === []) {
+                continue;
+            }
+
+            $sets = [...$sets, ...($rule === 'missing_with' ? array_chunk($references, 1) : [$references])];
+        }
+
+        return $sets;
+    }
+
+    /**
+     * Require a field whenever any of the given trigger fields is present.
      *
      * @param  Constraints  $constraints
      * @param  list<string>  $triggers
      * @param  string  $name
      * @return Constraints
      */
-    private function requireWithAny(array $constraints, array $triggers, string $name): array
+    private function requireWith(array $constraints, array $triggers, string $name): array
     {
         foreach ($triggers as $trigger) {
-            $constraints = $this->requireWith($constraints, $trigger, $name);
-        }
+            if (in_array($name, $constraints['dependentRequired'][$trigger] ?? [], true)) {
+                continue;
+            }
 
-        return $constraints;
-    }
-
-    /**
-     * Require a field whenever the given trigger field is present.
-     *
-     * @param  Constraints  $constraints
-     * @param  string  $trigger
-     * @param  string  $name
-     * @return Constraints
-     */
-    private function requireWith(array $constraints, string $trigger, string $name): array
-    {
-        if (!in_array($name, $constraints['dependentRequired'][$trigger] ?? [], true)) {
             $constraints['dependentRequired'][$trigger][] = $name;
         }
 
@@ -435,14 +475,16 @@ final readonly class PresenceConstraintBuilder
     }
 
     /**
-     * Resolve the distinct field references of a rule that name a sibling.
+     * Resolve the distinct field references of a rule that name a sibling, none
+     * when an `_all` rule names a field that is not one.
      *
      * @param  array<string, mixed>  $properties
      * @param  string  $prefix
+     * @param  string  $rule
      * @param  list<string>  $arguments
      * @return list<string>
      */
-    private function references(array $properties, string $prefix, array $arguments): array
+    private function references(array $properties, string $prefix, string $rule, array $arguments): array
     {
         $references = [];
 
@@ -456,7 +498,7 @@ final readonly class PresenceConstraintBuilder
             $references[] = $sibling;
         }
 
-        return $references;
+        return str_ends_with($rule, '_all') && count($references) < count(array_unique($arguments)) ? [] : $references;
     }
 
     /**

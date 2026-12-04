@@ -884,6 +884,122 @@ final class RulesToSchemaTranslatorTest extends TestCase
             ['items' => 'required|array', 'items.*.type' => 'required|string', 'items.*.url' => 'required_if:items.*.type,link|string'],
             [['items' => [['type' => 'link', 'url' => 'u'], ['type' => 'text']]], ['items' => [['type' => 'link']]]],
         ];
+
+        yield 'accepted string other' => [
+            ['terms' => 'string', 'a' => 'required_if_accepted:terms|string', 'b' => 'prohibited_if_accepted:terms|string'],
+            [[], ['b' => 'y'], ['terms' => 'yes'], ['terms' => 'on', 'a' => 'x'], ['terms' => '1', 'a' => 'x', 'b' => 'y'], ['terms' => 'true']],
+        ];
+
+        yield 'accepted string other near misses' => [
+            ['terms' => 'string', 'a' => 'required_if_accepted:terms|string', 'b' => 'prohibited_if_accepted:terms|string'],
+            [['terms' => 'TRUE'], ['terms' => '01', 'b' => 'y'], ['terms' => 'no', 'b' => 'y'], ['terms' => '']],
+        ];
+
+        yield 'declined string other' => [
+            ['terms' => 'nullable|string', 'a' => 'required_if_declined:terms|string', 'b' => 'prohibited_if_declined:terms|string'],
+            [['terms' => 'no'], ['terms' => 'off', 'a' => 'x'], ['terms' => '0', 'a' => 'x', 'b' => 'y'], ['terms' => 'NO'], ['terms' => null, 'b' => 'y']],
+        ];
+
+        yield 'accepted and declined boolean other' => [
+            ['flag' => 'boolean', 'a' => 'required_if_accepted:flag|string', 'b' => 'required_if_declined:flag|string'],
+            [[], ['flag' => true], ['flag' => true, 'a' => 'x'], ['flag' => false], ['flag' => false, 'b' => 'x']],
+        ];
+
+        yield 'accepted other with its own acceptance' => [
+            ['terms' => 'accepted', 'a' => 'prohibited_if_accepted:terms|string'],
+            [['terms' => 'yes'], ['terms' => 1, 'a' => 'x'], ['terms' => true]],
+        ];
+
+        yield 'accepted other listing its values' => [
+            ['terms' => ['required', Rule::in(['yes', 'later', 'no'])], 'a' => 'required_if_accepted:terms|string', 'b' => 'required_if_declined:terms|string'],
+            [['terms' => 'yes'], ['terms' => 'yes', 'a' => 'x'], ['terms' => 'later'], ['terms' => 'no'], ['terms' => 'no', 'b' => 'x']],
+        ];
+
+        yield 'acceptance the other never holds' => [
+            ['count' => 'integer|min:2', 'a' => 'required_if_accepted:count|string', 'b' => 'prohibited_if_declined:count|string'],
+            [[], ['count' => 2], ['count' => 3, 'b' => 'x']],
+        ];
+
+        yield 'present if and unless' => [
+            ['t' => 'nullable|string', 'a' => 'present_if:t,x|nullable|string', 'b' => 'present_unless:t,x|nullable|string'],
+            [[], ['b' => 'y'], ['t' => null, 'b' => 'y'], ['t' => 'x'], ['t' => 'x', 'a' => null], ['t' => 'x', 'a' => ''], ['t' => 'y', 'b' => null], ['t' => 'y', 'b' => '']],
+        ];
+
+        yield 'present and required if null' => [
+            ['t' => 'nullable|string', 'a' => 'present_if:t,null|nullable|string', 'b' => 'required_if:t,null|string'],
+            [[], ['a' => null], ['t' => null], ['t' => null, 'a' => 'x'], ['t' => null, 'a' => 'x', 'b' => 'y'], ['t' => 'null', 'a' => 'x', 'b' => 'y'], ['t' => 'y']],
+        ];
+
+        yield 'present if null on an other without null' => [
+            ['t' => 'string', 'a' => 'present_if:t,null|string'],
+            [[], ['a' => 'x'], ['t' => 'null'], ['t' => 'y']],
+        ];
+
+        yield 'sometimes present if' => [
+            ['t' => 'string', 'a' => 'sometimes|present_if:t,x|string', 'b' => 'sometimes|present_unless:t,x|string'],
+            [[], ['t' => 'x'], ['t' => 'y'], ['t' => 'x', 'a' => 'z', 'b' => 'z']],
+        ];
+
+        yield 'missing if and unless' => [
+            ['t' => 'string', 'a' => 'missing_if:t,x|nullable|string', 'b' => 'sometimes|missing_unless:t,x|string'],
+            [[], ['t' => 'x'], ['t' => 'x', 'a' => null], ['t' => 'x', 'a' => ''], ['t' => 'y', 'a' => 'z'], ['b' => 'z'], ['t' => 'x', 'b' => 'z'], ['t' => 'y', 'b' => null]],
+        ];
+
+        yield 'missing if on a required field' => [
+            ['t' => 'string', 'a' => 'required|missing_if:t,x|string'],
+            [['a' => 'z'], ['t' => 'x', 'a' => 'z'], ['t' => 'x']],
+        ];
+
+        yield 'missing unless a value the other never holds' => [
+            ['t' => 'integer', 'a' => 'missing_unless:t,x|string', 'b' => 'present_unless:t,x|string'],
+            [[], ['b' => 'z'], ['t' => 1, 'b' => 'z'], ['a' => 'z', 'b' => 'z']],
+        ];
+
+        yield 'array item presence values' => [
+            [
+                'items'        => 'required|array',
+                'items.*.type' => 'required|string',
+                'items.*.url'  => 'present_if:items.*.type,link|string',
+                'items.*.note' => 'missing_if:items.*.type,link',
+            ],
+            [
+                ['items' => [['type' => 'link', 'url' => 'u'], ['type' => 'text', 'note' => 'n']]],
+                ['items' => [['type' => 'link']]],
+                ['items' => [['type' => 'link', 'url' => 'u', 'note' => 'n']]],
+            ],
+        ];
+
+        yield 'conditional rule objects with a literal condition' => [
+            [
+                'a' => [Rule::requiredIf(true), 'string'],
+                'b' => [Rule::requiredIf(false), 'string'],
+                'c' => [Rule::requiredUnless(false), 'string'],
+                'd' => [Rule::prohibitedIf(true)],
+                'e' => [Rule::prohibitedUnless(true), 'string'],
+                'f' => [Rule::prohibitedUnless(false)],
+            ],
+            [['a' => 'x'], ['c' => 'x'], ['a' => 'x', 'c' => 'x', 'b' => 'y', 'e' => 'y'], ['a' => 'x', 'c' => 'x', 'd' => 'y'], ['a' => 'x', 'c' => 'x', 'f' => 'y']],
+        ];
+
+        yield 'exclude rule objects with a literal condition' => [
+            ['a' => [Rule::excludeIf(false), 'required', 'string'], 'b' => [Rule::excludeUnless(true), 'required_with:a', 'string']],
+            [[], ['a' => 'x'], ['a' => 'x', 'b' => 'y'], ['b' => 'y']],
+        ];
+
+        yield 'present with any and all' => [
+            ['p' => 'nullable|string', 'q' => 'nullable|string', 'a' => 'present_with:p,q|nullable|string', 'b' => 'present_with_all:p,q|nullable|string'],
+            [[], ['p' => null], ['p' => null, 'a' => null], ['q' => 'x', 'a' => ''], ['p' => 'x', 'q' => 'y', 'a' => 'z'], ['p' => 'x', 'q' => null, 'a' => 'z', 'b' => null]],
+        ];
+
+        yield 'missing with any' => [
+            ['p' => 'nullable|string', 'q' => 'nullable|string', 'a' => 'sometimes|missing_with:p,q|nullable|string'],
+            [[], ['a' => 'y'], ['p' => null], ['p' => null, 'a' => 'y'], ['q' => 'x', 'a' => null]],
+        ];
+
+        yield 'missing with all' => [
+            ['p' => 'nullable|string', 'q' => 'nullable|string', 'b' => 'required|missing_with_all:p,q|string', 'c' => 'missing_with_all:p,other|string'],
+            [['b' => 'x'], ['p' => 'x', 'b' => 'x'], ['p' => 'x', 'q' => null, 'b' => 'x'], ['p' => 'x', 'q' => 'y'], ['p' => 'x', 'b' => 'z', 'c' => 'y']],
+        ];
     }
 
     /**
@@ -1429,6 +1545,11 @@ final class RulesToSchemaTranslatorTest extends TestCase
         yield 'required without outside' => [['other' => 'string', 'address.city' => 'required_without:other'], []];
         yield 'required without all mixed' => [['other' => 'string', 'address.city' => 'required_without_all:other,address.zip'], []];
         yield 'prohibited parent' => [['tags' => 'prohibited', 'tags.name' => 'required'], []];
+        yield 'present if null within' => [['address.city' => 'present_if:address.type,null'], ['address']];
+        yield 'present unless within' => [['address.city' => 'present_unless:address.type,x'], ['address']];
+        yield 'present if within' => [['address.city' => 'present_if:address.type,x'], []];
+        yield 'required if accepted within' => [['address.city' => 'required_if_accepted:address.type'], []];
+        yield 'missing unless within' => [['address.city' => 'missing_unless:address.type,x'], []];
     }
 
     /**
@@ -1624,6 +1745,16 @@ final class RulesToSchemaTranslatorTest extends TestCase
         yield 'required index' => [
             ['tags' => 'nullable|array', 'tags.0' => 'required|string'],
             ['{}', '{"tags":null}', '{"tags":["a"]}'],
+        ];
+
+        yield 'present if and unless within' => [
+            ['m' => 'array', 'm.t' => 'nullable|string', 'm.a' => 'present_if:m.t,null', 'm.b' => 'present_unless:m.t,x'],
+            ['{}', '{"m":{}}', '{"m":{"a":1}}', '{"m":{"a":1,"b":2}}', '{"m":{"t":"x"}}', '{"m":{"t":"y","b":2}}'],
+        ];
+
+        yield 'present unless a named or numeric key' => [
+            ['m' => 'array', 'm.a' => 'present_unless:m.k,x', 'n' => 'array', 'n.a' => 'present_unless:n.0,x'],
+            ['{"m":["x"],"n":["x"]}', '{"m":{"a":1},"n":["x"]}', '{"m":{"k":"x"},"n":["x"]}', '{"m":{"k":"x"},"n":{"a":1}}'],
         ];
     }
 

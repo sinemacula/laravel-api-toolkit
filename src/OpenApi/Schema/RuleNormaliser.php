@@ -19,10 +19,26 @@ use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Rules\ImageFile;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\IpAddress;
+use Illuminate\Validation\Rules\MissingIf;
+use Illuminate\Validation\Rules\MissingUnless;
+use Illuminate\Validation\Rules\MissingWith;
+use Illuminate\Validation\Rules\MissingWithAll;
 use Illuminate\Validation\Rules\NotIn;
 use Illuminate\Validation\Rules\Numeric;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Rules\PresentIf;
+use Illuminate\Validation\Rules\PresentUnless;
+use Illuminate\Validation\Rules\PresentWith;
+use Illuminate\Validation\Rules\PresentWithAll;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedIfAccepted;
+use Illuminate\Validation\Rules\ProhibitedIfDeclined;
+use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\Regex;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredIfAccepted;
+use Illuminate\Validation\Rules\RequiredIfDeclined;
+use Illuminate\Validation\Rules\RequiredUnless;
 use Illuminate\Validation\Rules\RequiredWith;
 use Illuminate\Validation\Rules\RequiredWithAll;
 use Illuminate\Validation\Rules\RequiredWithout;
@@ -36,7 +52,9 @@ use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
  * Flattens a Laravel rule definition into a list of string tokens.
  *
  * A framework rule object is expanded as the validator reads it, matched on its
- * exact class so no other rule's code runs; any other object is dropped.
+ * exact class so no other rule's code runs; any other object is dropped. A
+ * conditional rule object applies its rule by a literal boolean only, as its
+ * closure is never run.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -53,7 +71,20 @@ final readonly class RuleNormaliser
     private const array PARAMETERISED_RULES = [
         Url::class, Uuid::class, Distinct::class, Confirmed::class,
         RequiredWith::class, RequiredWithAll::class, RequiredWithout::class, RequiredWithoutAll::class,
+        RequiredIfAccepted::class, RequiredIfDeclined::class, ProhibitedIfAccepted::class, ProhibitedIfDeclined::class,
+        PresentIf::class, PresentUnless::class, PresentWith::class, PresentWithAll::class,
+        MissingIf::class, MissingUnless::class, MissingWith::class, MissingWithAll::class,
         ExcludeWith::class, ExcludeWithout::class,
+    ];
+
+    /** The conditional rule objects mapped to their rule and the condition applying it */
+    private const array CONDITIONAL_RULES = [
+        RequiredIf::class       => ['required', true],
+        RequiredUnless::class   => ['required', false],
+        ProhibitedIf::class     => ['prohibited', true],
+        ProhibitedUnless::class => ['prohibited', false],
+        ExcludeIf::class        => ['exclude', true],
+        ExcludeUnless::class    => ['exclude', false],
     ];
 
     /** The rule objects mapped to the rules they imply */
@@ -140,6 +171,7 @@ final readonly class RuleNormaliser
             $rule instanceof \Stringable       && in_array($class, self::STRING_RULES, true)        => [(string) $rule],
             $rule instanceof ParameterizedRule && in_array($class, self::PARAMETERISED_RULES, true) => [$this->parameterisedToken($rule)],
             isset(self::IMPLIED_RULES[$class])                                                      => self::IMPLIED_RULES[$class],
+            isset(self::CONDITIONAL_RULES[$class])                                                  => $this->conditionalTokens($rule, ...self::CONDITIONAL_RULES[$class]),
             default                                                                                 => $this->excludeTokens($rule),
         };
     }
@@ -182,6 +214,27 @@ final readonly class RuleNormaliser
     private function stringValue(mixed $value): string
     {
         return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
+    }
+
+    /**
+     * Expand a conditional rule object into its rule when its literal condition
+     * applies it, and nothing when it does not; one deciding by a closure is
+     * read as any other object.
+     *
+     * @param  object  $rule
+     * @param  string  $name
+     * @param  bool  $applies
+     * @return list<string>
+     */
+    private function conditionalTokens(object $rule, string $name, bool $applies): array
+    {
+        $condition = property_exists($rule, 'condition') ? $rule->condition : null;
+
+        if (!is_bool($condition)) {
+            return $this->excludeTokens($rule);
+        }
+
+        return $condition === $applies ? [$name] : [];
     }
 
     /**

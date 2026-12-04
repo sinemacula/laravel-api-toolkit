@@ -297,6 +297,14 @@ final class PresenceConstraintBuilderTest extends TestCase
         yield 'required_without several fields' => ['required_without:a,b', ['anyOf' => [['required' => ['f']], ['required' => ['a', 'b']]]]];
         yield 'required_without_all one field' => ['required_without_all:a', ['anyOf' => [['required' => ['f']], ['required' => ['a']]]]];
         yield 'required_without_all several fields' => ['required_without_all:a,b', ['anyOf' => [['required' => ['f']], ['required' => ['a']], ['required' => ['b']]]]];
+        yield 'present_with several fields' => ['present_with:a,b', ['dependentRequired' => ['a' => ['f'], 'b' => ['f']]]];
+        yield 'present_with_all one field' => ['present_with_all:a', ['dependentRequired' => ['a' => ['f']]]];
+        yield 'present_with_all several fields' => ['present_with_all:a,b', ['if' => ['required' => ['a', 'b']], 'then' => ['required' => ['f']]]];
+        yield 'present_with_all naming another field' => ['present_with_all:a,other', []];
+        yield 'missing_with one field' => ['missing_with:a', ['if' => ['required' => ['a']], 'then' => ['properties' => ['f' => false]]]];
+        yield 'missing_with naming another field' => ['missing_with:b,other', ['if' => ['required' => ['b']], 'then' => ['properties' => ['f' => false]]]];
+        yield 'missing_with_all several fields' => ['missing_with_all:b,a', ['if' => ['required' => ['a', 'b']], 'then' => ['properties' => ['f' => false]]]];
+        yield 'missing_with_all naming another field' => ['missing_with_all:a,other', []];
     }
 
     /**
@@ -315,6 +323,36 @@ final class PresenceConstraintBuilderTest extends TestCase
     }
 
     /**
+     * Test that a missing rule prohibits each field naming the same fields in
+     * one condition, also on a required or skippable field, and none on a field
+     * that may be excluded or is never sent.
+     *
+     * @return void
+     */
+    public function testMissingRulesShareOneConditionPerSetOfFields(): void
+    {
+        $schema = $this->builder()->build(
+            ['type' => 'object', 'properties' => ['a' => [], 'b' => [], 'x' => [], 'p' => false, 'f' => [], 'g' => [], 'h' => []], 'required' => ['f']],
+            '',
+            [
+                'a' => [],
+                'b' => [],
+                'x' => ['exclude_if:a,1', 'missing_with:a'],
+                'p' => ['missing_with:a'],
+                'f' => ['required', 'missing_with:a,b'],
+                'g' => ['sometimes', 'missing_with:a', 'missing_with_all:b,a'],
+                'h' => ['missing_with_all:a,b', 'missing_with:a,a'],
+            ],
+        );
+
+        self::assertSame([
+            ['if' => ['required' => ['a']], 'then' => ['properties' => ['f' => false, 'g' => false, 'h' => false]]],
+            ['if' => ['required' => ['b']], 'then' => ['properties' => ['f' => false]]],
+            ['if' => ['required' => ['a', 'b']], 'then' => ['properties' => ['g' => false, 'h' => false]]],
+        ], $schema['allOf']);
+    }
+
+    /**
      * Test that a required or skippable field adds no conditional constraint.
      *
      * @return void
@@ -322,7 +360,7 @@ final class PresenceConstraintBuilderTest extends TestCase
     public function testRequiredOrSometimesFieldAddsNoConditionalConstraint(): void
     {
         $schema = $this->build(
-            ['a' => [], 'f' => ['required', 'required_without:a'], 'g' => ['sometimes', 'required_with:a'], 'h' => ['string', 'required_with:a']],
+            ['a' => [], 'f' => ['required', 'required_without:a'], 'g' => ['sometimes', 'present_with:a'], 'h' => ['string', 'required_with:a']],
             ['f'],
         );
 
@@ -408,11 +446,11 @@ final class PresenceConstraintBuilderTest extends TestCase
             'password'              => ['confirmed'],
             'password_confirmation' => ['required_with:password'],
             'token'                 => ['required_with:password,password', 'required_with:password'],
-            'email'                 => ['required_with:password'],
+            'email'                 => ['required_with:password', 'required_with:password,token'],
         ]);
 
         self::assertSame(
-            ['password' => ['password_confirmation', 'token', 'email']],
+            ['password' => ['password_confirmation', 'token', 'email'], 'token' => ['email']],
             $schema['dependentRequired'],
         );
     }
@@ -525,8 +563,8 @@ final class PresenceConstraintBuilderTest extends TestCase
             'kind'   => [],
             'hidden' => ['prohibited'],
             'skip'   => ['exclude_unless:kind,q'],
-            'r'      => ['required', 'required_if:kind,a', 'prohibited_if:kind,b'],
-            's'      => ['sometimes', 'required_unless:kind,c', 'prohibited_unless:kind,d'],
+            'r'      => ['required', 'required_if:kind,a', 'present_if:kind,a', 'prohibited_if:kind,b', 'missing_if:kind,b'],
+            's'      => ['sometimes', 'required_unless:kind,c', 'present_unless:kind,c', 'required_if_accepted:kind', 'prohibited_unless:kind,d', 'missing_unless:kind,f'],
             'e'      => ['exclude_if:kind,z', 'required_if:kind,a'],
             'f'      => ['prohibited', 'required_if:kind,a'],
             'g'      => [
@@ -549,8 +587,23 @@ final class PresenceConstraintBuilderTest extends TestCase
         self::assertSame([
             ['if' => ['properties' => ['kind' => ['const' => 'b']], 'required' => ['kind']], 'then' => ['properties' => ['r' => false]]],
             ['if' => ['properties' => ['kind' => ['const' => 'd']], 'required' => ['kind']], 'else' => ['properties' => ['s' => false]]],
+            ['if' => ['properties' => ['kind' => ['const' => 'f']], 'required' => ['kind']], 'else' => ['properties' => ['s' => false]]],
             ['if' => ['properties' => ['kind' => ['const' => 'e']], 'required' => ['kind']], 'then' => ['properties' => ['g' => false]]],
         ], $schema['allOf']);
+    }
+
+    /**
+     * Test that an acceptance rule names only the other field, whose accepted
+     * values it matches.
+     *
+     * @return void
+     */
+    public function testAcceptanceRuleNamesOnlyTheOtherField(): void
+    {
+        $schema = $this->build(['kind' => [], 'f' => ['required_if_accepted:kind']]);
+
+        self::assertSame(['properties' => ['kind' => ['enum' => ['yes', 'on', '1', 1, true, 'true']]], 'required' => ['kind']], $schema['if']);
+        self::assertSame(['required' => ['f']], $schema['then']);
     }
 
     /**
