@@ -1357,7 +1357,7 @@ Route::post('payments', [PaymentController::class, 'store'])->middleware('idempo
 ```
 
 A key is 1 to 255 printable ASCII characters, taken verbatim. Any other value, or two `Idempotency-Key` fields, is a
-`400` (code `10118`). A key belongs to its caller: the authenticated user, else the guest's session when one is started,
+`400` (code `10118`). A key belongs to its caller: the authenticated user, else the session the guest's cookie names,
 else their IP. The first request with a key runs, and its response is kept for `api-toolkit.idempotency.ttl` seconds, a
 day by default. A retry with the same key and the same request (method, host, path, query, media type, `If-Match` and
 body) gets the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by default) and body, with

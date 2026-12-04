@@ -143,6 +143,22 @@ final class RequestFingerprintTest extends TestCase
     }
 
     /**
+     * Test that a file field sent empty, as a form leaves a file input with no
+     * file chosen, is fingerprinted as if it were not sent.
+     *
+     * @return void
+     */
+    public function testEmptyFileFieldIsLeftOut(): void
+    {
+        $empty = ['name' => '', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0];
+
+        self::assertSame(
+            RequestFingerprint::of(self::multipart(['title' => 'Draft'], [])),
+            RequestFingerprint::of(self::multipart(['title' => 'Draft'], ['scan' => $empty, 'scans' => [$empty], 'copies' => []])),
+        );
+    }
+
+    /**
      * Build a request sending a JSON body, by default the reference request.
      *
      * @param  string  $method

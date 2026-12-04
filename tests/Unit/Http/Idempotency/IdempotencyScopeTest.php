@@ -26,6 +26,9 @@ use Tests\TestCase;
 #[CoversClass(IdempotencyScope::class)]
 final class IdempotencyScopeTest extends TestCase
 {
+    /** The name of the session and its cookie */
+    private const string SESSION = 'session';
+
     /**
      * Test that a user's key is scoped to their class and identifier.
      *
@@ -44,35 +47,37 @@ final class IdempotencyScopeTest extends TestCase
     }
 
     /**
-     * Test that a guest with a started session is scoped to it, whatever their
-     * IP.
+     * Test that a guest sending their session cookie is scoped to the session,
+     * whatever their IP.
      *
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
      */
-    public function testGuestWithASessionIsScopedToIt(): void
+    public function testGuestSendingTheirSessionCookieIsScopedToTheSession(): void
     {
-        $session = $this->sessionStore(true);
-        $scope   = $this->scope($this->request('key-1', session: $session));
+        $session = $this->sessionStore();
+        $scope   = $this->scope($this->request('key-1', session: $session, cookie: $session->getId()));
 
-        self::assertSame($scope, $this->scope($this->request('key-1', '10.0.0.2', session: $session)));
-        self::assertNotSame($scope, $this->scope($this->request('key-1', session: $this->sessionStore(true))));
+        self::assertSame($scope, $this->scope($this->request('key-1', '10.0.0.2', session: $session, cookie: $session->getId())));
         self::assertNotSame($scope, $this->scope($this->request('key-1')));
     }
 
     /**
-     * Test that a guest without a started session is scoped to their IP.
+     * Test that a guest without a session, or with one started for a request
+     * that sent no cookie naming it, is scoped to their IP, so a retry of a
+     * first request that never received its cookie still matches.
      *
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
      */
-    public function testGuestWithoutASessionIsScopedToTheirIp(): void
+    public function testGuestWithoutTheirSessionCookieIsScopedToTheirIp(): void
     {
         $scope = $this->scope($this->request('key-1'));
 
-        self::assertSame($scope, $this->scope($this->request('key-1', session: $this->sessionStore(false))));
+        self::assertSame($scope, $this->scope($this->request('key-1', session: $this->sessionStore())));
+        self::assertSame($scope, $this->scope($this->request('key-1', session: $this->sessionStore(), cookie: $this->sessionStore()->getId())));
         self::assertNotSame($scope, $this->scope($this->request('key-1', '10.0.0.2')));
         self::assertNotSame($scope, $this->scope($this->request('key-2')));
     }
@@ -95,17 +100,20 @@ final class IdempotencyScopeTest extends TestCase
     }
 
     /**
-     * Build a write sending the key from the given IP, user and session.
+     * Build a write sending the key from the given IP, user and session, and
+     * the session cookie naming the given id.
      *
      * @param  string  $key
      * @param  string  $ip
      * @param  \Illuminate\Contracts\Auth\Authenticatable|null  $user
      * @param  \Illuminate\Session\Store|null  $session
+     * @param  string|null  $cookie
      * @return \Illuminate\Http\Request
      */
-    private function request(string $key, string $ip = '10.0.0.1', ?Authenticatable $user = null, ?Store $session = null): Request
+    private function request(string $key, string $ip = '10.0.0.1', ?Authenticatable $user = null, ?Store $session = null, ?string $cookie = null): Request
     {
-        $request = Request::create('/documents', 'POST', server: ['REMOTE_ADDR' => $ip, 'HTTP_IDEMPOTENCY_KEY' => $key]);
+        $cookies = $cookie === null ? [] : [self::SESSION => $cookie];
+        $request = Request::create('/documents', 'POST', cookies: $cookies, server: ['REMOTE_ADDR' => $ip, 'HTTP_IDEMPOTENCY_KEY' => $key]);
 
         $request->setUserResolver(static fn (): ?Authenticatable => $user);
 
@@ -128,18 +136,15 @@ final class IdempotencyScopeTest extends TestCase
     }
 
     /**
-     * Build a session with a fresh id, started or not.
+     * Start a session with a fresh id.
      *
-     * @param  bool  $started
      * @return \Illuminate\Session\Store
      */
-    private function sessionStore(bool $started): Store
+    private function sessionStore(): Store
     {
-        $session = new Store('session', new ArraySessionHandler(1));
+        $session = new Store(self::SESSION, new ArraySessionHandler(1));
 
-        if ($started) {
-            $session->start();
-        }
+        $session->start();
 
         return $session;
     }

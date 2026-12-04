@@ -17,7 +17,7 @@ use SineMacula\Http\Enums\HttpHeader;
  * The fingerprint covers the method, host, path, query, media type, If-Match
  * field and body. A multipart body leaves no raw body, so its fields and files
  * are hashed in its place: each file by its field, name, type and content, or
- * its upload error.
+ * its upload error, and a file field left empty not at all.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -63,7 +63,7 @@ final readonly class RequestFingerprint
             $file->getClientOriginalName(),
             $file->getClientMimeType(),
             $file->isValid() ? hash_file('sha256', $file->getPathname()) : $file->getError(),
-        ], Arr::dot($request->allFiles()));
+        ], array_filter(Arr::dot($request->allFiles()), static fn (mixed $file): bool => $file instanceof UploadedFile));
 
         return hash('sha256', serialize([$request->request->all(), $files]));
     }

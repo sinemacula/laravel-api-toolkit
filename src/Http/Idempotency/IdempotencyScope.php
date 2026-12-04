@@ -11,8 +11,9 @@ use Illuminate\Http\Request;
  * Scopes an idempotency key to the caller that sent it, so two callers sending
  * the same key never share a response.
  *
- * A user is identified by their class and identifier, and a guest by their
- * session when one is started, else by their IP.
+ * A user is identified by their class and identifier, and a guest by the
+ * session their cookie names, else by their IP: a session started for a request
+ * without one is new on every retry.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -28,8 +29,9 @@ final readonly class IdempotencyScope
      */
     public static function of(Request $request, IdempotencyKey $key): string
     {
-        $user  = $request->user();
-        $guest = $request->hasSession() && $request->session()->isStarted() ? $request->session()->getId() : $request->ip();
+        $user    = $request->user();
+        $session = $request->hasSession() ? $request->session() : null;
+        $guest   = $session !== null && $request->cookies->get($session->getName()) === $session->getId() ? $session->getId() : $request->ip();
 
         $caller = $user instanceof Authenticatable ? [$user::class, $user->getAuthIdentifier()] : [$guest];
 

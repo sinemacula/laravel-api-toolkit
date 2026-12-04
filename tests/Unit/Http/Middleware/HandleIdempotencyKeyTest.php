@@ -19,6 +19,7 @@ use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
+use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
@@ -408,6 +409,59 @@ final class HandleIdempotencyKeyTest extends TestCase
         $this->handle(self::request());
 
         self::assertSame(1, $this->runs);
+    }
+
+    /**
+     * Test that a store that fails to read leaves the key free once the failure
+     * is thrown.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testStoreReadFailureLeavesTheKeyFree(): void
+    {
+        $this->useFaultyStore(FaultyCacheStore::failingReads(...));
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The read failure was swallowed.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame(FaultyCacheStore::READ_FAILURE, $exception->getMessage());
+        }
+
+        self::assertSame(0, $this->runs);
+        $this->holdLock(self::request());
+    }
+
+    /**
+     * Test that replayed headers configured to include Set-Cookie fail before
+     * the action runs, never after it.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testMisconfiguredReplayedHeadersFailBeforeTheActionRuns(): void
+    {
+        Config::set('api-toolkit.idempotency.replayed_headers', ['Set-Cookie']);
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The misconfiguration was swallowed.');
+        } catch (InvalidConfigurationException) {
+            self::assertSame(0, $this->runs);
+        }
+
+        $this->holdLock(self::request());
     }
 
     /**

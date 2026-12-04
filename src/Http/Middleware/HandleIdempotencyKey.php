@@ -167,8 +167,9 @@ final readonly class HandleIdempotencyKey
      */
     private function run(Request $request, \Closure $next, string $scope, string $fingerprint): Response
     {
+        $headers  = HttpSettings::idempotencyReplayedHeaders();
         $response = $next($request);
-        $stored   = StoredResponse::capture($response, $fingerprint, HttpSettings::idempotencyReplayedHeaders());
+        $stored   = StoredResponse::capture($response, $fingerprint, $headers);
 
         if ($stored === null) {
             return $response;

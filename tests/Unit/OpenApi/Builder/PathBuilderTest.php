@@ -2301,6 +2301,17 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
+     * Test that the verbs documented as accepting a key, the conditional and
+     * bodied ones, are the methods the middleware handles.
+     *
+     * @return void
+     */
+    public function testIdempotentVerbsAreTheMethodsTheMiddlewareHandles(): void
+    {
+        self::assertEqualsCanonicalizing(HandleIdempotencyKey::METHODS, array_values(array_unique([...RequireIfMatch::METHODS, ...RequireJsonBody::METHODS])));
+    }
+
+    /**
      * Test that a route requiring an Idempotency-Key documents a required key
      * and the refusal of a write without one.
      *
