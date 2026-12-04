@@ -1744,9 +1744,9 @@ An operation's tag is the action's `#[Tag]`, else its controller's, else the res
 controller route takes the controller basename without `Controller`, and a closure the first URI segment that is not a
 parameter, else `default`.
 
-The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag or a `tags/` directory, shared
-or an audience's, holds a file. It lists the tags the audience's operations use: those named in
-`api-toolkit.openapi.tags` first, in that order, then the rest in natural, case-insensitive order:
+The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag, a tag group is configured,
+or a `tags/` directory, shared or an audience's, holds a file. It lists the tags the audience's operations use: those
+named in `api-toolkit.openapi.tags` first, in that order, then the rest in natural, case-insensitive order:
 
 ```php
 'tags' => ['User', 'Article'],
@@ -1756,6 +1756,25 @@ A tag's description is read from `<docs_path>/tags/<Tag>.md`, with the same per-
 `%`, `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`, control characters and a leading `.` are written as `%XX`, so
 `Admin/Users` reads `tags/Admin%2FUsers.md`; everything else, spaces included, is kept. A configured tag that no
 audience uses fails the export, as does a tag file that matches no tag, under the same rules as operation files.
+
+#### Tag Groups
+
+`api-toolkit.openapi.tag_groups` groups tags under a heading, exported as the `x-tagGroups` extension that many
+documentation renderers read:
+
+```php
+'tag_groups' => [
+    'Billing'   => ['Orders', 'Invoices', 'Refunds'],
+    'Catalogue' => ['Products', 'Categories'],
+],
+```
+
+Groups and their tags keep the configured order. Each audience's document carries only the tags its operations use, and
+leaves out a group left empty. As these renderers hide a tag in no group, the tags no group lists form a trailing group
+named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the tag list's order.
+
+A tag listed in two groups, or a group named like the default group, is refused at boot and on export. A grouped tag
+that no audience uses fails the export.
 
 ### Metadata Invalidation
 

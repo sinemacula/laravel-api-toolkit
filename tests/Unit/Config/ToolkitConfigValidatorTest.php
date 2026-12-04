@@ -209,6 +209,22 @@ final class ToolkitConfigValidatorTest extends TestCase
             'Unable to export the global OpenAPI servers: they must be a list of server objects.',
         ];
 
+        yield 'a tag in two groups' => [
+            ['openapi.tag_groups' => ['Billing' => ['Orders'], 'Catalogue' => ['Orders']]],
+            'The api-toolkit.openapi.tag_groups.Catalogue.0 setting must be a tag not already listed by the Billing group; [\'Orders\'] given.',
+        ];
+
+        yield 'a group named like the default' => [
+            ['openapi.tag_groups' => ['Other' => ['Orders']]],
+            'The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
+        ];
+
+        yield 'a tag in two groups beside an empty default' => [
+            ['openapi.tag_groups' => ['Billing' => ['Orders'], 'Catalogue' => ['Orders']], 'openapi.default_tag_group' => ''],
+            'The api-toolkit.openapi.tag_groups.Catalogue.0 setting must be a tag not already listed by the Billing group; [\'Orders\'] given. '
+            . 'The api-toolkit.openapi.default_tag_group setting must be a non-empty string; [\'\'] given.',
+        ];
+
         yield 'a malformed driver' => [
             ['openapi.security.drivers' => ['passport' => ['name' => 'oauth']]],
             'The api-toolkit.openapi.security.drivers.passport setting must be an array with a non-empty string name and an array definition; [array] given.',
@@ -329,6 +345,7 @@ final class ToolkitConfigValidatorTest extends TestCase
         Config::set('api-toolkit.resources.discovered_resources', [UserResource::class]);
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'x-region' => 'eu']]);
         Config::set('api-toolkit.openapi.security.drivers', ['passport' => ['name' => 'oauth', 'definition' => ['type' => 'oauth2']]]);
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
 
         ToolkitConfigValidator::validate();
 

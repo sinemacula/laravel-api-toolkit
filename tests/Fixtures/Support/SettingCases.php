@@ -280,6 +280,26 @@ final class SettingCases
             self::refused('openapi.tags', self::LIST, '\'Users\''),
         ];
 
+        yield 'tag groups' => [
+            OpenApiSettings::class,
+            'openapi.tag_groups',
+            OpenApiSettings::tagGroups(...),
+            ['Billing' => ['Orders']],
+            ['Billing' => ['Orders']],
+            ['Billing' => ['Orders'], 'Catalogue' => ['Orders']],
+            self::refused('openapi.tag_groups.Catalogue.0', 'a tag not already listed by the Billing group', '\'Orders\''),
+        ];
+
+        yield 'default tag group' => [
+            OpenApiSettings::class,
+            'openapi.default_tag_group',
+            OpenApiSettings::defaultTagGroup(...),
+            'General',
+            'General',
+            [],
+            self::refused('openapi.default_tag_group', 'a non-empty string', 'array'),
+        ];
+
         yield 'audiences' => [
             OpenApiSettings::class,
             'openapi.audiences',

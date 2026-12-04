@@ -15,6 +15,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
+use SineMacula\ApiToolkit\OpenApi\Docs\TagGroupList;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
@@ -51,6 +52,9 @@ final readonly class OpenApiAssembler
 
     /** @var \SineMacula\ApiToolkit\OpenApi\Schema\SchemaObjectNormaliser */
     private SchemaObjectNormaliser $schemaObjects;
+
+    /** @var \SineMacula\ApiToolkit\OpenApi\Docs\TagGroupList */
+    private TagGroupList $tagGroups;
 
     /**
      * Constructor.
@@ -126,6 +130,7 @@ final readonly class OpenApiAssembler
         $this->reachability    = new ReachableSchemaResolver;
         $this->audiences       = new AudienceConfiguration;
         $this->schemaObjects   = new SchemaObjectNormaliser;
+        $this->tagGroups       = new TagGroupList($tags);
     }
 
     /**
@@ -169,6 +174,12 @@ final readonly class OpenApiAssembler
 
         if ($tags !== null) {
             $document['tags'] = $tags;
+        }
+
+        $tagGroups = $this->tagGroups->for($audience, $routes);
+
+        if ($tagGroups !== null) {
+            $document['x-tagGroups'] = $tagGroups;
         }
 
         $this->exampleFiles->assert($routes);

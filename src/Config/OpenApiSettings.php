@@ -23,6 +23,15 @@ final class OpenApiSettings
     /** @var string What a driver mapping to an already declared scheme accepts */
     private const string SHARED_SCHEME = 'the %s definition the %s driver declares';
 
+    /** @var string What the tag groups accept */
+    private const string TAG_GROUPS = 'a map of non-empty group names to lists of tags';
+
+    /** @var string What a tag group accepts */
+    private const string TAG_GROUP = 'a non-empty list of non-empty strings';
+
+    /** @var string What a tag another group already lists accepts */
+    private const string GROUPED_TAG = 'a tag not already listed by the %s group';
+
     /** @var list<string> The keys an audience may declare */
     private const array AUDIENCE_KEYS = ['posture', 'info', 'servers'];
 
@@ -100,6 +109,62 @@ final class OpenApiSettings
     }
 
     /**
+     * Return the tags grouped under each group name, refusing a tag listed
+     * twice.
+     *
+     * @return array<array-key, list<string>>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function tagGroups(): array
+    {
+        $groups = ToolkitConfig::readMap('openapi.tag_groups');
+
+        if (($groups !== [] && array_is_list($groups)) || array_key_exists('', $groups)) {
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.tag_groups'), self::TAG_GROUPS, $groups);
+        }
+
+        $checked = [];
+
+        foreach ($groups as $name => $tags) {
+
+            $key  = 'openapi.tag_groups.' . $name;
+            $tags = ToolkitConfig::checkedList($key, $tags, self::TAG_GROUP);
+
+            if ($tags === []) {
+                throw InvalidConfigurationException::mustBe(ToolkitConfig::key($key), self::TAG_GROUP, $tags);
+            }
+
+            $checked[$name] = $tags;
+        }
+
+        self::assertTagsListedOnce($checked);
+
+        return $checked;
+    }
+
+    /**
+     * Return the name of the group holding the tags no group lists, refusing a
+     * name a configured group takes.
+     *
+     * @return string
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function defaultTagGroup(): string
+    {
+        $default = ToolkitConfig::readString('openapi.default_tag_group');
+
+        if (array_key_exists($default, self::tagGroups())) {
+            $expectation = sprintf('a name no group in %s takes', ToolkitConfig::key('openapi.tag_groups'));
+
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.default_tag_group'), $expectation, $default);
+        }
+
+        return $default;
+    }
+
+    /**
      * Return the audiences keyed by name, each checked for shape; servers are
      * validated where they are exported.
      *
@@ -167,6 +232,32 @@ final class OpenApiSettings
     public static function exceptionNamespaces(): array
     {
         return ToolkitConfig::readList('openapi.exception_namespaces');
+    }
+
+    /**
+     * Assert that no tag is listed twice, within a group or across groups.
+     *
+     * @param  array<array-key, list<string>>  $groups
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    private static function assertTagsListedOnce(array $groups): void
+    {
+        $owners = [];
+
+        foreach ($groups as $name => $tags) {
+            foreach ($tags as $index => $tag) {
+
+                if (array_key_exists($tag, $owners)) {
+                    $key = ToolkitConfig::key('openapi.tag_groups.' . $name . '.' . $index);
+
+                    throw InvalidConfigurationException::mustBe($key, sprintf(self::GROUPED_TAG, $owners[$tag]), $tag);
+                }
+
+                $owners[$tag] = $name;
+            }
+        }
     }
 
     /**
