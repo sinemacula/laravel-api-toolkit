@@ -21,11 +21,11 @@ final class UpgradeRejectedException extends ValidationException
      *
      * @param  string  $path
      * @param  string  $key
-     * @param  string  $renamed
+     * @param  string  $other
      * @return self
      */
-    public static function collision(string $path, string $key, string $renamed): self
+    public static function collision(string $path, string $key, string $other): self
     {
-        return self::withMessages([$path => Rejection::message('versioning.rename_collision', ['key' => $key, 'other' => $renamed])]);
+        return self::withMessages([$path => Rejection::message('versioning.rename_collision', ['key' => $key, 'other' => $other])]);
     }
 }

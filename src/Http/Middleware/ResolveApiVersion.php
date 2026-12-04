@@ -282,7 +282,13 @@ final readonly class ResolveApiVersion
 
         $handler->report($exception);
 
-        return $handler->render($request, $exception);
+        $response = $handler->render($request, $exception);
+
+        if (method_exists($response, 'withException')) {
+            $response->withException($exception);
+        }
+
+        return $response;
     }
 
     /**

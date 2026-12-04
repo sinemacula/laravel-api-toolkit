@@ -45,7 +45,6 @@ final class RenameUserArticles extends VersionChange
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\UpgradeRejectedException
-     * @throws \JsonException
      */
     #[\Override]
     public function upgradeRequest(VersionedRequest $request): void

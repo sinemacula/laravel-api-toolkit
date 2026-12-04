@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Http\Middleware;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Router;
@@ -22,6 +23,7 @@ use SineMacula\ApiToolkit\Http\Middleware\ResolveApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tests\Fixtures\Controllers\TestingController;
 use Tests\Fixtures\Versioning\DecodeMetaString;
@@ -616,6 +618,28 @@ final class ResolveApiVersionTest extends TestCase
     }
 
     /**
+     * Test that the changes upgrading a request run oldest first.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    public function testChangesUpgradeTheRequestOldestFirst(): void
+    {
+        foreach ([RenameUserFullName::class, DecodeMetaString::class] as $class) {
+            $this->app?->instance($class, $this->recordingChange($class));
+        }
+
+        $request = $this->jsonRequest('GET', '/users', '2026-06-01', []);
+
+        $this->handle($request);
+
+        self::assertSame([RenameUserFullName::class, DecodeMetaString::class], $request->json('upgraded_by'));
+    }
+
+    /**
      * Test that a request is upgraded only by the changes newer than its
      * version, a staged one included.
      *
@@ -717,8 +741,10 @@ final class ResolveApiVersionTest extends TestCase
         $request  = $this->jsonRequest('GET', '/users', '2027-03-01', ['meta' => '{']);
         $response = $this->handle($request, static fn (): never => self::fail('The request went on.'));
 
+        self::assertInstanceOf(JsonResponse::class, $response);
         self::assertSame(500, $response->getStatusCode());
         self::assertSame('2027-03-01', $response->headers->get('Api-Version'));
+        self::assertInstanceOf(\JsonException::class, $response->exception);
 
         Exceptions::assertReported(\JsonException::class);
     }
@@ -854,6 +880,63 @@ final class ResolveApiVersionTest extends TestCase
         $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_API_VERSION' => $date];
 
         return Request::create($uri, $method, server: $server, content: json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Build a change to every operation that records the given name on the
+     * request it upgrades.
+     *
+     * @param  string  $name
+     * @return \SineMacula\ApiToolkit\Versioning\VersionChange
+     */
+    private function recordingChange(string $name): VersionChange
+    {
+        return new class ($name) extends VersionChange {
+            /**
+             * Create a new instance.
+             *
+             * @param  string  $name
+             */
+            public function __construct(
+
+                /** The name recorded on each request the change upgrades */
+                private readonly string $name,
+            ) {}
+
+            /**
+             * Describe the change for the clients it breaks.
+             *
+             * @return string
+             */
+            #[\Override]
+            public function description(): string
+            {
+                return 'Records the upgrades a request goes through.';
+            }
+
+            /**
+             * List the operations whose requests the change upgrades.
+             *
+             * @return list<string>
+             */
+            #[\Override]
+            public function operations(): array
+            {
+                return [self::EVERY_OPERATION];
+            }
+
+            /**
+             * Record the change on the request.
+             *
+             * @param  \SineMacula\ApiToolkit\Versioning\Http\VersionedRequest  $request
+             * @return void
+             */
+            #[\Override]
+            public function upgradeRequest(VersionedRequest $request): void
+            {
+                $request->set('upgraded_by', [...(array) $request->get('upgraded_by', []), $this->name]);
+            }
+        };
     }
 
     /**

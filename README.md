@@ -1485,7 +1485,7 @@ what the client sent, and pagination links carry the client's own query. The rou
 upgrade must not rewrite `_method`.
 
 A rename onto a key the client also sent answers `422`, as does `reject($path, $message)`, whose path and message reach
-the client as given. Any other exception from an upgrade is reported and answers `500`.
+the client as given. Any other exception from an upgrade is reported and rendered as one from the action would be.
 
 **Newly required fields** - a field newly required from a version, which no upgrade can supply for older ones, takes
 `new RequiredFromVersion('2027-03-01')` in place of `required`. Its payload property needs a default, which

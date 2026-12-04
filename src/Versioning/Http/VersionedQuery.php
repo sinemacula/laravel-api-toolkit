@@ -11,8 +11,8 @@ use SineMacula\ApiToolkit\Exceptions\UpgradeRejectedException;
  * The query parameters of a request being upgraded, read and written in the
  * shapes the query parser reads them.
  *
- * A parameter the parser would refuse reads as absent and is left as sent, so
- * the parser still refuses it.
+ * A parameter the parser would refuse as malformed reads as absent and is left
+ * as sent, so the parser still refuses it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -81,7 +81,7 @@ final readonly class VersionedQuery
      *
      * An order naming a key twice reads as absent.
      *
-     * @return array<string, string>|null
+     * @return array<array-key, string>|null
      */
     public function order(): ?array
     {
@@ -114,7 +114,7 @@ final readonly class VersionedQuery
     /**
      * Request the given order, each key mapped to its direction.
      *
-     * @param  array<string, string>  $order
+     * @param  array<array-key, string>  $order
      * @return void
      */
     public function setOrder(array $order): void
@@ -146,9 +146,7 @@ final readonly class VersionedQuery
             throw UpgradeRejectedException::collision('order.' . $to, $to, $from);
         }
 
-        $keys = array_keys($order);
-
-        $keys[array_search($from, $keys, true)] = $to;
+        $keys = array_map(static fn (int|string $key): int|string => (string) $key === $from ? $to : $key, array_keys($order));
 
         $this->setOrder(array_combine($keys, $order));
     }
@@ -190,7 +188,6 @@ final readonly class VersionedQuery
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\UpgradeRejectedException
-     * @throws \JsonException
      */
     public function mapFilterFields(\Closure $rename): void
     {
@@ -206,7 +203,14 @@ final readonly class VersionedQuery
             return;
         }
 
-        $this->setFilters($walked);
+        $encoded = json_encode($walked, JSON_PRESERVE_ZERO_FRACTION);
+
+        // A non-finite number cannot be encoded; the parser refuses it as sent
+        if ($encoded === false) {
+            return;
+        }
+
+        $this->request->query->set('filters', $encoded);
     }
 
     /**

@@ -149,6 +149,20 @@ final class VersionedQueryTest extends TestCase
     }
 
     /**
+     * Test that a numeric order key is renamed in place, not the first key.
+     *
+     * @return void
+     */
+    public function testNumericOrderKeyIsRenamedInPlace(): void
+    {
+        $request = new Request(['order' => 'id,2024:desc']);
+
+        (new VersionedQuery($request))->renameOrder('2024', 'year');
+
+        self::assertSame(['order' => 'id:asc,year:desc'], $request->query->all());
+    }
+
+    /**
      * Provide orders a rename leaves as sent.
      *
      * @return iterable<string, array{array<string, mixed>}>
@@ -269,6 +283,21 @@ final class VersionedQueryTest extends TestCase
         (new VersionedQuery($request))->mapFilterFields(static fn (string $name): string => ['full_name' => 'name', 'articles' => 'posts'][$name] ?? $name);
 
         self::assertSame(['filters' => '{"name":"Ada","$has":"posts"}'], $request->query->all());
+    }
+
+    /**
+     * Test that a renamed filter document holding a number too large to encode
+     * is left as sent, for the parser to refuse.
+     *
+     * @return void
+     */
+    public function testUnencodableFilterDocumentIsLeftAsSent(): void
+    {
+        $request = new Request(['filters' => '{"full_name":{"$gt":1e400}}']);
+
+        (new VersionedQuery($request))->mapFilterFields(static fn (string $name): string => $name === 'full_name' ? 'name' : $name);
+
+        self::assertSame(['filters' => '{"full_name":{"$gt":1e400}}'], $request->query->all());
     }
 
     /**
