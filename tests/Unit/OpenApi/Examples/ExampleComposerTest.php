@@ -172,4 +172,134 @@ final class ExampleComposerTest extends TestCase
             'schema' => ['type' => 'object', 'properties' => ['code' => ['type' => 'string', 'pattern' => '^[A-Z]{3}$', 'examples' => ['abc']]], 'required' => ['code']],
         ]]]]]]], 'public');
     }
+
+    /**
+     * Test that each named resource schema gets the example its responses hold,
+     * a resource only ever nested included, while an unnamed schema gets none.
+     *
+     * @return void
+     */
+    public function testResourceSchemasGetTheExampleTheirResponsesHold(): void
+    {
+        $status = ['type' => 'string', 'enum' => ['active']];
+        $team   = ['type' => 'object', 'properties' => ['lead' => ['$ref' => '#/components/schemas/User']], 'required' => ['lead']];
+        $user   = [
+            'type'             => 'object',
+            'properties'       => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'bio' => ['type' => 'string']],
+            'required'         => ['id'],
+            'x-default-fields' => ['name'],
+        ];
+
+        $composition = (new ExampleComposer)->compose([
+            'paths' => ['/teams' => ['get' => ['responses' => [200 => ['content' => ['application/json' => ['schema' => [
+                'type'       => 'object',
+                'properties' => ['data' => ['$ref' => '#/components/schemas/Team']],
+                'required'   => ['data'],
+            ]]]]]]]],
+            'components' => ['schemas' => ['User' => $user, 'Team' => $team, 'Status' => $status]],
+        ], 'public', ['Team', 'User']);
+
+        $schemas = $composition->document['components']['schemas'];
+        $body    = $composition->document['paths']['/teams']['get']['responses'][200]['content']['application/json'];
+
+        self::assertSame('[{"lead":{"id":1,"name":"string"}}]', json_encode($schemas['Team']['examples'], JSON_THROW_ON_ERROR));
+        self::assertSame('{"default":{"value":{"data":{"lead":{"id":1,"name":"string"}}}}}', json_encode($body['examples'], JSON_THROW_ON_ERROR));
+        self::assertSame('[{"id":1,"name":"string"}]', json_encode($schemas['User']['examples'], JSON_THROW_ON_ERROR));
+        self::assertSame($status, $schemas['Status']);
+        self::assertSame([], $composition->skipped);
+    }
+
+    /**
+     * Test that a resource schema needing an undocumented value is reported and
+     * left without an example, while the next still gets one.
+     *
+     * @return void
+     */
+    public function testUndocumentedResourceSchemaIsReportedAndTheNextStillGetsOne(): void
+    {
+        $opaque = ['type' => 'object', 'properties' => ['meta' => ['x-undocumented' => true]], 'required' => ['meta']];
+
+        $composition = (new ExampleComposer)->compose(['components' => ['schemas' => [
+            'Opaque' => $opaque,
+            'Plain'  => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']],
+        ]]], 'public', ['Opaque', 'Plain']);
+
+        self::assertSame(
+            ['No example for #/components/schemas/Opaque in the [public] audience: the value at #/components/schemas/Opaque/properties/meta is undocumented.'],
+            $composition->skipped,
+        );
+        self::assertSame($opaque, $composition->document['components']['schemas']['Opaque']);
+        self::assertSame('[{"id":1}]', json_encode($composition->document['components']['schemas']['Plain']['examples'], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Test that a resource schema the generator finds no value for fails,
+     * naming its pointer and the response remedy.
+     *
+     * @return void
+     */
+    public function testUnsatisfiedResourceSchemaFails(): void
+    {
+        $this->expectException(ExampleGenerationException::class);
+        $this->expectExceptionMessage(
+            'The exporter could not generate an example for #/components/schemas/Code in the [public] audience: none of its values satisfies the schema at'
+            . ' #/components/schemas/Code/properties/code. Give the field a value with ->openapi()->example(), or an examples keyword in its DefinesSchema.',
+        );
+
+        (new ExampleComposer)->compose(['components' => ['schemas' => [
+            'Code' => ['type' => 'object', 'properties' => ['code' => ['type' => 'string', 'pattern' => '^[A-Z]{3}$']], 'required' => ['code']],
+        ]]], 'public', ['Code']);
+    }
+
+    /**
+     * Test that a resource example its schema rejects fails, as an ambiguous
+     * union does.
+     *
+     * @return void
+     */
+    public function testResourceExampleItsSchemaRejectsFails(): void
+    {
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The generated example [0] for #/components/schemas/Shape in the [public] audience does not match its schema'
+            . ' at /data: The data should match exactly one schema',
+        );
+
+        (new ExampleComposer)->compose(['components' => ['schemas' => ['Shape' => [
+            'type'       => 'object',
+            'properties' => ['data' => ['oneOf' => [
+                ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']],
+                ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'minimum' => 0]], 'required' => ['id']],
+            ]]],
+            'required' => ['data'],
+        ]]]], 'public', ['Shape']);
+    }
+
+    /**
+     * Test that a body keeps one example per shape of a union inside its
+     * resource, while the resource schema holds the first.
+     *
+     * @return void
+     */
+    public function testBodiesKeepTheirShapesBesideTheResourceExample(): void
+    {
+        $composition = (new ExampleComposer)->compose([
+            'paths' => ['/nodes' => ['get' => ['responses' => [200 => ['content' => ['application/json' => ['schema' => [
+                'type'       => 'object',
+                'properties' => ['data' => ['$ref' => '#/components/schemas/Node']],
+                'required'   => ['data'],
+            ]]]]]]]],
+            'components' => ['schemas' => ['Node' => [
+                'type'       => 'object',
+                'properties' => ['kind' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]]],
+                'required'   => ['kind'],
+            ]]],
+        ], 'public', ['Node']);
+
+        self::assertSame(
+            '{"Alternative 1":{"value":{"data":{"kind":"a"}}},"Alternative 2":{"value":{"data":{"kind":"b"}}}}',
+            json_encode($composition->document['paths']['/nodes']['get']['responses'][200]['content']['application/json']['examples'], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame('[{"kind":"a"}]', json_encode($composition->document['components']['schemas']['Node']['examples'], JSON_THROW_ON_ERROR));
+    }
 }

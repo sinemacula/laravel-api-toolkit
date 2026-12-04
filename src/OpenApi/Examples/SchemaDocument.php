@@ -135,6 +135,17 @@ final readonly class SchemaDocument
     }
 
     /**
+     * Determine whether any of a schema's conjunct parts describes an object.
+     *
+     * @param  array<string, array<array-key, mixed>>  $parts
+     * @return bool
+     */
+    public static function describesObject(array $parts): bool
+    {
+        return array_filter($parts, static fn (array $part): bool => array_key_exists('properties', $part) || in_array('object', (array) ($part['type'] ?? []), true)) !== [];
+    }
+
+    /**
      * Describe where and why a value fails the schema at a JSON pointer, or
      * return null when it validates.
      *
