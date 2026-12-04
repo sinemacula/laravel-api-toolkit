@@ -1513,6 +1513,9 @@ A request field's presence rules shape its object's schema:
 - A field with an `exclude` rule requires nothing, since the validator may skip it.
 - A present but empty value, such as `null`, `""` or `[]`, counts as missing to these rules but as sent to the schema.
 
+An `array` field is documented as an object or a list, as the validator accepts both, unless a `list` rule or a
+`field.*` rule makes it a list.
+
 A route outside the resource pipeline documents its success body with `#[ResponseSchema]` on the action. Name a
 registered resource to reference its component, or a class implementing `DefinesSchema` to export the JSON Schema its
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and

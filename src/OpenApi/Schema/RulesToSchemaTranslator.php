@@ -334,8 +334,8 @@ final readonly class RulesToSchemaTranslator
     }
 
     /**
-     * Build an array field whose children name its keys, as an object or a
-     * list.
+     * Build an array field as an object or a list: of the keys its children
+     * name, else of any keys holding what its list items hold.
      *
      * @param  array<string, mixed>  $schema
      * @param  array<array-key, array<array-key, list<string>>>  $grouped
@@ -349,7 +349,11 @@ final readonly class RulesToSchemaTranslator
         $keys = $this->allowedKeys($tokens);
 
         if ($grouped === [] && $keys === null) {
-            return $schema;
+            $object = $this->withPropertyCounts($schema);
+
+            $object['type'] = ['object', ...(array) $schema['type']];
+
+            return isset($schema['items']) ? [...$object, 'additionalProperties' => $schema['items']] : $object;
         }
 
         $object = $this->objectNode($schema, $grouped + array_fill_keys($keys ?? [], []), $path, $tokens, $enclosed);

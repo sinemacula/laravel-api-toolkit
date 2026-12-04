@@ -289,6 +289,20 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Test that an object or list of no properties is an empty object, and a
+     * list where it must hold a value.
+     *
+     * @return void
+     */
+    public function testObjectOrListWithoutPropertiesIsAnEmptyObject(): void
+    {
+        $examples = $this->generator(['type' => ['object', 'array']])->generate(self::BODY, ExampleScope::REQUEST);
+
+        self::assertSame('{"default":{}}', json_encode($examples, JSON_THROW_ON_ERROR));
+        self::assertSame(['string'], $this->value(['type' => ['object', 'array'], 'minItems' => 1, 'minProperties' => 1]));
+    }
+
+    /**
      * Test that a confirmation repeats the value of the field it confirms,
      * wherever it is declared.
      *
