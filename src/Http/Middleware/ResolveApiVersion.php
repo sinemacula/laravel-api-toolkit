@@ -18,13 +18,16 @@ use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Negotiate the API version of a request to a route in the versioned group, and
- * describe it on the response.
+ * Negotiate the API version of a request to a route in the versioned group,
+ * upgrade the request to the current contract, and describe the version on the
+ * response.
  *
  * The route is matched here, before the router does, so CORS preflights,
  * unmatched requests and routes outside the group pass untouched.
@@ -73,15 +76,18 @@ final readonly class ResolveApiVersion
 
         $registry  = VersioningSettings::registry();
         $requested = $request->headers->all(VersioningSettings::header());
-        $version   = $requested !== [] ? $this->requested($registry, $requested) : $this->assigned($registry, $request);
+        $named     = $requested !== [];
+        $version   = $named ? $this->requested($registry, $requested) : $this->assigned($registry, $request);
 
         $request->attributes->set(ApiVersion::class, $version);
 
-        $response = $this->isRemoved($registry, $version, $route)
-            ? $this->container->make(ExceptionHandler::class)->render($request, new NotFoundException)
-            : $next($request);
+        try {
+            $this->upgrade($request, $registry, $version, $this->operation($route));
+        } catch (\Throwable $exception) {
+            return $this->describe($this->render($request, $exception), $version, $named);
+        }
 
-        return $this->describe($response, $version, $requested !== []);
+        return $this->describe($next($request), $version, $named);
     }
 
     /**
@@ -208,25 +214,81 @@ final readonly class ResolveApiVersion
     }
 
     /**
-     * Determine whether a change the version includes removes the route's
-     * operation.
+     * Return the names the route's operation goes by: its route name, if any,
+     * and its Controller@action.
      *
+     * @param  \Illuminate\Routing\Route  $route
+     * @return array{string|null, string}
+     */
+    private function operation(Route $route): array
+    {
+        return [$route->getName(), ltrim($route->getActionName(), '\\')];
+    }
+
+    /**
+     * Refuse an operation the version no longer serves, then upgrade the
+     * request through every newer change to the operation, oldest first.
+     *
+     * @param  \Illuminate\Http\Request  $request
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersionRegistry  $registry
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion  $version
-     * @param  \Illuminate\Routing\Route  $route
-     * @return bool
+     * @param  array{string|null, string}  $operation
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\NotFoundException
      */
-    private function isRemoved(ApiVersionRegistry $registry, ApiVersion $version, Route $route): bool
+    private function upgrade(Request $request, ApiVersionRegistry $registry, ApiVersion $version, array $operation): void
     {
-        $operation = [$route->getName(), ltrim($route->getActionName(), '\\')];
-
         foreach ($registry->changesThrough($version) as $change) {
             if (array_intersect($operation, $this->container->make($change)->removesOperations()) !== []) {
-                return true;
+                throw new NotFoundException;
             }
         }
 
-        return false;
+        $upgraded = null;
+
+        foreach ($registry->changesAfter($version) as $class) {
+
+            $change     = $this->container->make($class);
+            $operations = $change->operations();
+
+            if (!in_array(VersionChange::EVERY_OPERATION, $operations, true) && array_intersect($operation, $operations) === []) {
+                continue;
+            }
+
+            $upgraded ??= new VersionedRequest($request);
+
+            $change->upgradeRequest($upgraded);
+        }
+
+        if ($upgraded === null) {
+            return;
+        }
+
+        $request->attributes->set(VersionedRequest::class, $upgraded);
+    }
+
+    /**
+     * Report and render an exception raised before the request reached the rest
+     * of the pipeline, as the routing pipeline would.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \Throwable  $exception
+     * @return \Symfony\Component\HttpFoundation\Response
+     */
+    private function render(Request $request, \Throwable $exception): Response
+    {
+        $handler = $this->container->make(ExceptionHandler::class);
+
+        $handler->report($exception);
+
+        $response = $handler->render($request, $exception);
+
+        if (method_exists($response, 'withException')) {
+            $response->withException($exception);
+        }
+
+        return $response;
     }
 
     /**

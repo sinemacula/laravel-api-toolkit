@@ -119,6 +119,20 @@ final readonly class ApiVersionRegistry
     }
 
     /**
+     * List the changes introduced by every version newer than the given one,
+     * staged ones included, oldest first.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion  $version
+     * @return list<class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>>
+     */
+    public function changesAfter(ApiVersion $version): array
+    {
+        $after = array_filter($this->versions, static fn (ApiVersion $published): bool => $published->date > $version->date);
+
+        return array_merge(...array_column($after, 'changes'));
+    }
+
+    /**
      * Check one configured version.
      *
      * @param  string  $key

@@ -12,6 +12,7 @@ use Illuminate\Validation\Validator as ValidatorInstance;
 use SineMacula\ApiToolkit\Services\Contracts\DefinesInputSchema;
 use SineMacula\ApiToolkit\Services\Contracts\ServiceInput;
 use SineMacula\ApiToolkit\Services\Input\Rules\Enum;
+use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
 
 /**
  * Self-validating base for typed service inputs.
@@ -47,7 +48,8 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
      * Enum parameters are cast from a backed value or a lowercase case name,
      * checked by the validator so an unmatched value fails with the rest. Int,
      * float and bool parameters are cast from the strings their rules accept. A
-     * precognitive request validates only the fields it names.
+     * precognitive request validates only the fields it names. A key required
+     * only from an API version needs a property default, whatever the version.
      *
      * A request is read from its JSON or form body and its uploaded files,
      * never its query string.
@@ -65,19 +67,27 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
         $rules      = static::rules();
         $keys       = self::bodyKeys(static::class);
         $parameters = self::promotedParameters();
-        $validator  = Validator::make($data, $rules, static::messages(), static::attributes());
+        $enumRules  = [];
 
         foreach ($parameters as $name => $parameter) {
 
             $key  = $keys[$name] ?? $name;
             $enum = self::enumType($parameter);
 
+            if (!$parameter->isOptional() && RequiredFromVersion::isAmong($rules[$key] ?? null)) {
+                throw new \LogicException(sprintf('%s::$%s has no default, but "%s" is required only from an API version', static::class, $name, $key));
+            }
+
             if ($enum === null || !self::isRuledWhole($rules, $name, $key)) {
                 continue;
             }
 
-            $validator->addRules([$key => [new Enum($enum)]]);
+            $enumRules[$key][] = new Enum($enum);
         }
+
+        $validator = Validator::make($data, $rules, static::messages(), static::attributes());
+
+        $validator->addRules($enumRules);
 
         if ($source instanceof Request) {
             self::applyPrecognition($validator, $source);

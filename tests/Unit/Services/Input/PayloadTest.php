@@ -7,6 +7,7 @@ namespace Tests\Unit\Services\Input;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -15,13 +16,17 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use SineMacula\ApiToolkit\Services\Contracts\DefinesInputSchema;
 use SineMacula\ApiToolkit\Services\Input\Payload;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Fixtures\Enums\Magnitude;
 use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Input\AttachmentPayload;
+use Tests\Fixtures\Input\ContactPayload;
 use Tests\Fixtures\Input\OptionalRulePayload;
 use Tests\Fixtures\Input\SampleInput;
 use Tests\Fixtures\Input\StorePayload;
+use Tests\Fixtures\Input\UndefaultedContactPayload;
 use Tests\Fixtures\Services\Input\BackedEnumInput;
 use Tests\Fixtures\Services\Input\Concerns\DescribesInput;
 use Tests\Fixtures\Services\Input\Concerns\SensitiveCredentials;
@@ -2361,6 +2366,96 @@ final class PayloadTest extends TestCase
     }
 
     /**
+     * Test that a key required from an API version is optional before it,
+     * leaving the property its default, and required on it.
+     *
+     * @return void
+     */
+    public function testVersionRequiredKeyIsOptionalBeforeItsVersion(): void
+    {
+        $this->publishVersions();
+
+        $older = ApiVersion::using('2026-01-01', static fn (): ContactPayload => ContactPayload::from(['name' => 'Ada']));
+
+        self::assertNull($older->phone);
+        self::assertSame(['name' => 'Ada'], $older->toArray());
+
+        $this->expectException(ValidationException::class);
+
+        ApiVersion::using('2027-01-01', static fn (): ContactPayload => ContactPayload::from(['name' => 'Ada']));
+    }
+
+    /**
+     * Provide the versions before and on which the contact phone is required.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function contactVersionProvider(): iterable
+    {
+        yield 'before' => ['2026-01-01'];
+        yield 'on' => ['2027-01-01'];
+    }
+
+    /**
+     * Test that a key required from an API version whose property has no
+     * default fails on every version, even when sent, naming the class, the
+     * property and the key.
+     *
+     * @param  string  $date
+     * @return void
+     */
+    #[DataProvider('contactVersionProvider')]
+    public function testVersionRequiredKeyWithoutADefaultFailsOnEveryVersion(string $date): void
+    {
+        $this->publishVersions();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(sprintf('%s::$phone has no default, but "phone" is required only from an API version', UndefaultedContactPayload::class));
+
+        ApiVersion::using($date, static fn (): UndefaultedContactPayload => UndefaultedContactPayload::from(['phone' => '555']));
+    }
+
+    /**
+     * Test that a key required from an API version by a lone rule object is
+     * held to a default too.
+     *
+     * @return void
+     */
+    public function testLoneVersionRequiredRuleIsHeldToADefault(): void
+    {
+        $this->publishVersions();
+
+        $definition = new class (contactPhone: null) extends Payload {
+            /**
+             * Create a new instance.
+             *
+             * @param  string|null  $contactPhone
+             */
+            public function __construct(
+
+                /** The contact's phone, without a default */
+                public readonly ?string $contactPhone,
+            ) {}
+
+            /**
+             * Require the phone from an API version on.
+             *
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public static function rules(): array
+            {
+                return ['contact_phone' => new RequiredFromVersion('2027-01-01')];
+            }
+        };
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(sprintf('%s::$contactPhone has no default, but "contact_phone" is required only from an API version', $definition::class));
+
+        $definition::from(['contact_phone' => '555']);
+    }
+
+    /**
      * Build a precognitive request that validates only the given fields.
      *
      * @param  array<string, mixed>  $body
@@ -2375,5 +2470,16 @@ final class PayloadTest extends TestCase
         $request->headers->set('Precognition-Validate-Only', $validateOnly);
 
         return $request;
+    }
+
+    /**
+     * Publish the API versions before and on which the contact phone becomes
+     * required.
+     *
+     * @return void
+     */
+    private function publishVersions(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01']]);
     }
 }
