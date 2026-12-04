@@ -43,6 +43,7 @@ use SineMacula\ApiToolkit\Search\Drivers\PostgresTrigramSearchDriver;
 use SineMacula\ApiToolkit\Search\Drivers\SqliteSearchDriver;
 use SineMacula\ApiToolkit\Search\SearchDriverRegistry;
 use SineMacula\ApiToolkit\Services\ServiceRunner;
+use SineMacula\ApiToolkit\Versioning\CurrentApiVersion;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Fixtures\Input\StorePayload;
 use Tests\Fixtures\Models\DefaultLoadingUser;
@@ -133,6 +134,7 @@ final class ContainerBindingRegistrarTest extends TestCase
         self::assertSame($app->make(ServiceRunner::class), $app->make(ServiceRunner::class));
         self::assertSame($app->make(EnumSchemaRegistry::class), $app->make(EnumSchemaRegistry::class));
         self::assertSame($app->make(DefinedSchemaRegistry::class), $app->make(DefinedSchemaRegistry::class));
+        self::assertSame($app->make(CurrentApiVersion::class), $app->make(CurrentApiVersion::class));
     }
 
     /**

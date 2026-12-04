@@ -1359,10 +1359,10 @@ Route::post('payments', [PaymentController::class, 'store'])->middleware('idempo
 A key is 1 to 255 printable ASCII characters, taken verbatim. Any other value, or two `Idempotency-Key` fields, is a
 `400` (code `10118`). A key belongs to its caller: the authenticated user, else the session the guest's cookie names,
 else their IP. The first request with a key runs, and its response is kept for `api-toolkit.idempotency.ttl` seconds, a
-day by default. A retry with the same key and the same request (method, host, path, query, media type, `If-Match` and
-body) gets the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by default) and body, with
-`Idempotent-Replayed: true`, and the action does not run. The key with another request is a `422` (code `10120`), on any
-endpoint, and a retry while the first request still runs is a `409` (code `10119`).
+day by default. A retry with the same key and the same request (method, host, path, query, media type, `If-Match`,
+negotiated API version and body) gets the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by
+default) and body, with `Idempotent-Replayed: true`, and the action does not run. The key with another request is a
+`422` (code `10120`), on any endpoint, and a retry while the first request still runs is a `409` (code `10119`).
 
 Only a success or a client error is kept. A `5xx`, a `401`, `403`, `419` or `429`, a failed validation and a held
 service lock keep nothing, so a retry with the same key runs again. A streamed or file response is never kept, nor is
@@ -1375,6 +1375,91 @@ admission checks of your own before it. A request holds its key for `lock_timeou
 above the slowest action, or a retry can run it again. `store` names the cache store, the default one when null. It must
 support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
 eventually consistent, a retry can miss a response just kept and run again.
+
+### API Versioning
+
+> In progress: version negotiation, lifecycle headers and removed operations are in place; request upgrades, response
+> downgrades and per-version OpenAPI documents are not yet.
+
+Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
+listed under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
+
+```php
+'versioning' => [
+    'enabled'  => true,
+    'versions' => [
+        [
+            'date'          => '2026-01-01',
+            'deprecated_at' => '2027-03-01',
+            'sunset_at'     => '2027-09-01',
+            'guide'         => 'https://example.com/migrating',
+        ],
+        ['date' => '2027-03-01', 'changes' => [RemoveLegacyExport::class]],
+    ],
+],
+```
+
+Each date is a real `Y-m-d` day after the one before it, each change a concrete `VersionChange` listed once, and the
+oldest version lists none. A version dated after today (UTC) is staged: it cannot be selected yet. `retired` keeps a
+version listed so it answers `410` rather than `400`; reaching `sunset_at` does not retire it.
+
+**Selection** - the middleware is pushed onto the global stack immediately before `ParseApiQuery` and negotiates only
+routes in `api-toolkit.versioning.group` (`api`), directly or through nested groups, unless the route excludes that
+group or one nesting it with `withoutMiddleware()`; middleware a controller declares is not read. Other routes,
+unmatched requests, a `405` and CORS preflights pass untouched. The version is:
+
+1. the `Api-Version` header (`api-toolkit.versioning.header`), else
+2. the version a bound `ResolvesPinnedApiVersion` returns for the caller, else
+3. `api-toolkit.versioning.fallback`, else the request is refused.
+
+| Refusal                                                          | Status | Code    |
+|------------------------------------------------------------------|--------|---------|
+| No version                                                       | `400`  | `10202` |
+| A header naming no version, an unknown or staged one, or several | `400`  | `10203` |
+| A retired version, named or pinned                               | `410`  | `10204` |
+
+Refusals use the current error contract and carry `Cache-Control: no-store`. A pin resolver runs before route
+middleware, so it identifies the caller from the request alone, such as by its API key; a pin or fallback naming an
+unknown or staged version is a server fault.
+
+**Responses** carry `Api-Version`, merged into `Vary`. One whose version did not come from the header is made
+`private`, as `Vary` cannot tell it apart from another caller's. A version with `deprecated_at` adds
+`Deprecation: @<unix seconds>`, a scheduled date included, and `Link: <guide>; rel="deprecation"` beside any existing
+link; one with `sunset_at` adds `Sunset`. Browser clients need `Api-Version` in the CORS allowed headers, and
+`Api-Version`, `Deprecation`, `Sunset` and `Link` in the exposed headers.
+
+**Changes** - a change describes itself and may list the operations, by route name or `Controller@action`, that its
+version and every newer one no longer serve; those answer `404`:
+
+```php
+final class RemoveLegacyExport extends VersionChange
+{
+    public function description(): string
+    {
+        return 'The legacy export is removed; use the exports endpoint.';
+    }
+
+    public function removesOperations(): array
+    {
+        return ['users.legacy-export'];
+    }
+}
+```
+
+**Behaviour gates** - reshaping a response cannot undo a side effect, so a change in what an action does is gated:
+
+```php
+if (ApiVersion::current()->isBefore('2027-03-01')) {
+    // the older behaviour
+}
+```
+
+A gate naming an unpublished date throws, and `ApiVersion::current()` throws outside a versioned context. A console
+command or other caller sets one with `ApiVersion::using('2027-03-01', fn () => ...)`, which accepts staged and retired
+versions.
+
+**Testing** - `SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a
+feature test's requests.
 
 ### Schema Introspection and OpenAPI Export
 
