@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\Http\Enums\HttpHeader;
 
 /**
@@ -15,9 +16,10 @@ use SineMacula\Http\Enums\HttpHeader;
  * from a retry of the same one.
  *
  * The fingerprint covers the method, host, path, query, media type, If-Match
- * field and body. A multipart body leaves no raw body, so its fields and files
- * are hashed in its place: each file by its field, name, type and content, or
- * its upload error, and a file field left empty not at all.
+ * field, negotiated API version and body. A multipart body leaves no raw body,
+ * so its fields and files are hashed in its place: each file by its field,
+ * name, type and content, or its upload error, and a file field left empty not
+ * at all.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -41,8 +43,22 @@ final readonly class RequestFingerprint
             $request->getQueryString(),
             strtolower(trim(substr($contentType, 0, strcspn($contentType, ';')))),
             IfMatch::headerValue($request),
+            self::version($request),
             self::body($request),
         ]));
+    }
+
+    /**
+     * Return the date of the API version the request negotiated, if any.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return string|null
+     */
+    private static function version(Request $request): ?string
+    {
+        $version = $request->attributes->get(ApiVersion::class);
+
+        return $version instanceof ApiVersion ? $version->date : null;
     }
 
     /**

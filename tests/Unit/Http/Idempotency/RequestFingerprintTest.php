@@ -9,6 +9,8 @@ use Illuminate\Http\UploadedFile;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Http\Idempotency\RequestFingerprint;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use Tests\TestCase;
 
 /**
@@ -52,6 +54,13 @@ final class RequestFingerprintTest extends TestCase
         yield 'the query in another order' => [static fn (): Request => self::request(uri: 'https://api.example.com/documents?b=2&a=1')];
         yield 'media type parameters, spacing and case' => [static fn (): Request => self::request(contentType: 'Application/JSON ; charset=utf-8')];
         yield 'another Accept' => [static fn (): Request => self::request(server: ['HTTP_ACCEPT' => 'text/plain'])];
+        yield 'an attribute other than the API version' => [static function (): Request {
+            $request = self::request();
+
+            $request->attributes->set(ApiVersion::class, '2025-01-01');
+
+            return $request;
+        }];
     }
 
     /**
@@ -86,6 +95,13 @@ final class RequestFingerprintTest extends TestCase
             return $request;
         }];
         yield 'If-Match' => [static fn (): Request => self::request(server: ['HTTP_IF_MATCH' => 'W/"a"'])];
+        yield 'API version' => [static function (): Request {
+            $request = self::request();
+
+            $request->attributes->set(ApiVersion::class, ApiVersionRegistry::from([['date' => '2025-01-01']])->get('2025-01-01'));
+
+            return $request;
+        }];
         yield 'body' => [static fn (): Request => self::request(body: '{"title":"Final"}')];
     }
 

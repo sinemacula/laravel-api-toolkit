@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Config;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -320,6 +321,42 @@ final class ToolkitConfigValidatorTest extends TestCase
     }
 
     /**
+     * Provide fallback versions no client may be served.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function unservableFallbackProvider(): iterable
+    {
+        yield 'unpublished' => ['2026-02-01'];
+        yield 'staged' => ['2028-01-01'];
+        yield 'retired' => ['2025-01-01'];
+    }
+
+    /**
+     * Test that the fallback must be a released, unretired version.
+     *
+     * @param  string  $fallback
+     * @return void
+     */
+    #[DataProvider('unservableFallbackProvider')]
+    public function testFallbackMustBeAServableVersion(string $fallback): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+
+        Config::set('api-toolkit.versioning.versions', [['date' => '2025-01-01', 'retired' => true], ['date' => '2026-01-01'], ['date' => '2028-01-01']]);
+        Config::set('api-toolkit.versioning.fallback', $fallback);
+
+        $this->assertValidationFails(sprintf(
+            'The api-toolkit.versioning.fallback setting must be a released, unretired version listed in api-toolkit.versioning.versions, or null; [\'%s\'] given.',
+            $fallback,
+        ));
+
+        Config::set('api-toolkit.versioning.fallback', '2026-01-01');
+
+        ToolkitConfigValidator::validate();
+    }
+
+    /**
      * Test that a misspelt key and a key the toolkit no longer reads are both
      * reported as unknown.
      *
@@ -352,6 +389,7 @@ final class ToolkitConfigValidatorTest extends TestCase
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'x-region' => 'eu']]);
         Config::set('api-toolkit.openapi.security.drivers', ['passport' => ['name' => 'oauth', 'definition' => ['type' => 'oauth2']]]);
         Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01', 'retired' => false]]);
 
         ToolkitConfigValidator::validate();
 

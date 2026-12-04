@@ -25,6 +25,7 @@ use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
+use SineMacula\ApiToolkit\Http\Middleware\ResolveApiVersion;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
 use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
@@ -71,6 +72,7 @@ final class MiddlewareRegistrarTest extends TestCase
         self::assertContains(ParseApiQuery::class, $middleware);
         self::assertContains(PreventRequestsDuringMaintenance::class, $middleware);
         self::assertContains(JsonPrettyPrint::class, $middleware);
+        self::assertNotContains(ResolveApiVersion::class, $middleware);
 
         // Without the framework middleware the toolkit's except list is final
         self::assertNotContains(FrameworkMaintenance::class, $middleware);
@@ -257,6 +259,45 @@ final class MiddlewareRegistrarTest extends TestCase
 
         self::assertSame([TrustProxies::class, HandleCors::class, PreventRequestsDuringMaintenance::class], array_slice($middleware, 0, 3));
         self::assertCount(1, array_keys($middleware, PreventRequestsDuringMaintenance::class, true));
+    }
+
+    /**
+     * Test that version negotiation is registered immediately before the query
+     * parser, wherever the parser sits, and only once.
+     *
+     * @return void
+     */
+    public function testVersioningRegistersImmediatelyBeforeTheParser(): void
+    {
+        Config::set('api-toolkit.versioning.enabled', true);
+
+        $middleware = $this->registerOver([HandleCors::class, ParseApiQuery::class, ValidatePostSize::class]);
+
+        self::assertSame([HandleCors::class, ResolveApiVersion::class, ParseApiQuery::class, ValidatePostSize::class], array_slice($middleware, 0, 4));
+
+        (new MiddlewareRegistrar($this->getApplication()))->register();
+
+        /** @var \Orchestra\Testbench\Http\Kernel $kernel */
+        $kernel = $this->getApplication()->make(HttpKernel::class);
+
+        self::assertCount(1, array_keys($kernel->getGlobalMiddleware(), ResolveApiVersion::class, true));
+    }
+
+    /**
+     * Test that version negotiation is registered last when the parser is not
+     * global.
+     *
+     * @return void
+     */
+    public function testVersioningRegistersLastWithoutTheParser(): void
+    {
+        Config::set('api-toolkit.versioning.enabled', true);
+        Config::set('api-toolkit.parser.register_middleware', false);
+        Config::set('api-toolkit.middleware.json_pretty_print.enabled', false);
+
+        $middleware = $this->registerOver([HandleCors::class, ValidatePostSize::class]);
+
+        self::assertSame([HandleCors::class, ValidatePostSize::class, ResolveApiVersion::class], $middleware);
     }
 
     /**

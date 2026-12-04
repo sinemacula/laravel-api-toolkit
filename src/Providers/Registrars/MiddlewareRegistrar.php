@@ -11,6 +11,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance as Fr
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
 use SineMacula\ApiToolkit\Config\HttpSettings;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Http\Middleware\EnsureActionIsAuthorized;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
@@ -19,6 +20,7 @@ use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
+use SineMacula\ApiToolkit\Http\Middleware\ResolveApiVersion;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequestsWithRedis;
 
@@ -61,10 +63,33 @@ final readonly class MiddlewareRegistrar
             $kernel->pushMiddleware(ParseApiQuery::class);
         }
 
+        $this->registerVersioningMiddleware($kernel);
         $this->registerMaintenanceModeMiddleware($kernel);
         $this->registerJsonPrettyPrintMiddleware($kernel);
         $this->registerIdempotencyMiddleware($router, $kernel);
         $this->registerThrottleMiddleware($router);
+    }
+
+    /**
+     * Register the version negotiation middleware immediately before the query
+     * parser, or last when the parser is not global.
+     *
+     * @param  \Illuminate\Foundation\Http\Kernel  $kernel
+     * @return void
+     */
+    private function registerVersioningMiddleware(HttpKernel $kernel): void
+    {
+        $middleware = $kernel->getGlobalMiddleware();
+
+        if (!VersioningSettings::isEnabled() || in_array(ResolveApiVersion::class, $middleware, true)) {
+            return;
+        }
+
+        $parser = array_search(ParseApiQuery::class, $middleware, true);
+
+        array_splice($middleware, $parser === false ? count($middleware) : $parser, 0, ResolveApiVersion::class);
+
+        $kernel->setGlobalMiddleware($middleware);
     }
 
     /**

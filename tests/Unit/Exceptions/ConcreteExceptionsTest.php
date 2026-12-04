@@ -8,6 +8,7 @@ use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
+use SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\ConflictException;
 use SineMacula\ApiToolkit\Exceptions\ForbiddenException;
@@ -25,11 +26,13 @@ use SineMacula\ApiToolkit\Exceptions\PayloadTooLargeException;
 use SineMacula\ApiToolkit\Exceptions\PreconditionFailedException;
 use SineMacula\ApiToolkit\Exceptions\PreconditionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\QueryTooExpensiveException;
+use SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException;
 use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\Exceptions\TokenMismatchException;
 use SineMacula\ApiToolkit\Exceptions\TooManyRequestsException;
 use SineMacula\ApiToolkit\Exceptions\UnauthenticatedException;
 use SineMacula\ApiToolkit\Exceptions\UnhandledException;
+use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
 use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
 
 /**
@@ -40,6 +43,7 @@ use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
  *
  * @internal
  */
+#[CoversClass(ApiVersionRequiredException::class)]
 #[CoversClass(BadRequestException::class)]
 #[CoversClass(ConflictException::class)]
 #[CoversClass(ForbiddenException::class)]
@@ -57,11 +61,13 @@ use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
 #[CoversClass(PreconditionFailedException::class)]
 #[CoversClass(PreconditionRequiredException::class)]
 #[CoversClass(QueryTooExpensiveException::class)]
+#[CoversClass(RetiredApiVersionException::class)]
 #[CoversClass(ServiceUnavailableException::class)]
 #[CoversClass(TokenMismatchException::class)]
 #[CoversClass(TooManyRequestsException::class)]
 #[CoversClass(UnauthenticatedException::class)]
 #[CoversClass(UnhandledException::class)]
+#[CoversClass(UnsupportedApiVersionException::class)]
 #[CoversClass(UnsupportedMediaTypeException::class)]
 final class ConcreteExceptionsTest extends TestCase
 {
@@ -72,6 +78,7 @@ final class ConcreteExceptionsTest extends TestCase
      */
     public static function exceptionProvider(): iterable
     {
+        yield 'ApiVersionRequiredException' => [ApiVersionRequiredException::class, 10202, 400];
         yield 'BadRequestException' => [BadRequestException::class, 10100, 400];
         yield 'ConflictException' => [ConflictException::class, 10108, 409];
         yield 'ForbiddenException' => [ForbiddenException::class, 10102, 403];
@@ -85,11 +92,13 @@ final class ConcreteExceptionsTest extends TestCase
         yield 'PreconditionFailedException' => [PreconditionFailedException::class, 10114, 412];
         yield 'PreconditionRequiredException' => [PreconditionRequiredException::class, 10115, 428];
         yield 'QueryTooExpensiveException' => [QueryTooExpensiveException::class, 10201, 422];
+        yield 'RetiredApiVersionException' => [RetiredApiVersionException::class, 10204, 410];
         yield 'ServiceUnavailableException' => [ServiceUnavailableException::class, 10112, 503];
         yield 'TokenMismatchException' => [TokenMismatchException::class, 10105, 419];
         yield 'TooManyRequestsException' => [TooManyRequestsException::class, 10107, 429];
         yield 'UnauthenticatedException' => [UnauthenticatedException::class, 10101, 401];
         yield 'UnhandledException' => [UnhandledException::class, 10001, 500];
+        yield 'UnsupportedApiVersionException' => [UnsupportedApiVersionException::class, 10203, 400];
         yield 'UnsupportedMediaTypeException' => [UnsupportedMediaTypeException::class, 10116, 415];
         yield 'IdempotencyKeyRequiredException' => [IdempotencyKeyRequiredException::class, 10117, 400];
         yield 'InvalidIdempotencyKeyException' => [InvalidIdempotencyKeyException::class, 10118, 400];

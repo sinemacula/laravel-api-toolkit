@@ -52,4 +52,9 @@ enum ErrorCode: int implements ErrorCodeInterface
     // API errors
     case MAINTENANCE_MODE    = 10200;
     case QUERY_TOO_EXPENSIVE = 10201;
+
+    // API versioning errors
+    case API_VERSION_REQUIRED    = 10202;
+    case UNSUPPORTED_API_VERSION = 10203;
+    case RETIRED_API_VERSION     = 10204;
 }
