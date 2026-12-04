@@ -198,9 +198,9 @@ return [
         // under <docs_path> holds a file
         'tags' => [],
 
-        // The tag of each controller without a #[Tag], keyed by the namespace
-        // prefix it sits under, e.g. ['App\Billing' => 'Billing']; the longest
-        // matching prefix wins
+        // The tag of each controller action without a #[Tag] on it or its
+        // controller, keyed by the namespace prefix the controller sits under,
+        // e.g. ['App\Billing' => 'Billing']; the longest matching prefix wins
         'tag_namespaces' => [],
 
         // The documents the exporter can produce, keyed by audience name. A

@@ -1161,6 +1161,24 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that a namespace-mapped tag alone does not export the top-level tag
+     * list.
+     *
+     * @return void
+     */
+    public function testNamespaceMapAloneExportsNoTagList(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        $this->router()->get('invoices', [InvoiceController::class, 'index']);
+
+        $document = $this->assemble();
+
+        self::assertSame(['Billing'], $document['paths']['/invoices']['get']['tags']);
+        self::assertArrayNotHasKey('tags', $document);
+    }
+
+    /**
      * Define the database migrations.
      *
      * @return void

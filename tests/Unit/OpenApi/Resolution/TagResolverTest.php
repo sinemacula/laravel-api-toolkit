@@ -304,14 +304,30 @@ final class TagResolverTest extends TestCase
     }
 
     /**
-     * Test that a closure route takes no tag from the namespace map, even one
-     * keyed by the closure's action name.
+     * Test that the namespace map is read afresh on each resolution.
+     *
+     * @return void
+     */
+    public function testNamespaceMapChangedAtRuntimeIsSeenOnTheNextResolution(): void
+    {
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Billing']);
+
+        self::assertSame('Billing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Billing' => 'Invoicing']);
+
+        self::assertSame('Invoicing', $this->resolver->resolve(InvoiceController::class, 'index', $this->route('invoices'), null));
+    }
+
+    /**
+     * Test that a closure route keeps its URI tag under a map covering the
+     * namespace it is declared in.
      *
      * @return void
      */
     public function testClosureIgnoresTheNamespaceMap(): void
     {
-        Config::set('api-toolkit.openapi.tag_namespaces', [\Closure::class => 'Closures']);
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests' => 'Tests']);
 
         self::assertSame('health', $this->resolver->resolve(null, \Closure::class, $this->route('health'), null));
     }
