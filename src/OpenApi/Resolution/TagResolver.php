@@ -52,10 +52,6 @@ final readonly class TagResolver
      */
     private function explicitTag(string $controllerClass, string $action): ?string
     {
-        if (!class_exists($controllerClass)) {
-            return null;
-        }
-
         $method = method_exists($controllerClass, $action)
             ? $this->tagFrom(new \ReflectionMethod($controllerClass, $action))
             : null;
