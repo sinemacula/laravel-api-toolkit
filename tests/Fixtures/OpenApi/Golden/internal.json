@@ -4248,5 +4248,26 @@
         {
             "name": "User"
         }
+    ],
+    "x-tagGroups": [
+        {
+            "name": "Content",
+            "tags": [
+                "TaggedArticle",
+                "Post"
+            ]
+        },
+        {
+            "name": "Taxonomy",
+            "tags": [
+                "Tag"
+            ]
+        },
+        {
+            "name": "Other",
+            "tags": [
+                "User"
+            ]
+        }
     ]
 }

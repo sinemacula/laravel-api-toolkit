@@ -6,6 +6,7 @@ namespace Tests\Concerns;
 
 use Illuminate\Routing\Route;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use Tests\Fixtures\OpenApi\PathPlainController;
 
@@ -67,5 +68,22 @@ trait BuildsDocumentedRoutes
         }
 
         return $built;
+    }
+
+    /**
+     * Build routes, one per tag, for each audience.
+     *
+     * @param  array<string, list<string>>  $tagsByAudience
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
+     */
+    private static function taggedRoutes(array $tagsByAudience): DocumentedRoutes
+    {
+        $byAudience = [];
+
+        foreach ($tagsByAudience as $audience => $tags) {
+            $byAudience[$audience] = array_map(static fn (string $tag) => self::documentedRoute('/' . $audience . '/' . $tag, tag: $tag), $tags);
+        }
+
+        return new DocumentedRoutes($byAudience, false);
     }
 }
