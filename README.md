@@ -1523,10 +1523,10 @@ A request field's presence rules shape its object's schema:
 - `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted` and `prohibited_if_declined` apply in the
   `then` of a condition that the named field holds a value `accepted` or `declined` takes. A number written another
   way, such as `1.0` for `1`, matches in the schema although the validator refuses it.
-- A rule naming a field that may be excluded or never sent is left out. `Rule::requiredIf()`, `requiredUnless()`,
-  `prohibitedIf()`, `prohibitedUnless()`, `excludeIf()` and `excludeUnless()` given a boolean apply as the rule they
-  stand for or not at all; given a closure they are left out, an exclude one still marking the field excludable, since
-  the closure is never run. `prohibits`, `accepted_if` and `declined_if` are not translated.
+- A value or acceptance rule naming a field that may be excluded or never sent is left out. `Rule::requiredIf()`,
+  `requiredUnless()`, `prohibitedIf()`, `prohibitedUnless()`, `excludeIf()` and `excludeUnless()` given a boolean apply
+  as the rule they stand for or not at all; given a closure they are left out, an exclude one still marking the field
+  excludable, since the closure is never run. `prohibits`, `accepted_if` and `declined_if` are not translated.
 - A field with an `exclude` rule requires nothing, since the validator may skip it.
 - A present but empty value, such as `null`, `""` or `[]`, counts as missing to the `required_` and `prohibited_` rules
   but as sent to the schema. A prohibited field is documented as never sent, although the validator also accepts an
