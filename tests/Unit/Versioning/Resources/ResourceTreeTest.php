@@ -188,8 +188,8 @@ final class ResourceTreeTest extends TestCase
     }
 
     /**
-     * Test that a nested resource is resolved as encoding it would, through
-     * its own serialisation.
+     * Test that a nested resource is resolved as encoding it would, through its
+     * own serialisation.
      *
      * @return void
      */

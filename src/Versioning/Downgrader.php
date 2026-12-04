@@ -224,17 +224,15 @@ final readonly class Downgrader
     private function downgradeResources(VersionChange $change, mixed $body): void
     {
         $schemas = $change->schemas();
-        $visited = [];
+        $visited = new \SplObjectStorage;
 
         foreach (ResourceTree::nodes($body) as $node) {
 
-            $id = spl_object_id($node);
-
-            if (isset($visited[$id]) || !in_array($node->schema(), $schemas, true)) {
+            if ($visited->contains($node) || !in_array($node->schema(), $schemas, true)) {
                 continue;
             }
 
-            $visited[$id] = true;
+            $visited->attach($node);
 
             $change->downgradeResource($node);
         }

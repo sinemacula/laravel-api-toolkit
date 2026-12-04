@@ -44,7 +44,7 @@ final class TreeResourceResponse extends PaginatedResourceResponse
         $extra     = array_merge_recursive($paginator === null ? [] : $this->paginationInformation($request), $resource->with($request), $resource->additional);
         $wrapped   = $this->haveDefaultWrapperAndDataIsUnwrapped($data) || $this->haveAdditionalInformationAndDataIsUnwrapped($data, $extra, []);
         $body      = $this->wrap($data, $extra);
-        $key       = $this->wrapper() ?? 'data';
+        $key       = $resource::$wrap ?? 'data';
 
         if ($wrapped) {
             /** @var array<array-key, mixed> $resolved */

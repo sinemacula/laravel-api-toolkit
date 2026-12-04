@@ -27,10 +27,10 @@ final class RemappedValidationException extends ApiException
     /**
      * Get the custom meta.
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
     #[\Override]
-    public function getCustomMeta(): ?array
+    public function getCustomMeta(): array
     {
         return ['form' => ['Invalid.']];
     }

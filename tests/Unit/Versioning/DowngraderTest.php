@@ -264,6 +264,31 @@ final class DowngraderTest extends TestCase
     }
 
     /**
+     * Test that each response hook on an unwrapped root reads the root as the
+     * resource hooks left it, and that later resource hooks reach its writes.
+     *
+     * @return void
+     */
+    public function testUnwrappedRootIsReadAfterEachResourceHook(): void
+    {
+        $newer = new ScriptedChange(
+            ['users.index'],
+            [UserResource::class],
+            static fn (ResourceNode $node) => $node->rename('name', 'full_name'),
+            static fn (VersionedResponse $response) => $response->set('renamed', $response->has('full_name')),
+        );
+
+        $older      = new ScriptedChange(['users.store'], [UserResource::class], static fn (ResourceNode $node) => $node->rename('full_name', 'display_name'));
+        $response   = new JsonResponse;
+        $downgrader = new Downgrader([$newer, $older], self::OPERATION);
+
+        $downgrader->defer($response, $this->user('Ada'));
+        $downgrader->settle(Request::create('/users/1'), $response);
+
+        self::assertSame(['display_name' => 'Ada', 'renamed' => true], $response->getData(true));
+    }
+
+    /**
      * Test that the downgraded response keeps the data it was built from.
      *
      * @return void
@@ -357,6 +382,20 @@ final class DowngraderTest extends TestCase
         (new Downgrader([$change], self::OPERATION))->downgradeError($response, ['error' => ['status' => 422, 'meta' => (object) ['name' => ['Required.']]]]);
 
         self::assertSame('{"error":{"status":422,"meta":{"0":"Required."}}}', $response->getContent());
+    }
+
+    /**
+     * Test that an error without meta is encoded as it was rendered.
+     *
+     * @return void
+     */
+    public function testErrorWithoutMetaIsEncodedAsRendered(): void
+    {
+        $response = new JsonResponse(['error' => ['status' => 404]], 404);
+
+        (new Downgrader([$this->recording('only')], self::OPERATION))->downgradeError($response, ['error' => ['status' => 404]]);
+
+        self::assertSame('{"error":{"status":400},"trail":["only"]}', $response->getContent());
     }
 
     /**
