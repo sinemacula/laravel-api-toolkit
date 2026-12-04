@@ -66,6 +66,7 @@ use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\InternalOnlyTagController;
 use Tests\Fixtures\OpenApi\PathExampleController;
+use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\Resources\OrganizationResource;
@@ -147,6 +148,37 @@ final class ExportOpenApiComponentsTest extends TestCase
     }
 
     /**
+     * Test that each resource schema in the document carries the example its
+     * responses hold, a resource only ever nested included, while enum, filter
+     * and defined schemas carry none.
+     *
+     * @return void
+     */
+    public function testResourceSchemasCarryTheirExample(): void
+    {
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show']);
+        $this->router()->get('widget', [PathResponseSchemaController::class, 'widget']);
+
+        $result  = $this->export();
+        $schemas = $result->document['components']['schemas'];
+        $user    = '{"_type":"users","id":1,"name":"string","email":"string"}';
+
+        self::assertIsArray($schemas);
+        self::assertSame('[' . $user . ']', json_encode($schemas['User']['examples'], JSON_THROW_ON_ERROR));
+        self::assertSame(
+            '{"default":{"value":{"data":' . $user . '}}}',
+            json_encode($result->document['paths']['/users/{user}']['get']['responses']['200']['content']['application/json']['examples'], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame('[{"_type":"organizations","id":1,"name":"string","slug":"string"}]', json_encode($schemas['Organization']['examples'], JSON_THROW_ON_ERROR));
+
+        foreach (['UserStatus', 'UserFilters', 'WidgetShape'] as $name) {
+            self::assertIsArray($schemas[$name]);
+            self::assertArrayNotHasKey('examples', $schemas[$name]);
+        }
+    }
+
+    /**
      * Test that the resource count equals the registry when nothing is pruned.
      *
      * @return void
@@ -180,7 +212,8 @@ final class ExportOpenApiComponentsTest extends TestCase
     }
 
     /**
-     * Test that each audience counts the resources its own document contains.
+     * Test that each audience counts, and gives an example to, the resources
+     * its own document contains.
      *
      * @return void
      */
@@ -203,6 +236,10 @@ final class ExportOpenApiComponentsTest extends TestCase
 
         self::assertIsArray($internal->document['components']['schemas']);
         self::assertArrayHasKey('QueryableTag', $internal->document['components']['schemas']);
+        self::assertSame(
+            '[{"_type":"queryable_tags","id":1,"name":"string"}]',
+            json_encode($internal->document['components']['schemas']['QueryableTag']['examples'], JSON_THROW_ON_ERROR),
+        );
         self::assertSame(2, $internal->resourceCount);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Fixtures\OpenApi;
 
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseHeader;
 use SineMacula\Http\Enums\HttpStatus;
@@ -19,7 +20,7 @@ use Tests\Fixtures\Enums\AppErrorCode;
 final class PaymentRequiredException extends ApiException
 {
     /** @var \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface The internal error code */
-    public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = AppErrorCode::PAYMENT_REQUIRED;
+    public const ErrorCodeInterface CODE = AppErrorCode::PAYMENT_REQUIRED;
 
     /** @var \SineMacula\Http\Enums\HttpStatus The HTTP status code */
     public const HttpStatus HTTP_STATUS = HttpStatus::PAYMENT_REQUIRED;

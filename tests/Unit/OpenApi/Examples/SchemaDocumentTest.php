@@ -86,6 +86,21 @@ final class SchemaDocumentTest extends TestCase
     }
 
     /**
+     * Test that conjunct parts describe an object when any has properties or
+     * names the object type.
+     *
+     * @return void
+     */
+    public function testPartsDescribeAnObjectWhenAnyHasPropertiesOrTheObjectType(): void
+    {
+        self::assertTrue(SchemaDocument::describesObject(['/a' => ['type' => 'string'], '/b' => ['properties' => []]]));
+        self::assertTrue(SchemaDocument::describesObject(['/a' => ['type' => 'object']]));
+        self::assertTrue(SchemaDocument::describesObject(['/a' => ['type' => ['null', 'object']]]));
+        self::assertFalse(SchemaDocument::describesObject(['/a' => ['type' => true], '/b' => ['items' => []]]));
+        self::assertFalse(SchemaDocument::describesObject([]));
+    }
+
+    /**
      * Test that a valid value has no mismatch, its references followed across
      * components.
      *

@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Opis\JsonSchema\Helper;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\Exceptions\ApiExceptionHandler;
@@ -71,7 +72,7 @@ final class ExceptionRenderingTest extends TestCase
         Route::get('/missing-title', static function (): never {
             throw new class extends ApiException {
                 /** The internal error code for the test exception. */
-                public const \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface CODE = ErrorCode::TOKEN_MISMATCH;
+                public const ErrorCodeInterface CODE = ErrorCode::TOKEN_MISMATCH;
 
                 /**
                  * Return a status code with no HTTP status enum case.

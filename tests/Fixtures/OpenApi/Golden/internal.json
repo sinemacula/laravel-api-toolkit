@@ -2916,6 +2916,14 @@
                     "id",
                     "name",
                     "slug"
+                ],
+                "examples": [
+                    {
+                        "_type": "organizations",
+                        "id": 1,
+                        "name": "string",
+                        "slug": "string"
+                    }
                 ]
             },
             "OrganizationFilters": {
@@ -3101,6 +3109,13 @@
                 "x-default-fields": [
                     "id",
                     "title"
+                ],
+                "examples": [
+                    {
+                        "_type": "posts",
+                        "id": 1,
+                        "title": "string"
+                    }
                 ]
             },
             "PostFilters": {
@@ -3190,6 +3205,13 @@
                 "x-default-fields": [
                     "id",
                     "name"
+                ],
+                "examples": [
+                    {
+                        "_type": "tags",
+                        "id": 1,
+                        "name": "string"
+                    }
                 ]
             },
             "TagFilters": {
@@ -3330,6 +3352,15 @@
                     "title",
                     "slug",
                     "status"
+                ],
+                "examples": [
+                    {
+                        "_type": "tagged_articles",
+                        "id": 1,
+                        "title": "string",
+                        "slug": "string",
+                        "status": "string"
+                    }
                 ]
             },
             "TaggedArticleFilters": {
@@ -3733,6 +3764,14 @@
                     "id",
                     "name",
                     "email"
+                ],
+                "examples": [
+                    {
+                        "_type": "users",
+                        "id": 1,
+                        "name": "string",
+                        "email": "string"
+                    }
                 ]
             },
             "UserFilters": {

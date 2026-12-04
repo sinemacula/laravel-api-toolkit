@@ -293,7 +293,7 @@ abstract class ApiRepository extends Repository
         $criteria = $this->app->make(ApiCriteria::class, ['filtersOnly' => $filtersOnly]); // @phpstan-ignore possiblyImpure.methodCall
 
         if ($this->customResourceClass) {
-            $criteria->usingResource($this->customResourceClass); // @phpstan-ignore possiblyImpure.methodCall
+            $criteria->usingResource($this->customResourceClass); // @phpstan-ignore impure.methodCall
         }
 
         return $criteria;
