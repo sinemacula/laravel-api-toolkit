@@ -118,8 +118,8 @@ final readonly class MiddlewareRegistrar
      *
      * Running after authentication, throttling, bindings and authorization, a
      * replay never answers a request one of them refuses, and the caller the
-     * key is scoped to is known. Syncing the priority to the router re-applies
-     * the kernel's aliases, so this runs before the throttle alias is set.
+     * key is scoped to is known. Syncing the priority to the router resets its
+     * groups and aliases to the kernel's, so the router's own are restored.
      *
      * @param  \Illuminate\Routing\Router  $router
      * @param  \Illuminate\Foundation\Http\Kernel  $kernel
@@ -127,12 +127,23 @@ final readonly class MiddlewareRegistrar
      */
     private function registerIdempotencyMiddleware(Router $router, HttpKernel $kernel): void
     {
-        if (!array_key_exists('idempotent', $router->getMiddleware())) {
-            $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
-        }
+        $groups  = $router->getMiddlewareGroups();
+        $aliases = $router->getMiddleware();
 
         foreach (self::PRIORITY as $middleware) {
             $kernel->appendToMiddlewarePriority($middleware);
+        }
+
+        foreach ($groups as $name => $middleware) {
+            $router->middlewareGroup($name, $middleware);
+        }
+
+        foreach ($aliases as $alias => $middleware) {
+            $router->aliasMiddleware($alias, $middleware);
+        }
+
+        if (!array_key_exists('idempotent', $aliases)) {
+            $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
         }
     }
 

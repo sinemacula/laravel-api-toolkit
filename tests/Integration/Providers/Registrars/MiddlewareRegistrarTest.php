@@ -149,6 +149,28 @@ final class MiddlewareRegistrarTest extends TestCase
     }
 
     /**
+     * Test that the router's own groups and aliases survive the priority update,
+     * which syncs the kernel's over them.
+     *
+     * @return void
+     */
+    public function testRouterGroupsAndAliasesSurviveThePriorityUpdate(): void
+    {
+        $app    = $this->getApplication();
+        $router = $app->make(Router::class);
+
+        Config::set('api-toolkit.middleware.maintenance_mode_swap.enabled', false);
+
+        $router->pushMiddlewareToGroup('api', ParseApiQuery::class);
+        $router->aliasMiddleware('auth', ParseApiQuery::class);
+
+        (new MiddlewareRegistrar($app))->register();
+
+        self::assertContains(ParseApiQuery::class, $router->getMiddlewareGroups()['api']);
+        self::assertSame(ParseApiQuery::class, $router->getMiddleware()['auth']);
+    }
+
+    /**
      * Test that the toolkit's route middleware runs after authentication,
      * throttling and authorization, in order, wherever a route declares it.
      *
