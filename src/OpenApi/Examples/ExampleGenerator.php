@@ -97,6 +97,21 @@ final class ExampleGenerator
     }
 
     /**
+     * Generate the example of the component schema at a JSON pointer: the value
+     * a response referencing it holds.
+     *
+     * @param  string  $pointer
+     * @return mixed
+     */
+    public function component(string $pointer): mixed
+    {
+        $this->scope = ExampleScope::RESPONSE;
+        $this->held  = null;
+
+        return $this->value($pointer, [$pointer]);
+    }
+
+    /**
      * Take the first candidate the node accepts, else fall back.
      *
      * @param  string  $pointer
@@ -168,7 +183,7 @@ final class ExampleGenerator
 
             yield $shape;
 
-            if (!($shape instanceof MissingValue && $shape->undocumented) && $this->isObject($this->schemas->conjuncts($pointer, $node))) {
+            if (!($shape instanceof MissingValue && $shape->undocumented) && SchemaDocument::describesObject($this->schemas->conjuncts($pointer, $node))) {
                 yield from $this->typed($pointer, $node, $stack);
             }
 
@@ -227,7 +242,7 @@ final class ExampleGenerator
     private function typed(string $pointer, array $node, array $stack): iterable
     {
         $parts  = $this->schemas->conjuncts($pointer, $node);
-        $object = $this->isObject($parts);
+        $object = SchemaDocument::describesObject($parts);
 
         foreach ($object ? [] : array_slice($parts, 1, null, true) as $conjunct => $part) {
             yield from $this->candidates($conjunct, $part, $stack);
@@ -594,16 +609,5 @@ final class ExampleGenerator
     private function names(array $node, string $keyword): array
     {
         return array_values(array_filter((array) ($node[$keyword] ?? []), is_string(...)));
-    }
-
-    /**
-     * Determine whether any of a node's parts describes an object.
-     *
-     * @param  array<string, array<array-key, mixed>>  $parts
-     * @return bool
-     */
-    private function isObject(array $parts): bool
-    {
-        return array_filter($parts, static fn (array $part): bool => array_key_exists('properties', $part) || in_array('object', (array) ($part['type'] ?? []), true)) !== [];
     }
 }

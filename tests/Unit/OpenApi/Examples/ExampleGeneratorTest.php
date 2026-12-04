@@ -26,6 +26,12 @@ final class ExampleGeneratorTest extends TestCase
     /** The pointer of the body schema every case generates for */
     private const string BODY = '/components/schemas/Body';
 
+    /** The pointer of the component a body references */
+    private const string NODE_POINTER = '/components/schemas/Node';
+
+    /** The reference to the component a body references */
+    private const string NODE = '#' . self::NODE_POINTER;
+
     /**
      * Provide schemas and the value each generates.
      *
@@ -794,6 +800,63 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Test that a component takes the value a response referencing it holds,
+     * its reference to itself cut short as in the response.
+     *
+     * @return void
+     */
+    public function testComponentTakesTheValueAResponseReferencingItHolds(): void
+    {
+        $generator = $this->generator(
+            ['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE]], 'required' => ['data']],
+            ['Node' => ['type' => 'object', 'properties' => [
+                'id'      => ['type' => 'integer'],
+                'manager' => ['anyOf' => [['$ref' => self::NODE], ['type' => 'null']]],
+            ], 'required' => ['id'], 'x-default-fields' => ['manager']]],
+        );
+
+        $component = $this->decoded($generator->component(self::NODE_POINTER));
+
+        self::assertSame(['id' => 1, 'manager' => null], $component);
+        self::assertSame(['default' => ['data' => $component]], $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)));
+    }
+
+    /**
+     * Test that a component is generated as a response after a request body,
+     * leaving out its optional fields that are not default.
+     *
+     * @return void
+     */
+    public function testComponentIsGeneratedAsAResponseAfterARequest(): void
+    {
+        $node      = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'nickname' => ['type' => 'string']], 'required' => ['id']];
+        $generator = $this->generator(['$ref' => self::NODE], ['Node' => $node]);
+
+        self::assertSame(['default' => ['id' => 1, 'nickname' => 'string']], $this->decoded($generator->generate(self::BODY, ExampleScope::REQUEST)));
+        self::assertSame(['id' => 1], $this->decoded($generator->component(self::NODE_POINTER)));
+    }
+
+    /**
+     * Test that a component takes its first shape, not the shape the body
+     * generated before it last held.
+     *
+     * @return void
+     */
+    public function testComponentIgnoresTheShapeTheLastBodyHeld(): void
+    {
+        $generator = $this->generator(
+            ['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE]], 'required' => ['data']],
+            ['Node' => ['type' => 'object', 'properties' => ['kind' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]]], 'required' => ['kind']]],
+        );
+
+        self::assertSame(
+            ['Alternative 1' => ['data' => ['kind' => 'a']], 'Alternative 2' => ['data' => ['kind' => 'b']]],
+            $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)),
+        );
+        self::assertSame(['kind' => 'a'], $this->decoded($generator->component(self::NODE_POINTER)));
+    }
+
+    /**
      * Build a condition on the method field holding a value.
      *
      * @param  string  $method
@@ -839,7 +902,18 @@ final class ExampleGeneratorTest extends TestCase
     {
         $examples = $this->generator($schema, $components)->generate(self::BODY, $scope);
 
-        return $examples instanceof MissingValue ? $examples : json_decode(json_encode($examples, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        return $examples instanceof MissingValue ? $examples : $this->decoded($examples);
+    }
+
+    /**
+     * Decode a generated value as written.
+     *
+     * @param  mixed  $value
+     * @return mixed
+     */
+    private function decoded(mixed $value): mixed
+    {
+        return json_decode(json_encode($value, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /**
