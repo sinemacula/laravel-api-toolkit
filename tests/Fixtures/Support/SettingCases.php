@@ -620,6 +620,46 @@ final class SettingCases
             self::refused('middleware.throttle.class', 'a string, or null', 'false'),
         ];
 
+        yield 'idempotency store' => [
+            HttpSettings::class,
+            'idempotency.store',
+            HttpSettings::idempotencyStore(...),
+            'redis',
+            'redis',
+            ['redis'],
+            self::refused('idempotency.store', 'a string, or null', 'array'),
+        ];
+
+        yield 'idempotency ttl' => [
+            HttpSettings::class,
+            'idempotency.ttl',
+            HttpSettings::idempotencyTtl(...),
+            '3600',
+            3600,
+            '0',
+            self::refused('idempotency.ttl', 'an integer of at least 1', '\'0\''),
+        ];
+
+        yield 'idempotency lock timeout' => [
+            HttpSettings::class,
+            'idempotency.lock_timeout',
+            HttpSettings::idempotencyLockTimeout(...),
+            '30',
+            30,
+            0,
+            self::refused('idempotency.lock_timeout', 'an integer of at least 1', '0'),
+        ];
+
+        yield 'idempotency replayed headers' => [
+            HttpSettings::class,
+            'idempotency.replayed_headers',
+            HttpSettings::idempotencyReplayedHeaders(...),
+            ['Location', 'ETag'],
+            ['Location', 'ETag'],
+            ['Location', 'set-cookie'],
+            self::refused('idempotency.replayed_headers.1', 'a header name other than Set-Cookie', '\'set-cookie\''),
+        ];
+
         yield 'maintenance exceptions' => [
             HttpSettings::class,
             'maintenance_mode.except',

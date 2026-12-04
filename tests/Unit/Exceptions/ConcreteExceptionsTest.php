@@ -12,6 +12,10 @@ use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\ConflictException;
 use SineMacula\ApiToolkit\Exceptions\ForbiddenException;
 use SineMacula\ApiToolkit\Exceptions\GoneException;
+use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException;
+use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException;
+use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
+use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
 use SineMacula\ApiToolkit\Exceptions\InvalidInputException;
 use SineMacula\ApiToolkit\Exceptions\LockedException;
 use SineMacula\ApiToolkit\Exceptions\MaintenanceModeException;
@@ -40,6 +44,10 @@ use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
 #[CoversClass(ConflictException::class)]
 #[CoversClass(ForbiddenException::class)]
 #[CoversClass(GoneException::class)]
+#[CoversClass(IdempotencyKeyInUseException::class)]
+#[CoversClass(IdempotencyKeyRequiredException::class)]
+#[CoversClass(IdempotencyKeyReusedException::class)]
+#[CoversClass(InvalidIdempotencyKeyException::class)]
 #[CoversClass(InvalidInputException::class)]
 #[CoversClass(LockedException::class)]
 #[CoversClass(MaintenanceModeException::class)]
@@ -83,6 +91,10 @@ final class ConcreteExceptionsTest extends TestCase
         yield 'UnauthenticatedException' => [UnauthenticatedException::class, 10101, 401];
         yield 'UnhandledException' => [UnhandledException::class, 10001, 500];
         yield 'UnsupportedMediaTypeException' => [UnsupportedMediaTypeException::class, 10116, 415];
+        yield 'IdempotencyKeyRequiredException' => [IdempotencyKeyRequiredException::class, 10117, 400];
+        yield 'InvalidIdempotencyKeyException' => [InvalidIdempotencyKeyException::class, 10118, 400];
+        yield 'IdempotencyKeyInUseException' => [IdempotencyKeyInUseException::class, 10119, 409];
+        yield 'IdempotencyKeyReusedException' => [IdempotencyKeyReusedException::class, 10120, 422];
     }
 
     /**

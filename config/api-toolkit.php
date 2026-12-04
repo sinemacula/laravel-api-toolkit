@@ -511,6 +511,36 @@ return [
     ],
 
     /*
+    | Idempotency
+    |
+    | A route opts in with the 'idempotent' middleware, or 'idempotent:required'
+    | to refuse a write that sends no Idempotency-Key header.
+    |
+    | `store` is the cache store keeping keys and responses; null uses the
+    | default store. It must support atomic locks and be shared by every server.
+    |
+    | `ttl` is the seconds a stored response is replayed for.
+    |
+    | `lock_timeout` is the seconds a request holds its key while it runs. Keep
+    | it above the slowest action, or a retry can run the action again.
+    |
+    | `replayed_headers` lists the response headers stored and replayed beside
+    | Content-Type, which always is. Set-Cookie is refused.
+    */
+
+    'idempotency' => [
+
+        'store' => env('API_TOOLKIT_IDEMPOTENCY_STORE'),
+
+        'ttl' => env('API_TOOLKIT_IDEMPOTENCY_TTL', 86400),
+
+        'lock_timeout' => env('API_TOOLKIT_IDEMPOTENCY_LOCK_TIMEOUT', 60),
+
+        'replayed_headers' => ['Location', 'ETag'],
+
+    ],
+
+    /*
     | Maintenance mode
     |
     | `except` lists the URIs that stay reachable during maintenance mode.

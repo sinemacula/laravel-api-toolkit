@@ -1,0 +1,264 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Tests\Feature\Middleware;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
+use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
+use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore;
+use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
+use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
+use Tests\Concerns\RegistersApiExceptionHandler;
+use Tests\Fixtures\Input\StorePayload;
+use Tests\Fixtures\Models\User;
+use Tests\TestCase;
+
+/**
+ * Feature tests for writes made safe to retry with an Idempotency-Key.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ *
+ * @internal
+ */
+#[CoversClass(HandleIdempotencyKey::class)]
+#[CoversClass(MiddlewareRegistrar::class)]
+final class IdempotencyKeyRequestTest extends TestCase
+{
+    use RegistersApiExceptionHandler;
+
+    /** @var int The number of documents created */
+    private int $runs = 0;
+
+    /** @var bool Whether the gate lets the caller create documents */
+    private bool $allowed = true;
+
+    /**
+     * Set up creates behind the idempotency middleware, declared before the
+     * checks that must still refuse first.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registerApiExceptionHandler();
+
+        Auth::viaRequest('header', static fn (Request $request): ?User => $request->hasHeader('X-User') ? (new User)->forceFill(['id' => (int) $request->header('X-User')]) : null);
+        Config::set('auth.guards.header', ['driver' => 'header']);
+        Gate::define('create-document', fn (?User $user): bool => $this->allowed);
+
+        $create = function (): JsonResponse {
+            $this->runs++;
+
+            return new JsonResponse(['run' => $this->runs], 201);
+        };
+
+        Route::post('/plain', $create);
+        Route::post('/documents', $create)->middleware('idempotent');
+        Route::post('/payments', $create)->middleware(['idempotent', 'idempotent:required']);
+        Route::post('/validated', fn (Request $request): JsonResponse => new JsonResponse(['title' => StorePayload::from($request)->title], 201))->middleware('idempotent');
+        Route::post('/limited', $create)->middleware(['idempotent', 'throttle:1,1']);
+        Route::post('/gated', $create)->middleware(['idempotent', 'can:create-document']);
+        Route::post('/accounts', $create)->middleware(['idempotent', 'auth:header']);
+    }
+
+    /**
+     * Test that a route without the middleware runs every time, with or without
+     * the header.
+     *
+     * @return void
+     */
+    public function testRouteWithoutTheMiddlewareIsUntouched(): void
+    {
+        $this->send('/plain', 'key-1')->assertCreated()->assertHeaderMissing('Idempotent-Replayed');
+        $this->send('/plain', 'key-1')->assertCreated()->assertJsonPath('run', 2);
+        $this->send('/plain')->assertCreated()->assertJsonPath('run', 3);
+    }
+
+    /**
+     * Test that a retry is answered with the first response, marked as
+     * replayed, without running again.
+     *
+     * @return void
+     */
+    public function testRetryIsAnsweredWithTheFirstResponse(): void
+    {
+        $this->send('/documents', 'key-1')->assertCreated()->assertJsonPath('run', 1)->assertHeaderMissing('Idempotent-Replayed');
+        $this->send('/documents', 'key-1')->assertCreated()->assertJsonPath('run', 1)->assertHeader('Idempotent-Replayed', 'true');
+
+        self::assertSame(1, $this->runs);
+    }
+
+    /**
+     * Test that a replayed body is pretty-printed only where the first request
+     * asked for it, the query being part of the request.
+     *
+     * @return void
+     */
+    public function testReplayedBodyIsPrettyPrintedAsRequested(): void
+    {
+        $this->send('/documents?pretty=true', 'key-1')->assertCreated();
+
+        $replay = $this->send('/documents?pretty=true', 'key-1')->assertHeader('Idempotent-Replayed', 'true');
+
+        self::assertSame(json_encode(['run' => 1], JSON_PRETTY_PRINT), $replay->baseResponse->getContent());
+
+        $this->send('/documents', 'key-1')->assertStatus(422)->assertJsonPath('error.code', 10120);
+    }
+
+    /**
+     * Test that a required key that is missing is refused, even where another
+     * occurrence of the middleware leaves it optional.
+     *
+     * @return void
+     */
+    public function testMissingRequiredKeyIsRefused(): void
+    {
+        $this->send('/payments')
+            ->assertStatus(400)
+            ->assertJsonPath('error.code', 10117)
+            ->assertJsonPath('error.title', 'Idempotency Key Required')
+            ->assertJsonPath('error.detail', 'This request must send an Idempotency-Key header, please send a new unique key with it');
+
+        self::assertSame(0, $this->runs);
+    }
+
+    /**
+     * Test that an invalid key is refused.
+     *
+     * @return void
+     */
+    public function testInvalidKeyIsRefused(): void
+    {
+        $this->send('/documents', str_repeat('k', 256))
+            ->assertStatus(400)
+            ->assertJsonPath('error.code', 10118)
+            ->assertJsonPath('error.title', 'Invalid Idempotency Key')
+            ->assertJsonPath('error.detail', 'The Idempotency-Key header must be a single value of 1 to 255 printable ASCII characters');
+    }
+
+    /**
+     * Test that a key held by a request still running is refused as in use.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testKeyInUseIsRefused(): void
+    {
+        $request = Request::create('/documents', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => 'key-1']);
+        $key     = IdempotencyKey::fromRequest($request);
+
+        self::assertNotNull($key);
+        self::assertTrue((new IdempotencyStore)->lock(IdempotencyScope::of($request, $key))->get());
+
+        $this->send('/documents', 'key-1')
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 10119)
+            ->assertJsonPath('error.title', 'Idempotency Key In Use')
+            ->assertJsonPath('error.detail', 'A request with this Idempotency-Key is still being processed, please retry it shortly');
+    }
+
+    /**
+     * Test that a key reused for a different request is refused.
+     *
+     * @return void
+     */
+    public function testReusedKeyIsRefused(): void
+    {
+        $this->send('/documents', 'key-1')->assertCreated();
+
+        $this->send('/documents', 'key-1', ['title' => 'Final'])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 10120)
+            ->assertJsonPath('error.title', 'Idempotency Key Reused')
+            ->assertJsonPath('error.detail', 'This Idempotency-Key was already used for a different request, please send a new key');
+    }
+
+    /**
+     * Test that a failed validation keeps nothing, so the corrected request
+     * runs under the same key.
+     *
+     * @return void
+     */
+    public function testFailedValidationKeepsNothing(): void
+    {
+        $this->send('/validated', 'key-1', [])->assertStatus(422)->assertJsonPath('error.code', 10106);
+        $this->send('/validated', 'key-1', ['title' => 'Draft'])->assertCreated()->assertJsonPath('title', 'Draft');
+    }
+
+    /**
+     * Test that a rate limit declared after the middleware still refuses a
+     * retry, which is never replayed past it.
+     *
+     * @return void
+     */
+    public function testRateLimitRefusesARetryFirst(): void
+    {
+        $this->send('/limited', 'key-1')->assertCreated();
+        $this->send('/limited', 'key-1')->assertStatus(429)->assertHeaderMissing('Idempotent-Replayed');
+    }
+
+    /**
+     * Test that an authorization gate declared after the middleware still
+     * refuses a retry once access is withdrawn.
+     *
+     * @return void
+     */
+    public function testGateRefusesARetryFirst(): void
+    {
+        $this->send('/gated', 'key-1')->assertCreated();
+
+        $this->allowed = false;
+
+        $this->send('/gated', 'key-1')->assertStatus(403);
+
+        $this->allowed = true;
+
+        $this->send('/gated', 'key-1')->assertHeader('Idempotent-Replayed', 'true');
+    }
+
+    /**
+     * Test that the key is scoped to the user a guard declared after the
+     * middleware authenticates, not to a guest sharing their IP.
+     *
+     * @return void
+     */
+    public function testKeyIsScopedToTheUserTheRouteAuthenticates(): void
+    {
+        $this->send('/accounts', 'key-1')->assertStatus(401);
+
+        $this->send('/accounts', 'key-1', headers: ['X-User' => '1'])->assertCreated()->assertJsonPath('run', 1);
+        $this->send('/accounts', 'key-1', headers: ['X-User' => '2'])->assertCreated()->assertJsonPath('run', 2);
+        $this->send('/accounts', 'key-1', headers: ['X-User' => '1'])->assertHeader('Idempotent-Replayed', 'true')->assertJsonPath('run', 1);
+    }
+
+    /**
+     * Send a JSON create with the given key, body and headers.
+     *
+     * @param  string  $uri
+     * @param  string|null  $key
+     * @param  array<string, mixed>  $body
+     * @param  array<string, string>  $headers
+     * @return \Illuminate\Testing\TestResponse<\Symfony\Component\HttpFoundation\Response>
+     */
+    private function send(string $uri, ?string $key = null, array $body = ['title' => 'Draft'], array $headers = []): TestResponse
+    {
+        // Each request authenticates afresh, as it would in its own process
+        Auth::forgetGuards();
+
+        return $this->postJson($uri, $body, $key === null ? $headers : ['Idempotency-Key' => $key, ...$headers]);
+    }
+}
