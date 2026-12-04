@@ -45,12 +45,6 @@ final readonly class FieldSchemaBuilder
     /** The instant a date_format field's example renders */
     private const string EXAMPLE_INSTANT = '2025-01-01T00:00:00Z';
 
-    /** The values the accepted and declined rules admit */
-    private const array ACCEPTANCE_VALUES = [
-        'accepted' => ['yes', 'on', '1', 1, true, 'true'],
-        'declined' => ['no', 'off', '0', 0, false, 'false'],
-    ];
-
     /**
      * Constructor.
      *
@@ -230,7 +224,7 @@ final readonly class FieldSchemaBuilder
      */
     private function applyAcceptance(array &$schema, array $tokens, ?string $type): void
     {
-        foreach (self::ACCEPTANCE_VALUES as $rule => $values) {
+        foreach (DependentRuleValues::ACCEPTANCE_VALUES as $rule => $values) {
             if (!$this->hasToken($tokens, $rule)) {
                 continue;
             }

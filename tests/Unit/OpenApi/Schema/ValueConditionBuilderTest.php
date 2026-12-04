@@ -6,10 +6,13 @@ namespace Tests\Unit\OpenApi\Schema;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Schema\ValueConditionBuilder;
+use SineMacula\ApiToolkit\OpenApi\Schema\ValuePresenceRules;
 use Tests\TestCase;
 
 /**
  * Tests for the value condition builder.
+ *
+ * @phpstan-import-type ValueRule from \SineMacula\ApiToolkit\OpenApi\Schema\ValueConditionBuilder
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -124,9 +127,9 @@ final class ValueConditionBuilderTest extends TestCase
     public function testEachFieldAndSetOfValuesHasItsOwnCondition(): void
     {
         $built = (new ValueConditionBuilder)->build([
-            ['rule' => 'required_if', 'field' => 'email', 'other' => 'method', 'values' => ['password', 'passkey']],
-            ['rule' => 'required_if', 'field' => 'name', 'other' => 'method', 'values' => ['passkey']],
-            ['rule' => 'required_if', 'field' => 'code', 'other' => 'channel', 'values' => ['passkey']],
+            $this->valueRule('required_if', 'email', 'method', ['password', 'passkey']),
+            $this->valueRule('required_if', 'name', 'method', ['passkey']),
+            $this->valueRule('required_if', 'code', 'channel', ['passkey']),
         ], [...self::METHOD, 'channel' => ['type' => 'string']], []);
 
         self::assertSame([
@@ -204,6 +207,82 @@ final class ValueConditionBuilderTest extends TestCase
     }
 
     /**
+     * Test that present and missing rules require and prohibit their fields in
+     * the branches the required and prohibited rules take.
+     *
+     * @return void
+     */
+    public function testPresentAndMissingRulesRequireAndProhibitTheirFields(): void
+    {
+        $built = $this->build([
+            $this->rule('present_if', 'email', 'password'),
+            $this->rule('missing_if', 'code', 'password'),
+            $this->rule('present_unless', 'name', 'password'),
+            $this->rule('missing_unless', 'token', 'password'),
+        ], self::METHOD);
+
+        self::assertSame([
+            [
+                'if'   => ['properties' => ['method' => ['const' => 'password']], 'required' => ['method']],
+                'then' => ['properties' => ['code' => false], 'required' => ['email']],
+                'else' => ['properties' => ['token' => false], 'required' => ['name']],
+            ],
+        ], $built['conditions']);
+    }
+
+    /**
+     * Test that an acceptance rule holds only while the other field is sent,
+     * whether or not the other's values include null.
+     *
+     * @return void
+     */
+    public function testAcceptanceConditionRequiresTheOtherField(): void
+    {
+        $built = $this->build(
+            [$this->rule('required_if_accepted', 'email'), $this->rule('prohibited_if_declined', 'code')],
+            ['terms' => ['type' => ['boolean', 'null']]],
+            'terms',
+        );
+
+        self::assertSame([
+            ['if' => ['properties' => ['terms' => ['const' => true]], 'required' => ['terms']], 'then' => ['required' => ['email']]],
+            ['if' => ['properties' => ['terms' => ['const' => false]], 'required' => ['terms']], 'then' => ['properties' => ['code' => false]]],
+        ], $built['conditions']);
+    }
+
+    /**
+     * Test that an acceptance rule shares the condition of a rule matching the
+     * same values.
+     *
+     * @return void
+     */
+    public function testAcceptanceRuleSharesTheConditionOfTheSameValues(): void
+    {
+        $built = $this->build(
+            [$this->rule('required_if_accepted', 'email'), $this->rule('required_if', 'name', 'true', 'on', 'yes', '1')],
+            ['terms' => ['type' => 'string']],
+            'terms',
+        );
+
+        self::assertSame([
+            ['if' => ['properties' => ['terms' => ['enum' => ['yes', 'on', '1', 'true']]], 'required' => ['terms']], 'then' => ['required' => ['email', 'name']]],
+        ], $built['conditions']);
+    }
+
+    /**
+     * Test that an acceptance the other field never holds never applies.
+     *
+     * @return void
+     */
+    public function testUnreachableAcceptanceNeverApplies(): void
+    {
+        self::assertSame(
+            ['conditions' => [], 'required' => [], 'prohibited' => []],
+            $this->build([$this->rule('required_if_accepted', 'email'), $this->rule('prohibited_if_declined', 'code')], self::METHOD),
+        );
+    }
+
+    /**
      * Build the conditions of the given rules over the given properties.
      *
      * @param  list<array{rule: string, field: string, values: list<string>}>  $rules
@@ -214,9 +293,27 @@ final class ValueConditionBuilderTest extends TestCase
      */
     private function build(array $rules, array $properties, string $other = 'method', array $tokens = []): array
     {
-        $rules = array_map(static fn (array $rule): array => ['rule' => $rule['rule'], 'field' => $rule['field'], 'other' => $other, 'values' => $rule['values']], $rules);
+        $rules = array_map(fn (array $rule): array => $this->valueRule($rule['rule'], $rule['field'], $other, $rule['values']), $rules);
 
         return (new ValueConditionBuilder)->build($rules, $properties, [$other => $tokens]);
+    }
+
+    /**
+     * Build the value rule a field's rule on another field reads as.
+     *
+     * @param  string  $rule
+     * @param  string  $field
+     * @param  string  $other
+     * @param  list<string>  $values
+     * @return ValueRule
+     */
+    private function valueRule(string $rule, string $field, string $other, array $values): array
+    {
+        $definition = ValuePresenceRules::of($rule);
+
+        self::assertNotNull($definition);
+
+        return ['definition' => $definition, 'field' => $field, 'other' => $other, 'values' => $values];
     }
 
     /**

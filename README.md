@@ -1508,19 +1508,29 @@ A request field's presence rules shape its object's schema:
 - A `confirmed` field documents its confirmation field (`<field>_confirmation`, or the one `confirmed:` names), required
   always when the field is required and through `dependentRequired` when it is optional. The confirmation field names
   the field it repeats in `x-confirms`, unless it confirms several.
-- `required_with`, `required_with_all`, `required_without` and `required_without_all` are expressed with
-  `dependentRequired`, `if`/`then` and `anyOf`. They reference only fields declared in the same object or array item:
-  any other name is left out, and a `_all` rule naming one is dropped.
-- `required_if`, `required_unless`, `prohibited_if` and `prohibited_unless` are expressed with `if`/`then`/`else`, one
-  condition for each field they name and set of values it matches: the `_if` rules apply in its `then` and the
-  `_unless` rules in its `else`. Values match as the validator compares them with the named field's documented type or
-  `enum`, so `true` matches a boolean and `null` an absent field too, and an `_unless` rule that neither a value of the
-  field nor its absence matches applies always. A rule naming a field that may be excluded or never sent is left out,
-  as are rule objects such as `Rule::requiredIf()`. A numeric value spelled another way, such as `01` for `1`, is not
-  matched.
+- `required_with`, `required_with_all`, `required_without`, `required_without_all`, `present_with` and
+  `present_with_all` are expressed with `dependentRequired`, `if`/`then` and `anyOf`, and `missing_with` and
+  `missing_with_all` with an `if`/`then` making the field the false schema while the fields they name are sent. They
+  reference only fields declared in the same object or array item: any other name is left out, and a `_all` rule naming
+  one is dropped.
+- `required_if`, `required_unless`, `present_if`, `present_unless`, `prohibited_if`, `prohibited_unless`, `missing_if`
+  and `missing_unless` are expressed with `if`/`then`/`else`, one condition for each field they name and set of values
+  it matches: the `_if` rules apply in its `then` and the `_unless` rules in its `else`, a `present_` rule requiring the
+  field and a `missing_` rule prohibiting it. Values match as the validator compares them with the named field's
+  documented type or `enum`, so `true` matches a boolean and `null` an absent field too, and an `_unless` rule that
+  neither a value of the field nor its absence matches applies always. A numeric value spelled another way, such as
+  `01` for `1`, is not matched.
+- `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted` and `prohibited_if_declined` apply in the
+  `then` of a condition that the named field holds a value `accepted` or `declined` takes. A number written another
+  way, such as `1.0` for `1`, matches in the schema although the validator refuses it.
+- A rule naming a field that may be excluded or never sent is left out. `Rule::requiredIf()`, `requiredUnless()`,
+  `prohibitedIf()`, `prohibitedUnless()`, `excludeIf()` and `excludeUnless()` given a boolean apply as the rule they
+  stand for or not at all; given a closure they are left out, an exclude one still marking the field excludable, since
+  the closure is never run. `prohibits`, `accepted_if` and `declined_if` are not translated.
 - A field with an `exclude` rule requires nothing, since the validator may skip it.
-- A present but empty value, such as `null`, `""` or `[]`, counts as missing to these rules but as sent to the schema.
-  A prohibited field is documented as never sent, although the validator also accepts an empty value for it.
+- A present but empty value, such as `null`, `""` or `[]`, counts as missing to the `required_` and `prohibited_` rules
+  but as sent to the schema. A prohibited field is documented as never sent, although the validator also accepts an
+  empty value for it. The `present_` and `missing_` rules check only whether the field is sent, as the schema does.
 
 An `array` field is documented as an object or a list, as the validator accepts both, unless a `list` rule or a
 `field.*` rule makes it a list.

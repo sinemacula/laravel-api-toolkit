@@ -6,9 +6,11 @@ namespace Tests\Unit\OpenApi\Schema;
 
 use Illuminate\Contracts\Validation\ParameterizedRule;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeWith;
 use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\Url;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -247,30 +249,42 @@ final class RuleNormaliserTest extends TestCase
         };
 
         yield from [
-            'array'                => [Rule::array(['a', 'b'])->min(1), ['array:a,b', 'min:1']],
-            'date'                 => [Rule::date()->afterToday(), ['date', 'after:today']],
-            'numeric'              => [Rule::numeric()->integer()->min(1)->max(10), ['numeric', 'integer', 'min:1', 'max:10']],
-            'string'               => [Rule::string()->alpha(true)->max(5), ['string', 'alpha:ascii', 'max:5']],
-            'not in'               => [Rule::notIn(['a', 'b|c']), ['not_in:"a","b|c"']],
-            'regex'                => [Rule::regex('/a|b/'), ['regex:/a|b/']],
-            'ip address'           => [Rule::ip()->version(6), ['ipv6']],
-            'url'                  => [Rule::url(), ['url']],
-            'url protocols'        => [Rule::url()->protocols(['http', 'https']), ['url:http,https']],
-            'uuid version'         => [Rule::uuid()->version(4), ['uuid:4']],
-            'distinct'             => [Rule::distinct()->ignoreCase(), ['distinct:ignore_case']],
-            'confirmed'            => [Rule::confirmed()->customField('repeat'), ['confirmed:repeat']],
-            'required with'        => [Rule::requiredWith('a'), ['required_with:a']],
-            'required with all'    => [Rule::requiredWithAll(['a', 'b']), ['required_with_all:a,b']],
-            'required without'     => [Rule::requiredWithout('a'), ['required_without:a']],
-            'required without all' => [Rule::requiredWithoutAll(['a', 'b']), ['required_without_all:a,b']],
-            'exclude with'         => [Rule::excludeWith('a'), ['exclude_with:a']],
-            'exclude without'      => [Rule::excludeWithout('b'), ['exclude_without:b']],
-            'quoted parameters'    => [Rule::requiredWith(['a"b', 'c,d', 'e']), ['required_with:"a""b","c,d",e']],
-            'stringable parameter' => [Rule::requiredWith([$stringable, 7]), ['required_with:other,7']],
-            'unreadable parameter' => [Rule::requiredWith([['a']]), ['required_with:']],
-            'file'                 => [File::types(['pdf'])->max(2048), ['file']],
-            'image file'           => [File::image(), ['file', 'image']],
-            'email'                => [Rule::email(), ['email']],
+            'array'                  => [Rule::array(['a', 'b'])->min(1), ['array:a,b', 'min:1']],
+            'date'                   => [Rule::date()->afterToday(), ['date', 'after:today']],
+            'numeric'                => [Rule::numeric()->integer()->min(1)->max(10), ['numeric', 'integer', 'min:1', 'max:10']],
+            'string'                 => [Rule::string()->alpha(true)->max(5), ['string', 'alpha:ascii', 'max:5']],
+            'not in'                 => [Rule::notIn(['a', 'b|c']), ['not_in:"a","b|c"']],
+            'regex'                  => [Rule::regex('/a|b/'), ['regex:/a|b/']],
+            'ip address'             => [Rule::ip()->version(6), ['ipv6']],
+            'url'                    => [Rule::url(), ['url']],
+            'url protocols'          => [Rule::url()->protocols(['http', 'https']), ['url:http,https']],
+            'uuid version'           => [Rule::uuid()->version(4), ['uuid:4']],
+            'distinct'               => [Rule::distinct()->ignoreCase(), ['distinct:ignore_case']],
+            'confirmed'              => [Rule::confirmed()->customField('repeat'), ['confirmed:repeat']],
+            'required with'          => [Rule::requiredWith('a'), ['required_with:a']],
+            'required with all'      => [Rule::requiredWithAll(['a', 'b']), ['required_with_all:a,b']],
+            'required without'       => [Rule::requiredWithout('a'), ['required_without:a']],
+            'required without all'   => [Rule::requiredWithoutAll(['a', 'b']), ['required_without_all:a,b']],
+            'required if accepted'   => [Rule::requiredIfAccepted('a'), ['required_if_accepted:a']],
+            'required if declined'   => [Rule::requiredIfDeclined('a'), ['required_if_declined:a']],
+            'prohibited if accepted' => [Rule::prohibitedIfAccepted('a'), ['prohibited_if_accepted:a']],
+            'prohibited if declined' => [Rule::prohibitedIfDeclined('a'), ['prohibited_if_declined:a']],
+            'present if'             => [Rule::presentIf('a', [null, true, 'b,c']), ['present_if:a,null,true,"b,c"']],
+            'present unless'         => [Rule::presentUnless('a', 'b'), ['present_unless:a,b']],
+            'present with'           => [Rule::presentWith(['a', 'b']), ['present_with:a,b']],
+            'present with all'       => [Rule::presentWithAll(['a', 'b']), ['present_with_all:a,b']],
+            'missing if'             => [Rule::missingIf('a', false), ['missing_if:a,false']],
+            'missing unless'         => [Rule::missingUnless('a', 'b'), ['missing_unless:a,b']],
+            'missing with'           => [Rule::missingWith('a'), ['missing_with:a']],
+            'missing with all'       => [Rule::missingWithAll(['a', 'b']), ['missing_with_all:a,b']],
+            'exclude with'           => [Rule::excludeWith('a'), ['exclude_with:a']],
+            'exclude without'        => [Rule::excludeWithout('b'), ['exclude_without:b']],
+            'quoted parameters'      => [Rule::requiredWith(['a"b', 'c,d', 'e']), ['required_with:"a""b","c,d",e']],
+            'stringable parameter'   => [Rule::requiredWith([$stringable, 7]), ['required_with:other,7']],
+            'unreadable parameter'   => [Rule::requiredWith([['a']]), ['required_with:']],
+            'file'                   => [File::types(['pdf'])->max(2048), ['file']],
+            'image file'             => [File::image(), ['file', 'image']],
+            'email'                  => [Rule::email(), ['email']],
         ];
     }
 
@@ -305,11 +319,67 @@ final class RuleNormaliserTest extends TestCase
 
         $tokens = (new RuleNormaliser)->normalise([
             Rule::requiredIf($condition),
+            Rule::requiredUnless($condition),
             Rule::prohibitedIf($condition),
+            Rule::prohibitedUnless($condition),
             Rule::when($condition, ['required']),
         ]);
 
         self::assertSame([], $tokens);
+    }
+
+    /**
+     * Provide conditional rule objects with a literal condition and the tokens
+     * the validator reads from them.
+     *
+     * @return iterable<string, array{0: object, 1: list<string>}>
+     */
+    public static function literalConditionProvider(): iterable
+    {
+        yield from [
+            'required if true'        => [Rule::requiredIf(true), ['required']],
+            'required if false'       => [Rule::requiredIf(false), []],
+            'required unless false'   => [Rule::requiredUnless(false), ['required']],
+            'required unless true'    => [Rule::requiredUnless(true), []],
+            'prohibited if true'      => [Rule::prohibitedIf(true), ['prohibited']],
+            'prohibited if false'     => [Rule::prohibitedIf(false), []],
+            'prohibited unless false' => [Rule::prohibitedUnless(false), ['prohibited']],
+            'prohibited unless true'  => [Rule::prohibitedUnless(true), []],
+            'exclude if true'         => [Rule::excludeIf(true), ['exclude']],
+            'exclude if false'        => [Rule::excludeIf(false), []],
+            'exclude unless false'    => [Rule::excludeUnless(false), ['exclude']],
+            'exclude unless true'     => [Rule::excludeUnless(true), []],
+        ];
+    }
+
+    /**
+     * Test that a conditional rule object with a literal condition expands to
+     * its rule when the condition applies it, and to nothing otherwise.
+     *
+     * @param  object  $rule
+     * @param  list<string>  $expected
+     * @return void
+     */
+    #[DataProvider('literalConditionProvider')]
+    public function testLiteralConditionRuleObjectExpandsAsTheValidatorReadsIt(object $rule, array $expected): void
+    {
+        self::assertSame(['string', ...$expected], (new RuleNormaliser)->normalise(['string', $rule]));
+    }
+
+    /**
+     * Test that a subclassed conditional rule object is read as any other
+     * object, whatever its condition.
+     *
+     * @return void
+     */
+    public function testSubclassedConditionalRuleIsReadAsAnyOtherObject(): void
+    {
+        $tokens = (new RuleNormaliser)->normalise([
+            new class (true) extends RequiredIf {},
+            new class (true) extends ExcludeIf {},
+        ]);
+
+        self::assertSame(['exclude_if'], $tokens);
     }
 
     /**
@@ -433,11 +503,12 @@ final class RuleNormaliserTest extends TestCase
     }
 
     /**
-     * Test that each exclude rule object expands to its bare name.
+     * Test that an exclude rule object that never excludes yields nothing, and
+     * any other its rule.
      *
      * @return void
      */
-    public function testExcludeRuleObjectsExpandToTheirRuleNames(): void
+    public function testExcludeRuleObjectsExpandToTheirRules(): void
     {
         $tokens = (new RuleNormaliser)->normalise([
             Rule::excludeIf(false),
@@ -446,7 +517,7 @@ final class RuleNormaliserTest extends TestCase
             Rule::excludeWithout('b'),
         ]);
 
-        self::assertSame(['exclude_if', 'exclude_unless', 'exclude_with:a', 'exclude_without:b'], $tokens);
+        self::assertSame(['exclude_with:a', 'exclude_without:b'], $tokens);
     }
 
     /**
