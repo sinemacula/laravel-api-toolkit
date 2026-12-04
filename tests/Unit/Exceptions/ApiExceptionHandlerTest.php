@@ -40,6 +40,11 @@ use SineMacula\ApiToolkit\Exceptions\LockUnavailableException;
 use SineMacula\ApiToolkit\Exceptions\MaintenanceModeException;
 use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\Exceptions\UnhandledException;
+use SineMacula\ApiToolkit\Exceptions\UpgradeRejectedException;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\VersionChange;
 use SineMacula\Http\Enums\HttpMethod;
 use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
@@ -59,6 +64,7 @@ use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Tests\Fixtures\Enums\Magnitude;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\OpenApi\PaymentRequiredException;
+use Tests\Fixtures\Versioning\ScriptedChange;
 
 /**
  * Tests for the ApiExceptionHandler.
@@ -2016,6 +2022,52 @@ final class ApiExceptionHandlerTest extends TestCase
     }
 
     /**
+     * Test that an error to a versioned request is downgraded through each
+     * newer change naming its operation, the error hook then the response hook.
+     *
+     * @return void
+     */
+    public function testErrorIsDowngradedToTheRequestsVersion(): void
+    {
+        $response = $this->renderToJson(ValidationException::withMessages(['name' => ['Required.']]), self::versioned(self::jsonRequest()));
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame('1', $response->headers->get('Legacy'));
+        self::assertSame(['full_name' => ['Required.']], $response->getData(true)['error']['meta']);
+        self::assertSame(400, $response->getData(true)['error']['status']);
+        self::assertTrue($response->getData(true)['legacy']);
+    }
+
+    /**
+     * Test that a precognitive validation failure to a versioned request takes
+     * the field errors and status the error hooks leave.
+     *
+     * @return void
+     */
+    public function testPrecognitiveFieldErrorsAreDowngraded(): void
+    {
+        $response = $this->renderToJson(ValidationException::withMessages(['name' => ['Required.']]), self::versioned(self::precognitiveRequest(self::ACCEPT_JSON)));
+
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame(['message' => 'Required.', 'errors' => ['full_name' => ['Required.']]], $response->getData(true));
+    }
+
+    /**
+     * Test that an upgrade's refusal, already in the client's terms, is not
+     * downgraded.
+     *
+     * @return void
+     */
+    public function testRejectedUpgradeIsNotDowngraded(): void
+    {
+        $response = $this->renderToJson(UpgradeRejectedException::withMessages(['name' => ['Taken.']]), self::versioned(self::jsonRequest()));
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertFalse($response->headers->has('Legacy'));
+        self::assertSame(['name' => ['Taken.']], $response->getData(true)['error']['meta']);
+    }
+
+    /**
      * Get the package providers.
      *
      * @param  mixed  $app
@@ -2220,6 +2272,32 @@ final class ApiExceptionHandlerTest extends TestCase
 
         $request->headers->set('Accept', $accept);
         $request->attributes->set('precognitive', true);
+
+        return $request;
+    }
+
+    /**
+     * Give the request a downgrader whose one change renames the name field and
+     * renders validation as a bad request, marking the response legacy.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\Request
+     */
+    private static function versioned(Request $request): Request
+    {
+        $change = new ScriptedChange(
+            [VersionChange::EVERY_OPERATION],
+            onResponse: static function (VersionedResponse $response): void {
+                $response->headers()->set('Legacy', '1');
+                $response->set('legacy', true);
+            },
+            onError: static function (VersionedError $error): void {
+                $error->setStatus(400);
+                $error->setMeta(['full_name' => $error->meta()['name'] ?? null]);
+            },
+        );
+
+        $request->attributes->set(Downgrader::class, new Downgrader([$change], ['users.store', 'UserController@store']));
 
         return $request;
     }

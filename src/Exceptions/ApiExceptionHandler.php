@@ -17,6 +17,7 @@ use Illuminate\Validation\UnauthorizedException as LaravelUnauthorizedException;
 use Illuminate\Validation\ValidationException;
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
 use SineMacula\Http\Enums\HttpStatus;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface as SymfonyHttpExceptionInterface;
@@ -113,7 +114,8 @@ final class ApiExceptionHandler
 
     /**
      * Render the API exception as the JSON envelope, or a precognitive
-     * validation failure as the Laravel body Precognition clients read.
+     * validation failure as the Laravel body Precognition clients read, each
+     * downgraded to the request's version unless an upgrade refused it.
      *
      * @param  \Illuminate\Http\Request  $request
      * @param  \Throwable  $exception
@@ -123,11 +125,35 @@ final class ApiExceptionHandler
      */
     private static function renderWithJson(Request $request, \Throwable $exception, ApiException $mapped, bool $includeDebug): JsonResponse
     {
+        $downgrader = $exception instanceof UpgradeRejectedException ? null : Downgrader::of($request);
+
         if ($exception instanceof ValidationException && $request->isPrecognitive()) {
-            return Response::json(['message' => $exception->getMessage(), 'errors' => $exception->errors()], $exception->status, [], JSON_INVALID_UTF8_SUBSTITUTE);
+            return self::renderPrecognitive($exception, $mapped, $downgrader);
         }
 
-        return self::renderApiExceptionWithJson($request, $mapped, $includeDebug);
+        return self::renderApiExceptionWithJson($request, $mapped, $includeDebug, $downgrader);
+    }
+
+    /**
+     * Render a precognitive validation failure, its field errors downgraded
+     * through the error hooks.
+     *
+     * @param  \Illuminate\Validation\ValidationException  $exception
+     * @param  \SineMacula\ApiToolkit\Exceptions\ApiException  $mapped
+     * @param  \SineMacula\ApiToolkit\Versioning\Downgrader|null  $downgrader
+     * @return \Illuminate\Http\JsonResponse
+     */
+    private static function renderPrecognitive(ValidationException $exception, ApiException $mapped, ?Downgrader $downgrader): JsonResponse
+    {
+        $response = Response::json(['message' => $exception->getMessage(), 'errors' => $exception->errors()], $exception->status, [], JSON_INVALID_UTF8_SUBSTITUTE);
+
+        if ($downgrader === null) {
+            return $response;
+        }
+
+        $errors = $downgrader->downgradeFieldErrors($response, self::convertApiExceptionToArray($mapped, false));
+
+        return $response->setData(['message' => $exception->getMessage(), 'errors' => $errors]);
     }
 
     /**
@@ -332,14 +358,16 @@ final class ApiExceptionHandler
     }
 
     /**
-     * Renders an API exception as a JSON response.
+     * Renders an API exception as a JSON response, downgraded by the given
+     * downgrader, if any.
      *
      * @param  \Illuminate\Http\Request  $request
      * @param  \SineMacula\ApiToolkit\Exceptions\ApiException  $exception
      * @param  bool  $includeDebug
+     * @param  \SineMacula\ApiToolkit\Versioning\Downgrader|null  $downgrader
      * @return \Illuminate\Http\JsonResponse
      */
-    private static function renderApiExceptionWithJson(Request $request, ApiException $exception, bool $includeDebug): JsonResponse
+    private static function renderApiExceptionWithJson(Request $request, ApiException $exception, bool $includeDebug, ?Downgrader $downgrader): JsonResponse
     {
         $options = JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
 
@@ -347,7 +375,12 @@ final class ApiExceptionHandler
             $options |= JSON_PRETTY_PRINT;
         }
 
-        return Response::json(self::convertApiExceptionToArray($exception, $includeDebug), $exception->getStatusCode(), $exception->getHeaders(), $options);
+        $envelope = self::convertApiExceptionToArray($exception, $includeDebug);
+        $response = Response::json($envelope, $exception->getStatusCode(), $exception->getHeaders(), $options);
+
+        $downgrader?->downgradeError($response, $envelope);
+
+        return $response;
     }
 
     /**

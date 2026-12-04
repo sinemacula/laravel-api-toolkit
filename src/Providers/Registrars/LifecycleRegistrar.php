@@ -6,14 +6,19 @@ namespace SineMacula\ApiToolkit\Providers\Registrars;
 
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\SchemaLoaded;
+use Illuminate\Routing\Events\ResponsePrepared;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Octane\Contracts\OperationTerminated;
 use SineMacula\ApiToolkit\Config\LifecycleSettings;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
+use SineMacula\ApiToolkit\Listeners\ApplyVersionDowngrades;
 use SineMacula\ApiToolkit\Listeners\MigrationInvalidationListener;
 use SineMacula\ApiToolkit\Listeners\OctaneFlushListener;
 use SineMacula\ApiToolkit\Listeners\QueueFlushSubscriber;
 use SineMacula\ApiToolkit\Listeners\WritePoolFlushSubscriber;
+use SineMacula\ApiToolkit\Versioning\Queue\UsesApiVersion;
 
 /**
  * Registers the toolkit lifecycle listeners.
@@ -37,6 +42,7 @@ final class LifecycleRegistrar
         $this->registerWritePoolFlushSubscriber();
         $this->registerOctaneFlushListener();
         $this->registerMigrationInvalidationListener();
+        $this->registerVersioningHooks();
     }
 
     /**
@@ -71,6 +77,22 @@ final class LifecycleRegistrar
     private function registerQueueFlushSubscriber(): void
     {
         Event::subscribe(QueueFlushSubscriber::class);
+    }
+
+    /**
+     * Downgrade resource responses once prepared and record the API version in
+     * every queued job's payload, when versioning is enabled.
+     *
+     * @return void
+     */
+    private function registerVersioningHooks(): void
+    {
+        if (!VersioningSettings::isEnabled()) {
+            return;
+        }
+
+        Event::listen(ResponsePrepared::class, ApplyVersionDowngrades::class);
+        Queue::createPayloadUsing(UsesApiVersion::record(...));
     }
 
     /**

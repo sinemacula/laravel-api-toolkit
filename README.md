@@ -1378,8 +1378,7 @@ eventually consistent, a retry can miss a response just kept and run again.
 
 ### API Versioning
 
-> In progress: version negotiation, lifecycle headers, removed operations and request upgrades are in place; response
-> downgrades and per-version OpenAPI documents are not yet.
+> In progress: per-version OpenAPI documents are not yet in place.
 
 Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
 listed under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
@@ -1486,6 +1485,75 @@ upgrade must not rewrite `_method`.
 
 A rename onto a key the client also sent answers `422`, as does `reject($path, $message)`, whose path and message reach
 the client as given. Any other exception from an upgrade is reported and rendered as one from the action would be.
+
+**Response downgrades** - the same change lists the resources it reshapes by class, wherever they appear; its response
+and error hooks run for the operations it names:
+
+```php
+final class RenameUserFullName extends VersionChange
+{
+    public function schemas(): array
+    {
+        return [UserResource::class];
+    }
+
+    public function downgradeResource(ResourceNode $node): void
+    {
+        $node->rename('name', 'full_name');
+    }
+
+    public function downgradeError(VersionedError $error): void
+    {
+        $meta = $error->meta();
+
+        if (array_key_exists('name', $meta)) {
+            $meta['full_name'] = $meta['name'];
+            unset($meta['name']);
+            $error->setMeta($meta);
+        }
+    }
+}
+```
+
+A toolkit resource response for an older version is held as a tree of `ResourceNode`s, each keeping the resource class
+that produced it, nested, polymorphic and collection members alike, and encoded after the last change has run. Every
+newer change runs newest first and finishes before the next-older one starts: `downgradeResource` on every node of a
+resource it lists, innermost first, so a parent sees its children as this change and every newer one left them, then
+`downgradeResponse`. A node is read and written with `has`, `get`, `set`, `remove`, `rename` (in place, and in
+`_truncated`) and `replace`; `take` detaches a node to place it elsewhere, still a node of its class that older changes
+find. A node sits in one place at a time, and the nodes a change creates are reached only by older changes.
+`VersionedResponse` reads and writes the status, the headers and the body by dot path (`data`, `meta`, `links`), its
+resources still nodes. The downgrade runs once the action has set its status and headers, before route middleware such
+as `idempotent` stores the response.
+
+An error rendered by `ApiExceptionHandler` runs `downgradeError`, then `downgradeResponse` on the error envelope, of
+each newer change naming its operation. `VersionedError` reads and writes the status, headers, `code`, `title`, `detail`
+and `meta`, which maps each field of a validation error to its messages; a precognitive validation failure takes the
+field errors and status the error hooks leave. A `reject()` refusal is already in the client's terms and is not
+downgraded.
+
+Raw `response()->json()` and `respondWithData()` responses, other `JsonResource`s, exports and streamed responses are
+not transformed; an application versions those itself. A resource response is downgraded only when it wraps its data.
+
+**Entity tags** - the version in effect joins a resource's weak entity tag, so two versions' representations never
+share one.
+
+**Queued work** - a queued service records the version in effect in its `ServiceContext`, and its run and final failure
+use it, retired or not, restoring the version around them. Every job payload records the version in effect, which a job
+runs under with the `UsesApiVersion` middleware; it needs `InteractsWithQueue`, and as Laravel calls `failed()` outside
+job middleware, the job sets it there itself:
+
+```php
+public function middleware(): array
+{
+    return [new UsesApiVersion];
+}
+
+public function failed(\Throwable $exception): void
+{
+    ApiVersion::using(UsesApiVersion::recordedFor($this), fn () => $this->notifyFailure($exception));
+}
+```
 
 **Newly required fields** - a field newly required from a version, which no upgrade can supply for older ones, takes
 `new RequiredFromVersion('2027-03-01')` in place of `required`. Its payload property needs a default, which

@@ -373,6 +373,20 @@ final class PolymorphicResourceTest extends TestCase
     }
 
     /**
+     * Test that the resource class is the one the model maps to, or none
+     * without a model.
+     *
+     * @return void
+     */
+    public function testResourceClassIsTheOneTheModelMapsTo(): void
+    {
+        $user = User::create(['name' => 'Mapped', 'email' => 'mapped@example.com']);
+
+        self::assertSame(UserResource::class, (new PolymorphicResource($user))->resourceClass());
+        self::assertNull((new PolymorphicResource(null))->resourceClass());
+    }
+
+    /**
      * Define the environment setup.
      *
      * @param  mixed  $app

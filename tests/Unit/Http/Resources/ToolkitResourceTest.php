@@ -10,6 +10,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
 use SineMacula\ApiToolkit\Http\Resources\ToolkitResource;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
+use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\Exporter\Http\ExportNegotiator;
 use SineMacula\Http\Enums\HttpMethod;
 use Tests\Concerns\CreatesDocumentTables;
@@ -17,6 +19,7 @@ use Tests\Fixtures\Models\Document;
 use Tests\Fixtures\Reports\SalesSummaryResource;
 use Tests\Fixtures\Reports\SalesSummaryRow;
 use Tests\Fixtures\Resources\DocumentResource;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -117,6 +120,36 @@ final class ToolkitResourceTest extends TestCase
 
         self::assertSame('Draft', data_get(json_decode((string) $response->getContent(), true), 'data.document.title'));
         self::assertFalse($response->headers->has('ETag'));
+    }
+
+    /**
+     * Test that an item is held as a node tree for a version that reshapes it,
+     * and left as encoded otherwise.
+     *
+     * @return void
+     */
+    public function testItemIsHeldForAVersionThatReshapesIt(): void
+    {
+        $item = new SalesSummaryResource(new SalesSummaryRow('2026-01', 42, '4821.00'));
+
+        foreach ([[true, 'units'], [false, 'orders']] as [$reshapes, $field]) {
+
+            $request = $this->request();
+            $change  = new ScriptedChange(
+                schemaClasses: $reshapes ? [SalesSummaryResource::class] : [],
+                onResource: static fn (ResourceNode $node) => $node->rename('orders', 'units'),
+            );
+
+            $downgrader = new Downgrader([$change], ['reports.show', 'ReportController@show']);
+
+            $request->attributes->set(Downgrader::class, $downgrader);
+
+            $response = $item->toResponse($request);
+
+            $downgrader->settle($request, $response);
+
+            self::assertSame(42, data_get(json_decode((string) $response->getContent(), true), 'data.' . $field));
+        }
     }
 
     /**
