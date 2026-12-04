@@ -1510,8 +1510,15 @@ A request field's presence rules shape its object's schema:
 - `required_with`, `required_with_all`, `required_without` and `required_without_all` are expressed with
   `dependentRequired`, `if`/`then` and `anyOf`. They reference only fields declared in the same object or array item:
   any other name is left out, and a `_all` rule naming one is dropped.
+- `required_if`, `required_unless`, `prohibited_if` and `prohibited_unless` are expressed with `if`/`then`/`else`, one
+  condition for each field they name and set of values it matches: the `_if` rules apply in its `then` and the
+  `_unless` rules in its `else`. Values match as the validator compares them with the named field's documented type or
+  `enum`, so `true` matches a boolean and `null` an absent field too, and an `_unless` rule whose values the field never
+  holds applies always. A rule naming a field that may be excluded or never sent is left out, as are rule objects such
+  as `Rule::requiredIf()`. A numeric value spelled another way, such as `01` for `1`, is not matched.
 - A field with an `exclude` rule requires nothing, since the validator may skip it.
 - A present but empty value, such as `null`, `""` or `[]`, counts as missing to these rules but as sent to the schema.
+  A prohibited field is documented as never sent, although the validator also accepts an empty value for it.
 
 An `array` field is documented as an object or a list, as the validator accepts both, unless a `list` rule or a
 `field.*` rule makes it a list.
@@ -1631,10 +1638,11 @@ php artisan api-toolkit:docs:generate
 
 Every JSON request body and success body carries generated examples. A value comes from the schema node's `examples`,
 `const`, `enum`, `format` and `type`, within its bounds; nothing is random or guessed from a field name. A request
-example sends every field that can be sent, so its presence rules hold, and a confirmation repeats the field it
-confirms. A response example holds each resource's required and default fields. A body that may take several shapes,
-such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example per
-shape, named by its title or component. A multipart body takes none.
+example sends every field that can be sent with the values it picks, so its presence rules hold, and a confirmation
+repeats the field it confirms. To document another branch of a condition, give the field it reads a value with
+`fieldExamples()`. A response example holds each resource's required and default fields. A body that may take several
+shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
+per shape, named by its title or component. A multipart body takes none.
 
 Give a value where the exporter finds none, such as for a field with a `regex` rule, or where a realistic one reads
 better. The structure around it stays generated:

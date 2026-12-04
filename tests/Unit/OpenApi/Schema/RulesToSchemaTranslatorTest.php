@@ -693,6 +693,10 @@ final class RulesToSchemaTranslatorTest extends TestCase
                 'notes' => ['type' => 'string'],
             ],
             'required' => ['name', 'kind'],
+            'allOf'    => [
+                ['if' => ['properties' => ['name' => ['const' => 'x']], 'required' => ['name']], 'then' => ['properties' => ['kind' => false]]],
+                ['if' => ['properties' => ['name' => ['const' => 'y']], 'required' => ['name']], 'else' => ['properties' => ['notes' => false]]],
+            ],
         ], $schema);
     }
 
@@ -795,6 +799,58 @@ final class RulesToSchemaTranslatorTest extends TestCase
         yield 'array items' => [
             ['items' => 'required|array', 'items.*.a' => 'required_without:items.*.b|string', 'items.*.b' => 'string'],
             [['items' => [['a' => 'x'], ['b' => 'x']]], ['items' => [['a' => 'x', 'b' => 'y']]], ['items' => [['b' => 'x'], ['c' => 'x']]]],
+        ];
+
+        yield 'sign in' => [
+            [
+                'method'     => ['required', Rule::in(['password', 'passkey'])],
+                'email'      => ['required_if:method,password', 'prohibited_unless:method,password', 'email'],
+                'password'   => ['required_if:method,password', 'prohibited_unless:method,password', 'string'],
+                'challenge'  => ['required_if:method,passkey', 'prohibited_unless:method,passkey', 'uuid'],
+                'credential' => ['required_if:method,passkey', 'prohibited_unless:method,passkey', 'array'],
+            ],
+            [
+                [],
+                ['method' => 'password'],
+                ['method' => 'password', 'email' => 'ada@example.com'],
+                ['method' => 'password', 'email' => 'ada@example.com', 'password' => 'secret'],
+                ['method' => 'password', 'email' => 'ada@example.com', 'password' => 'secret', 'challenge' => $uuid],
+                ['method' => 'passkey', 'challenge' => $uuid],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['id' => 'x', 'response' => ['data' => 'y']]],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['x']],
+                ['method' => 'passkey', 'challenge' => $uuid, 'credential' => ['id' => 'x'], 'password' => 'secret'],
+                ['method' => 'other', 'email' => 'ada@example.com', 'password' => 'secret'],
+            ],
+        ];
+
+        yield 'required unless with the other absent or null' => [
+            ['n' => 'nullable|string', 'a' => 'required_unless:n,x|string'],
+            [[], ['n' => 'x'], ['n' => 'y'], ['n' => null], ['n' => 'y', 'a' => 'z'], ['n' => null, 'a' => 'z']],
+        ];
+
+        yield 'prohibited with null values' => [
+            ['n' => 'nullable|string', 'b' => 'prohibited_if:n,null|string', 'c' => 'prohibited_unless:n,NULL,x|string'],
+            [['b' => 'z'], ['n' => 'y', 'b' => 'z'], ['n' => 'null', 'b' => 'z'], ['n' => null, 'c' => 'z'], ['c' => 'z'], ['n' => 'x', 'c' => 'z'], ['n' => 'y', 'c' => 'z']],
+        ];
+
+        yield 'boolean other' => [
+            ['flag' => 'boolean', 'a' => 'required_if:flag,true|string', 'b' => 'prohibited_if:flag,1|string'],
+            [['a' => 'x'], ['flag' => true], ['flag' => true, 'a' => 'x'], ['flag' => false], ['flag' => true, 'a' => 'x', 'b' => 'y']],
+        ];
+
+        yield 'numeric other' => [
+            ['count' => 'integer', 'a' => 'required_if:count,1.0|string', 'b' => 'prohibited_unless:count,2|string'],
+            [[], ['count' => 1], ['count' => 1, 'a' => 'x'], ['count' => 2, 'b' => 'x'], ['count' => 3, 'b' => 'x'], ['b' => 'x']],
+        ];
+
+        yield 'absent parent' => [
+            ['meta.kind' => 'string', 'meta.note' => 'required_unless:meta.kind,x|string'],
+            [[], ['meta' => ['kind' => 'x']], ['meta' => ['note' => 'y']], ['meta' => ['kind' => 'y']]],
+        ];
+
+        yield 'array item values' => [
+            ['items' => 'required|array', 'items.*.type' => 'required|string', 'items.*.url' => 'required_if:items.*.type,link|string'],
+            [['items' => [['type' => 'link', 'url' => 'u'], ['type' => 'text']]], ['items' => [['type' => 'link']]]],
         ];
     }
 

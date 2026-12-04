@@ -303,6 +303,90 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Test that a request leaves out the fields the branch its values take
+     * forbids.
+     *
+     * @return void
+     */
+    public function testRequestLeavesOutTheFieldsItsBranchForbids(): void
+    {
+        self::assertSame(['method' => 'password', 'email' => 'string'], $this->value([
+            'type'       => 'object',
+            'properties' => ['method' => ['enum' => ['password', 'passkey']], 'email' => ['type' => 'string'], 'challenge' => ['type' => 'string']],
+            'required'   => ['method'],
+            'allOf'      => [
+                $this->condition('password', ['required' => ['email']], ['properties' => ['email' => false]]),
+                $this->condition('passkey', ['required' => ['challenge']], ['properties' => ['challenge' => false]]),
+            ],
+        ]));
+    }
+
+    /**
+     * Test that the else branch a value takes requires and forbids its fields.
+     *
+     * @return void
+     */
+    public function testElseBranchRequiresAndForbidsItsFields(): void
+    {
+        self::assertSame(['method' => 'passkey', 'code' => 'string'], $this->value([
+            'type'       => 'object',
+            'properties' => ['method' => ['enum' => ['passkey']], 'email' => ['type' => 'string'], 'code' => ['type' => 'string']],
+            'required'   => ['method'],
+            ...$this->condition('password', ['properties' => ['code' => false]], ['properties' => ['email' => false], 'required' => ['code']]),
+        ], ExampleScope::RESPONSE));
+    }
+
+    /**
+     * Test that a response adds the fields the branch its values take requires,
+     * in their declared order.
+     *
+     * @return void
+     */
+    public function testResponseAddsTheFieldsItsBranchRequires(): void
+    {
+        self::assertSame(['email' => 'string', 'method' => 'password'], $this->value([
+            'type'       => 'object',
+            'properties' => ['email' => ['type' => 'string'], 'method' => ['enum' => ['password']], 'name' => ['type' => 'string']],
+            'required'   => ['method'],
+            ...$this->condition('password', ['required' => ['email']], []),
+        ], ExampleScope::RESPONSE));
+    }
+
+    /**
+     * Test that a field the branch requires without a value is reported.
+     *
+     * @return void
+     */
+    public function testFieldItsBranchRequiresWithoutAValueIsReported(): void
+    {
+        $missing = $this->generate([
+            'type'       => 'object',
+            'properties' => ['method' => ['enum' => ['password']], 'email' => ['type' => 'string', 'pattern' => '^x$']],
+            'required'   => ['method'],
+            ...$this->condition('password', ['required' => ['email']], []),
+        ]);
+
+        self::assertInstanceOf(MissingValue::class, $missing);
+        self::assertSame(self::BODY . '/properties/email', $missing->pointer);
+    }
+
+    /**
+     * Test that a condition its own branch undoes settles on the last set of
+     * fields it took.
+     *
+     * @return void
+     */
+    public function testConditionItsBranchUndoesSettles(): void
+    {
+        self::assertSame(['b' => 'string'], $this->value([
+            'type'       => 'object',
+            'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'string']],
+            'if'         => ['required' => ['a']],
+            'then'       => ['properties' => ['a' => false]],
+        ]));
+    }
+
+    /**
      * Test that a confirmation repeats the value of the field it confirms,
      * wherever it is declared.
      *
@@ -692,6 +776,23 @@ final class ExampleGeneratorTest extends TestCase
                 ['type' => 'object', 'x-undocumented' => true, 'not' => ['required' => ['a']]],
             ]]),
         );
+    }
+
+    /**
+     * Build a condition on the method field holding a value.
+     *
+     * @param  string  $method
+     * @param  array<string, mixed>  $then
+     * @param  array<string, mixed>  $else
+     * @return array<string, mixed>
+     */
+    private function condition(string $method, array $then, array $else): array
+    {
+        return array_filter([
+            'if'   => ['properties' => ['method' => ['const' => $method]], 'required' => ['method']],
+            'then' => $then,
+            'else' => $else,
+        ], static fn (array $schema): bool => $schema !== []);
     }
 
     /**

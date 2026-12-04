@@ -53,4 +53,20 @@ final class PathBodyPresenceController
      */
     #[RequestSchema(ConditionalRequestInput::class)]
     public function conditional(): void {}
+
+    /**
+     * Create a resource whose field is required unless another holds a value.
+     *
+     * @return void
+     */
+    #[RequestSchema(RequiredUnlessRequestInput::class)]
+    public function requiredUnless(): void {}
+
+    /**
+     * Create a resource whose fields are required by a value absence matches.
+     *
+     * @return void
+     */
+    #[RequestSchema(NullValueRequestInput::class)]
+    public function nullValue(): void {}
 }

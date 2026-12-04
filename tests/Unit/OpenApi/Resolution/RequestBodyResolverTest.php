@@ -192,6 +192,20 @@ final class RequestBodyResolverTest extends TestCase
     }
 
     /**
+     * Test that a body is required when the branch an empty body takes of a
+     * condition on another field's value requires a field, and only then.
+     *
+     * @return void
+     */
+    public function testBodyIsRequiredByTheConditionBranchAnEmptyBodyTakes(): void
+    {
+        $resolver = $this->resolver();
+
+        self::assertTrue($resolver->resolve(PathBodyPresenceController::class, 'requiredUnless')['required'] ?? false);
+        self::assertArrayNotHasKey('required', $resolver->resolve(PathBodyPresenceController::class, 'nullValue') ?? []);
+    }
+
+    /**
      * Test that a FormRequest whose rules() throws documents no body.
      *
      * @return void
