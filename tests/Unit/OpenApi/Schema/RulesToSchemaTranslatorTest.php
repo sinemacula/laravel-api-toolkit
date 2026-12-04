@@ -396,7 +396,34 @@ final class RulesToSchemaTranslatorTest extends TestCase
 
         yield 'not in integral float' => [['count' => 'integer|not_in:1.0E+14,-1.5'], ['{"count":100000000000000}', '{"count":-100000000000000}']];
 
-        yield 'not in zero' => [['count' => 'numeric|not_in:0,5'], ['{"count":-0.0}', '{"count":5}', '{"count":5.0}', '{"count":6}']];
+        yield 'not in zero' => [['count' => 'numeric|not_in:0,5'], ['{"count":-0.0}', '{"count":0}', '{"count":5}', '{"count":5.0}', '{"count":6}']];
+
+        yield 'not in fraction' => [['count' => 'numeric|not_in:0.50,1e3'], ['{"count":0.5}', '{"count":1000}', '{"count":1000.0}', '{"count":0.25}']];
+
+        yield 'not in numeric string' => [['code' => 'string|not_in:1.0,a'], ['{"code":"1.0"}', '{"code":"a"}', '{"code":"b"}']];
+
+        yield 'not in precision' => [['count' => 'numeric|not_in:0.123456789012345,9007199254740993'], ['{"count":0.123456789012345}', '{"count":9007199254740993.0}']];
+
+        yield 'untyped not in' => [
+            ['code' => 'not_in:1.0'],
+            ['{"code":1}', '{"code":1.0}', '{"code":true}', '{"code":"1.0"}', '{"code":false}', '{"code":"2"}', '{"code":["1.0"]}', '{"code":[1,2]}', '{"code":[2]}'],
+        ];
+
+        yield 'not in empty' => [
+            ['code' => 'not_in:, ,a'],
+            ['{"code":""}', '{"code":" "}', '{"code":null}', '{"code":false}', '{"code":"a"}', '{"code":"b"}', '{"code":[""]}', '{"code":[" "]}', '{"code":["b"]}'],
+        ];
+
+        yield 'nullable not in empty' => [['code' => 'nullable|not_in:,a'], ['{"code":null}', '{"code":false}']];
+
+        yield 'boolean not in' => [['flag' => 'boolean|not_in:1'], ['{"flag":true}', '{"flag":false}']];
+
+        yield 'array not in' => [
+            ['ids' => 'array|not_in:1,a,'],
+            ['{"ids":[1]}', '{"ids":["1"]}', '{"ids":[1.0]}', '{"ids":[true]}', '{"ids":["a"]}', '{"ids":[""]}', '{"ids":[null]}', '{"ids":[2,"b",[1]]}'],
+        ];
+
+        yield 'array items not in' => [['ids' => 'array|not_in:2', 'ids.*' => 'integer'], ['{"ids":[1,2]}', '{"ids":[1,3]}']];
 
         yield 'overflowing bound' => [['count' => 'integer|lt:100000000000000000000'], ['{"count":9223372036854775807}']];
 
