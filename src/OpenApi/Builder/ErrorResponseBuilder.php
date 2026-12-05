@@ -117,6 +117,36 @@ final readonly class ErrorResponseBuilder
     }
 
     /**
+     * Add the error responses of the given exceptions to an operation's
+     * responses, an exception whose status already answers joining that
+     * response as one more of its envelopes.
+     *
+     * @param  array<array-key, mixed>  $responses
+     * @param  list<class-string<\SineMacula\ApiToolkit\Exceptions\ApiException>>  $exceptions
+     * @return array<array-key, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    public function merge(array $responses, array $exceptions): array
+    {
+        foreach ($exceptions as $exception) {
+
+            $status   = $exception::getHttpStatusCode();
+            $examples = $this->examples->reference($exception);
+            $headers  = $this->headers->forException($exception);
+            $existing = $responses[$status] ?? null;
+
+            $responses[$status] = is_array($existing)
+                ? $this->join($existing, $exception::getInternalErrorCode(), $examples, $headers)
+                : $this->errorResponse(self::BASELINE_PHRASES[$status] ?? $this->phraseFor($status, $exception), [$exception::getInternalErrorCode()], $examples, $headers);
+        }
+
+        ksort($responses);
+
+        return $responses;
+    }
+
+    /**
      * Build the error-envelope schema of each code the paths reference, keyed
      * by its component name and ordered by code.
      *
@@ -287,6 +317,58 @@ final readonly class ErrorResponseBuilder
             ],
             'required' => ['error'],
         ];
+    }
+
+    /**
+     * Join the envelope of one more code to an error response, unless it holds
+     * that envelope already.
+     *
+     * @param  array<array-key, mixed>  $response
+     * @param  int  $code
+     * @param  array<string, array<string, mixed>>  $examples
+     * @param  array<string, array<string, mixed>>  $headers
+     * @return array<array-key, mixed>
+     */
+    private function join(array $response, int $code, array $examples, array $headers): array
+    {
+        $content   = self::arrayAt($response, 'content');
+        $media     = self::arrayAt($content, self::MEDIA_TYPE);
+        $schema    = self::arrayAt($media, 'schema');
+        $options   = is_array($schema['oneOf'] ?? null) ? $schema['oneOf'] : array_filter([$schema]);
+        $reference = ['$ref' => sprintf(self::ENVELOPE_SCHEMA_REF, $code)];
+
+        if (in_array($reference, $options, true)) {
+            return $response;
+        }
+
+        $options[] = $reference;
+
+        $media['schema']   = count($options) === 1 ? $options[0] : ['oneOf' => $options];
+        $media['examples'] = [...self::arrayAt($media, 'examples'), ...$examples];
+
+        if ($headers !== []) {
+            /** @var array<string, array<string, mixed>> $declared */
+            $declared = self::arrayAt($response, 'headers');
+
+            $response['headers'] = $this->headers->merge($declared, $headers);
+        }
+
+        $content[self::MEDIA_TYPE] = $media;
+        $response['content']       = $content;
+
+        return $response;
+    }
+
+    /**
+     * Read the array held under a key of a node, empty when it is not one.
+     *
+     * @param  array<array-key, mixed>  $node
+     * @param  string  $key
+     * @return array<array-key, mixed>
+     */
+    private static function arrayAt(array $node, string $key): array
+    {
+        return is_array($node[$key] ?? null) ? $node[$key] : [];
     }
 
     /**

@@ -8,6 +8,7 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
@@ -63,6 +64,7 @@ use SineMacula\ApiToolkit\Query\PageSize;
 use SineMacula\ApiToolkit\Repositories\Concerns\ColumnLiteral;
 use SineMacula\ApiToolkit\Repositories\Criteria\OperatorRegistry;
 use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Concerns\CreatesDocumentTables;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
@@ -83,6 +85,7 @@ use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathResponseStatusController;
 use Tests\Fixtures\OpenApi\PathSchemaNameCollisionController;
+use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
@@ -95,6 +98,8 @@ use Tests\Fixtures\Resources\FiltersNamedResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\RemoveLegacyReports;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -660,6 +665,129 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($components);
         self::assertArrayNotHasKey('examples', $components);
         self::assertArrayNotHasKey('responses', $components);
+    }
+
+    /**
+     * Test that a document fitted to a version leaves out the operations it no
+     * longer serves, runs every newer change's document hook and then documents
+     * the version, while an unversioned document does neither.
+     *
+     * @return void
+     */
+    public function testVersionedDocumentIsFittedToItsVersion(): void
+    {
+        $hooked = null;
+
+        $this->publishVersions(static function (VersionedDocument $document) use (&$hooked): void {
+            $document->operation('users.index', static fn (array $operation): array => [...$operation, 'deprecated' => true]);
+
+            $hooked = $document->toArray();
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+        $this->router()->get('reports/legacy', [PathFixtureController::class, 'export'])->middleware('api')->name('reports.legacy');
+
+        $assembler = $this->makeAssembler();
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+        $current   = $assembler->assemble('public');
+        $versioned = $newer['paths']['/users']['get']['parameters'];
+        $plain     = $current['paths']['/users']['get']['parameters'];
+
+        self::assertIsArray($versioned);
+        self::assertIsArray($plain);
+        self::assertSame(['/users', '/reports/legacy'], array_keys((array) $older['paths']));
+        self::assertSame(['/users'], array_keys((array) $newer['paths']));
+        self::assertTrue($older['paths']['/users']['get']['deprecated']);
+        self::assertNull($newer['paths']['/users']['get']['deprecated'] ?? null);
+        self::assertSame(['2026-01-01', '2027-01-01'], [$older['info']['version'], $newer['info']['version']]);
+        self::assertContains('Api-Version', array_column($versioned, 'name'));
+        self::assertSame(['/users', '/reports/legacy'], array_keys((array) $current['paths']));
+        self::assertArrayNotHasKey('x-api-versions', $current);
+        self::assertNotContains('Api-Version', array_column($plain, 'name'));
+        self::assertIsArray($hooked);
+        self::assertSame($current['info'], $hooked['info']);
+        self::assertArrayNotHasKey('x-api-versions', $hooked);
+        self::assertSame($plain, $hooked['paths']['/users']['get']['parameters']);
+        self::assertFalse(isset($hooked['paths']['/users']['get']['responses'][400]));
+    }
+
+    /**
+     * Test that a versioned document lists only the tags and tag groups its
+     * operations use, once its change hooks have run, so an operation the
+     * version no longer serves leaves none of its own behind.
+     *
+     * @return void
+     */
+    public function testVersionedTagsAreThoseItsOperationsUse(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Everything' => ['Reports', 'User']]);
+
+        $this->publishVersions(static function (): void {});
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+        $this->router()->get('reports/legacy', [PathTaggedController::class, 'report'])->middleware('api')->name('reports.legacy');
+
+        $assembler = $this->makeAssembler();
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+
+        self::assertSame([['name' => 'Reports'], ['name' => 'User']], $older['tags']);
+        self::assertSame([['name' => 'Everything', 'tags' => ['Reports', 'User']]], $older['x-tagGroups']);
+        self::assertSame([['name' => 'User']], $newer['tags']);
+        self::assertSame([['name' => 'Everything', 'tags' => ['User']]], $newer['x-tagGroups']);
+
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Reporting' => ['Reports'], 'Accounts' => ['User']]);
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('reports.legacy', static fn (array $entry): array => array_diff_key($entry, ['tags' => true]));
+        });
+
+        $retagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        self::assertSame([['name' => 'User']], $retagged['tags']);
+        self::assertSame([['name' => 'Accounts', 'tags' => ['User']]], $retagged['x-tagGroups']);
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            foreach (['users.index', 'reports.legacy'] as $operation) {
+                $document->operation($operation, static fn (array $entry): array => array_diff_key($entry, ['tags' => true]));
+            }
+        });
+
+        $untagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'x-api-versions'], array_keys($untagged));
+    }
+
+    /**
+     * Test that the schemas of a versioned document are pruned once the change
+     * hooks have run, so a hook may reference a schema the current contract no
+     * longer does, and one it no longer references is left out.
+     *
+     * @return void
+     */
+    public function testVersionedSchemasArePrunedAfterTheChangeHooks(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('users.index', static function (array $operation): array {
+                $operation['responses'][200]['content']['application/json']['schema'] = ['$ref' => '#/components/schemas/Tag'];
+
+                return $operation;
+            });
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+
+        $assembler = $this->makeAssembler([...self::RESOURCE_MAP, Tag::class => TagResource::class]);
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+        $current   = $assembler->assemble('public');
+
+        self::assertTrue(isset($older['components']['schemas']['Tag']));
+        self::assertFalse(isset($newer['components']['schemas']['Tag']));
+        self::assertFalse(isset($current['components']['schemas']['Tag']));
+        self::assertFalse(isset($older['components']['schemas']['User']));
+        self::assertTrue(isset($newer['components']['schemas']['User']));
     }
 
     /**
@@ -1275,6 +1403,23 @@ final class OpenApiAssemblerTest extends TestCase
         sort($names);
 
         return $names;
+    }
+
+    /**
+     * Publish a version, and a newer one removing the legacy reports with a
+     * change running the given document hook.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument): void  $onDocument
+     * @return void
+     */
+    private function publishVersions(\Closure $onDocument): void
+    {
+        $this->config()->set('api-toolkit.versioning.versions', [
+            ['date' => '2026-01-01'],
+            ['date' => '2027-01-01', 'changes' => [RemoveLegacyReports::class, ScriptedChange::class]],
+        ]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: $onDocument));
     }
 
     /**

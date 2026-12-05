@@ -147,7 +147,7 @@ final class PublicSurfaceSnapshotTest extends TestCase
     private const array COMMANDS = [
         'api-toolkit:config:validate',
         'api-toolkit:docs:generate',
-        'api-toolkit:export-openapi [--output [OUTPUT]] [--audience [AUDIENCE]] [--all] [--allow-empty]',
+        'api-toolkit:export-openapi [--output [OUTPUT]] [--audience [AUDIENCE]] [--all] [--api-version [API-VERSION]] [--all-versions] [--allow-empty]',
         'api-toolkit:invalidate-metadata',
         'api-toolkit:make:resource [--model [MODEL]] [--type [TYPE]] [--force] [--] <name>',
         'api-toolkit:resources:cache',

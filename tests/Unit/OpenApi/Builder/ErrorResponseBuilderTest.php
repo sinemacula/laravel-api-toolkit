@@ -12,12 +12,16 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
 use SineMacula\ApiToolkit\Exceptions\ForbiddenException;
 use SineMacula\ApiToolkit\Exceptions\InvalidInputException;
+use SineMacula\ApiToolkit\Exceptions\NotFoundException;
 use SineMacula\ApiToolkit\Exceptions\QueryTooExpensiveException;
+use SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException;
 use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
+use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
@@ -41,6 +45,7 @@ use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathReflectionGapController;
 use Tests\Fixtures\OpenApi\PathResponseHeaderController;
 use Tests\Fixtures\OpenApi\PathRouteFactsController;
+use Tests\Fixtures\OpenApi\PaymentRequiredException;
 use Tests\Fixtures\OpenApi\QuotaExceededException;
 use Tests\Fixtures\OpenApi\SlowDownException;
 use Tests\TestCase;
@@ -728,6 +733,92 @@ final class ErrorResponseBuilderTest extends TestCase
         self::assertSame($this->envelope(10001, ['type' => 'object', 'additionalProperties' => true]), $schemas['Error10001']);
         self::assertSame($this->envelope(10102, ForbiddenException::metaSchema()), $schemas['Error10102']);
         self::assertSame($this->envelope(10106, InvalidInputException::metaSchema()), $schemas['Error10106']);
+    }
+
+    /**
+     * Test that merged errors whose status no response answers each add their
+     * own response, the responses kept in status order.
+     *
+     * @return void
+     */
+    public function testMergedErrorsAddTheResponsesOfNewStatuses(): void
+    {
+        $success   = ['description' => 'The request succeeded.'];
+        $responses = $this->builder()->merge([500 => $this->response('An unexpected server error occurred.', ['Error10001']), 200 => $success], [
+            UnsupportedApiVersionException::class,
+            RetiredApiVersionException::class,
+            PaymentRequiredException::class,
+            NotFoundException::class,
+        ]);
+
+        self::assertSame([200, 400, 402, 404, 410, 500], array_keys($responses));
+        self::assertSame($success, $responses[200]);
+        self::assertSame($this->response('Bad request.', ['Error10203']), $responses[400]);
+        self::assertSame($this->response('Payment required.', ['Error20003'], self::PAYMENT_HEADERS), $responses[402]);
+        self::assertSame($this->response('The requested resource does not exist.', ['Error10103']), $responses[404]);
+        self::assertSame($this->response('Gone.', ['Error10204']), $responses[410]);
+        self::assertSame($this->response('An unexpected server error occurred.', ['Error10001']), $responses[500]);
+    }
+
+    /**
+     * Test that a merged error whose status a response answers joins it as one
+     * more envelope, after those it holds, beside their examples, unless it
+     * holds that envelope already.
+     *
+     * @return void
+     */
+    public function testMergedErrorsJoinTheResponseOfTheirStatus(): void
+    {
+        $responses = $this->builder()->merge([400 => $this->response('Bad request.', ['Error10101', 'Error10203'])], [
+            UnsupportedApiVersionException::class,
+            ApiVersionRequiredException::class,
+        ]);
+
+        self::assertSame([
+            'description' => 'Bad request.',
+            'content'     => [
+                'application/json' => [
+                    'schema' => ['oneOf' => [
+                        ['$ref' => '#/components/schemas/Error10101'],
+                        ['$ref' => '#/components/schemas/Error10203'],
+                        ['$ref' => '#/components/schemas/Error10202'],
+                    ]],
+                    'examples' => [
+                        'Error10101' => ['$ref' => '#/components/examples/Error10101'],
+                        'Error10203' => ['$ref' => '#/components/examples/Error10203'],
+                        'Error10202' => ['$ref' => '#/components/examples/Error10202'],
+                    ],
+                ],
+            ],
+        ], $responses[400]);
+
+        $responses = $this->builder()->merge([400 => $this->response('Bad request.', ['Error10101'])], [UnsupportedApiVersionException::class]);
+
+        self::assertSame($this->response('Bad request.', ['Error10101', 'Error10203']), $responses[400]);
+    }
+
+    /**
+     * Test that a merged error joining a response without a body becomes its
+     * body, and its headers join those the response declares, theirs winning.
+     *
+     * @return void
+     */
+    public function testMergedErrorJoiningABodilessResponseBecomesItsBody(): void
+    {
+        $declared  = ['X-Upgrade-Url' => ['description' => 'Where to renew.']];
+        $responses = $this->builder()->merge([402 => ['description' => 'Pay.', 'headers' => $declared]], [PaymentRequiredException::class]);
+
+        self::assertSame(['description' => 'Pay.', 'headers' => $declared, 'content' => [
+            'application/json' => [
+                'schema'   => ['$ref' => '#/components/schemas/Error20003'],
+                'examples' => ['Error20003' => ['$ref' => '#/components/examples/Error20003']],
+            ],
+        ]], $responses[402]);
+
+        $responses = $this->builder()->merge([402 => ['description' => 'Pay.']], [PaymentRequiredException::class]);
+
+        self::assertSame(self::PAYMENT_HEADERS, $responses[402]['headers']);
+        self::assertNull($this->builder()->merge([400 => ['description' => 'Bad request.']], [UnsupportedApiVersionException::class])[400]['headers'] ?? null);
     }
 
     /**
