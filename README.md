@@ -1647,6 +1647,10 @@ Routes handled under a framework or tooling namespace (`api-toolkit.openapi.excl
 routes are left out. A closure in an application route file is documented, whether or not the routes are cached.
 Responses are documented as JSON; the formats the resource exporter negotiates, such as CSV, are not listed.
 
+Set the document's `info` under `api-toolkit.openapi.info`: a `title` (default `API Components`), a `version` (default
+`1.0.0`), and optionally a `summary` and a `description`, each a non-empty string. An audience's own `info` overrides
+it key by key. The Markdown docs (`api-toolkit.openapi.docs_path`) are appended to the description, never the summary.
+
 List the hosts the API is served from under `api-toolkit.openapi.servers`, so interactive viewers call the API rather
 than the docs host and generated clients get a base URL. Each entry is an OpenAPI Server Object with a `url`, an
 optional `description` and optional `variables`, exported in order. An audience may set its own `servers` to replace
@@ -2037,9 +2041,10 @@ class. The longest matching key wins whatever the order, and leading or trailing
 be a namespace and each tag a non-empty string; two keys naming one namespace are refused, and a key matching no route
 is allowed. The map tags operations but does not by itself export the top-level `tags` list.
 
-The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag, a tag group is configured,
-or a `tags/` directory, shared or an audience's, holds a file. It lists the tags the audience's operations use: those
-named in `api-toolkit.openapi.tags` first, in that order, then the rest in natural, case-insensitive order:
+The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag, a tag group or tag extension
+is configured, or a `tags/` directory, shared or an audience's, holds a file. It lists the tags the audience's
+operations use: those named in `api-toolkit.openapi.tags` first, in that order, then the rest in natural,
+case-insensitive order:
 
 ```php
 'tags' => ['User', 'Article'],
@@ -2068,6 +2073,23 @@ named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the ta
 
 A tag listed in two groups, or a group named like the default group, is refused at boot and on export. A grouped tag
 that no audience uses fails the export.
+
+#### Specification Extensions
+
+`api-toolkit.openapi.info_extensions` adds extension fields to every audience's `info`, and an audience's own
+`info_extensions` replace them by name; an audience can override a shared value, even with null, but not remove one.
+`api-toolkit.openapi.tag_extensions` adds them to a tag's object in the `tags` list, in the audiences that use the tag:
+
+```php
+'info_extensions' => ['x-logo' => ['url' => 'https://example.com/logo.png']],
+
+'tag_extensions' => ['Billing' => ['x-displayName' => 'Billing and Invoices']],
+```
+
+Each name must start with `x-`; `x-oai-` and `x-oas-` are reserved by the OpenAPI Specification. A value is plain JSON
+data (null, a scalar, an array or a `stdClass` object), written after the standard fields as given and never
+interpreted: `[]` is written as an array and `(object) []` as an object. Any other name or value is refused at boot and
+on export, and an extended tag that no audience uses fails the export.
 
 ### Metadata Invalidation
 

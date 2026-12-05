@@ -240,6 +240,23 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the summary is exported as configured, the manual reaching the
+     * description alone.
+     *
+     * @return void
+     */
+    public function testSummaryIsExportedApartFromTheManual(): void
+    {
+        $this->useDocsDirectory(['10-intro.md' => "# Intro\n\nWelcome."]);
+        $this->config()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+
+        $info = $this->assemble()['info'];
+
+        self::assertSame('Orders and invoices', $info['summary']);
+        self::assertSame("# Intro\n\nWelcome.", $info['description']);
+    }
+
+    /**
      * Test that info has no description without a configured one or docs.
      *
      * @return void
@@ -252,6 +269,24 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($info);
         self::assertArrayNotHasKey('description', $info);
+    }
+
+    /**
+     * Test that the info extensions follow every standard field, the manual's
+     * description included, with the audience's own replacing the shared.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsFollowTheStandardFields(): void
+    {
+        $this->useDocsDirectory(['10-intro.md' => 'Welcome.']);
+        $this->config()->set('api-toolkit.openapi.info_extensions', ['x-a' => 'shared', 'x-b' => ['url' => '/logo.png']]);
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => ['info_extensions' => ['x-a' => 'public']]]);
+
+        self::assertSame(
+            ['title' => 'API Components', 'version' => '1.0.0', 'description' => 'Welcome.', 'x-a' => 'public', 'x-b' => ['url' => '/logo.png']],
+            $this->assemble()['info'],
+        );
     }
 
     /**
@@ -1258,6 +1293,24 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
         self::assertSame([['name' => 'Accounts', 'tags' => ['User']]], $document['x-tagGroups']);
+    }
+
+    /**
+     * Test that a tag's extensions reach its object in the tag list, left as
+     * given.
+     *
+     * @return void
+     */
+    public function testTagExtensionsReachTheTagList(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-displayName' => 'People', 'x-meta' => ['schema' => []]]]);
+
+        $this->registerUserRoutes();
+
+        $document = $this->assemble();
+
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
+        self::assertSame([['name' => 'User', 'x-displayName' => 'People', 'x-meta' => ['schema' => []]]], $document['tags']);
     }
 
     /**

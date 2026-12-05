@@ -169,7 +169,7 @@ final readonly class OpenApiAssembler
 
         $document = [
             'openapi' => self::OPENAPI_VERSION,
-            'info'    => $this->buildInfo($audience),
+            'info'    => [...$this->buildInfo($audience), ...$this->audiences->infoExtensionsFor($audience)],
         ];
 
         if ($servers !== []) {
