@@ -64,7 +64,9 @@ final readonly class DocumentVersioner
     ) {}
 
     /**
-     * List the routes whose operations the version still serves.
+     * List the routes whose operations the version still serves: those a change
+     * at or before it does not remove, and every route that negotiates no
+     * version.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
      * @return list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>
@@ -77,7 +79,10 @@ final readonly class DocumentVersioner
             array_push($removed, ...$this->change($change)->removesOperations());
         }
 
-        return array_values(array_filter($routes, static fn (DocumentedRoute $route): bool => array_intersect(self::names($route), $removed) === []));
+        return array_values(array_filter(
+            $routes,
+            fn (DocumentedRoute $route): bool => array_intersect(self::names($route), $removed) === [] || !$this->negotiated->includes($route->route),
+        ));
     }
 
     /**
@@ -117,11 +122,12 @@ final readonly class DocumentVersioner
             return $document;
         }
 
-        $required = !$this->container->bound(ResolvesPinnedApiVersion::class) && VersioningSettings::fallback() === null;
-        $headers  = $this->headers();
+        $refusable = VersioningSettings::fallback() === null;
+        $required  = $refusable && !$this->container->bound(ResolvesPinnedApiVersion::class);
+        $headers   = $this->headers();
 
         foreach ($negotiating as [$path, $verb, $operation]) {
-            $document['paths'][$path][$verb] = $this->negotiation($operation, $required, array_keys($headers));
+            $document['paths'][$path][$verb] = $this->negotiation($operation, $required, $refusable, array_keys($headers));
         }
 
         return $this->withComponents($document, $headers);
@@ -207,16 +213,19 @@ final readonly class DocumentVersioner
     }
 
     /**
-     * Document the negotiation on one operation.
+     * Document the negotiation on one operation, its version header required
+     * when nothing else assigns a version, and refused for want of one when no
+     * fallback stands in.
      *
      * @param  array<array-key, mixed>  $operation
      * @param  bool  $required
+     * @param  bool  $refusable
      * @param  list<string>  $headers
      * @return array<array-key, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
      */
-    private function negotiation(array $operation, bool $required, array $headers): array
+    private function negotiation(array $operation, bool $required, bool $refusable, array $headers): array
     {
         $references = array_combine($headers, array_map(static fn (string $name): array => ['$ref' => self::HEADER_REF_PREFIX . $name], $headers));
         $responses  = is_array($operation['responses'] ?? null) ? $operation['responses'] : [];
@@ -231,7 +240,7 @@ final readonly class DocumentVersioner
         }
 
         $refusals = [
-            ...$required ? [ApiVersionRequiredException::class] : [],
+            ...$refusable ? [ApiVersionRequiredException::class] : [],
             UnsupportedApiVersionException::class,
             RetiredApiVersionException::class,
         ];

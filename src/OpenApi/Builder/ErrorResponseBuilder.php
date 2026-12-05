@@ -320,7 +320,8 @@ final readonly class ErrorResponseBuilder
     }
 
     /**
-     * Join the envelope of one more code to an error response.
+     * Join the envelope of one more code to an error response, unless it holds
+     * that envelope already.
      *
      * @param  array<array-key, mixed>  $response
      * @param  int  $code
@@ -330,10 +331,17 @@ final readonly class ErrorResponseBuilder
      */
     private function join(array $response, int $code, array $examples, array $headers): array
     {
-        $content = self::arrayAt($response, 'content');
-        $media   = self::arrayAt($content, self::MEDIA_TYPE);
-        $schema  = self::arrayAt($media, 'schema');
-        $options = [...is_array($schema['oneOf'] ?? null) ? $schema['oneOf'] : array_filter([$schema]), ['$ref' => sprintf(self::ENVELOPE_SCHEMA_REF, $code)]];
+        $content   = self::arrayAt($response, 'content');
+        $media     = self::arrayAt($content, self::MEDIA_TYPE);
+        $schema    = self::arrayAt($media, 'schema');
+        $options   = is_array($schema['oneOf'] ?? null) ? $schema['oneOf'] : array_filter([$schema]);
+        $reference = ['$ref' => sprintf(self::ENVELOPE_SCHEMA_REF, $code)];
+
+        if (in_array($reference, $options, true)) {
+            return $response;
+        }
+
+        $options[] = $reference;
 
         $media['schema']   = count($options) === 1 ? $options[0] : ['oneOf' => $options];
         $media['examples'] = [...self::arrayAt($media, 'examples'), ...$examples];

@@ -762,13 +762,14 @@ final class ErrorResponseBuilderTest extends TestCase
 
     /**
      * Test that a merged error whose status a response answers joins it as one
-     * more envelope, after those it holds, beside their examples.
+     * more envelope, after those it holds, beside their examples, unless it
+     * holds that envelope already.
      *
      * @return void
      */
     public function testMergedErrorsJoinTheResponseOfTheirStatus(): void
     {
-        $responses = $this->builder()->merge([400 => $this->response('Bad request.', ['Error10101'])], [
+        $responses = $this->builder()->merge([400 => $this->response('Bad request.', ['Error10101', 'Error10203'])], [
             UnsupportedApiVersionException::class,
             ApiVersionRequiredException::class,
         ]);
@@ -790,6 +791,10 @@ final class ErrorResponseBuilderTest extends TestCase
                 ],
             ],
         ], $responses[400]);
+
+        $responses = $this->builder()->merge([400 => $this->response('Bad request.', ['Error10101'])], [UnsupportedApiVersionException::class]);
+
+        self::assertSame($this->response('Bad request.', ['Error10101', 'Error10203']), $responses[400]);
     }
 
     /**

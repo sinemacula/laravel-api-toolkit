@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi;
 
+use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposer;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
@@ -47,10 +48,11 @@ final readonly class ExportOpenApiComponents
 
     /**
      * Assemble the document for the given audience, fitted to the given API
-     * version, if any, compose its examples and summarise the emission.
+     * version, compose its examples and summarise the emission.
      *
-     * A version is in effect throughout, so the rules depending on it resolve
-     * as they would for its requests.
+     * With versioning enabled and no version given, the newest version clients
+     * can select is exported. A version is in effect throughout, so the rules
+     * depending on it resolve as they would for its requests.
      *
      * @param  string|null  $audience
      * @param  string|null  $apiVersion
@@ -62,6 +64,7 @@ final readonly class ExportOpenApiComponents
     public function export(?string $audience = null, ?string $apiVersion = null): ExportResult
     {
         $audience = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
+        $apiVersion ??= VersioningSettings::isEnabled() ? VersioningSettings::registry()->latest()?->date : null;
 
         if ($apiVersion === null) {
             return $this->compose($audience, null);

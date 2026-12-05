@@ -79,7 +79,8 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Test that an operation is served until a change at or before the version
-     * removes it, by route name or Controller@action.
+     * removes it, by route name or Controller@action, while a route negotiating
+     * no version is always served.
      *
      * @return void
      */
@@ -92,11 +93,12 @@ final class DocumentVersionerTest extends TestCase
             $this->documented('/reports/archive', [TestingController::class, 'legacy']),
             $this->documented('/reports/old', ['uses' => $prefixed, 'controller' => $prefixed]),
             $this->documented('/users/{user}', [PathFixtureController::class, 'show'], 'users.show'),
+            $this->documented('/web/reports/legacy', [TestingController::class, 'legacy'], 'web.reports.legacy', ['web']),
         ];
 
         self::assertSame($routes, $this->versioner('2026-01-01')->served($routes));
-        self::assertSame([$routes[0], $routes[4]], $this->versioner('2026-06-01')->served($routes));
-        self::assertSame([$routes[0], $routes[4]], $this->versioner('2027-01-01')->served($routes));
+        self::assertSame([$routes[0], $routes[4], $routes[5]], $this->versioner('2026-06-01')->served($routes));
+        self::assertSame([$routes[0], $routes[4], $routes[5]], $this->versioner('2027-01-01')->served($routes));
     }
 
     /**
@@ -184,8 +186,9 @@ final class DocumentVersionerTest extends TestCase
     }
 
     /**
-     * Test that the version header is optional, and no request refused for the
-     * want of one, when a fallback is configured or a pin resolver bound.
+     * Test that the version header is optional when a fallback is configured or
+     * a pin resolver bound, and a request is refused for the want of one only
+     * when no fallback stands in for a caller the resolver pins to none.
      *
      * @return void
      */
@@ -211,7 +214,7 @@ final class DocumentVersionerTest extends TestCase
             }
         });
 
-        self::assertSame([false, ['Error10203']], $this->headerRequirement());
+        self::assertSame([false, ['Error10202', 'Error10203']], $this->headerRequirement());
     }
 
     /**

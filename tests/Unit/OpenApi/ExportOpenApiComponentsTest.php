@@ -6,6 +6,7 @@ namespace Tests\Unit\OpenApi;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -369,6 +370,44 @@ final class ExportOpenApiComponentsTest extends TestCase
         self::assertSame(['name', 'phone'], $required('2027-01-01'));
         self::assertSame(['2026-01-01'], $hooked);
         self::assertNull(ApiVersion::find());
+    }
+
+    /**
+     * Test that an export naming no version is unversioned while versioning is
+     * disabled, and of the newest version clients can select once enabled.
+     *
+     * @return void
+     */
+    public function testExportWithoutAVersionIsOfTheNewestSelectableOne(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-06-01', 'UTC'));
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+
+        self::assertArrayNotHasKey('x-api-versions', $this->export()->document);
+
+        Config::set('api-toolkit.versioning.enabled', true);
+
+        $this->publishVersions(static function (): void {});
+
+        $document = $this->export()->document;
+
+        self::assertSame('2026-01-01', $document['info']['version']);
+        self::assertSame(['name'], $document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required']);
+    }
+
+    /**
+     * Test that, with versioning enabled but no version clients can select yet,
+     * an export naming no version is unversioned.
+     *
+     * @return void
+     */
+    public function testExportWithoutAVersionIsUnversionedWhileNoneIsSelectable(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2025-06-01', 'UTC'));
+        Config::set('api-toolkit.versioning.enabled', true);
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+
+        self::assertArrayNotHasKey('x-api-versions', $this->export()->document);
     }
 
     /**

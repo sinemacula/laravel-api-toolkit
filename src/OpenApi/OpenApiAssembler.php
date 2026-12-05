@@ -198,7 +198,7 @@ final readonly class OpenApiAssembler
             $operations = (new DocumentedRoutes([$audience => $served], $routes->operationIdsEnabled))->operations($audience);
 
             $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
-            $document = $versioner->describe($this->pruneSchemas($document), $routes->in($audience));
+            $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes->in($audience));
         }
 
         $this->exampleFiles->assert($routes);
@@ -392,6 +392,49 @@ final readonly class OpenApiAssembler
             $definedSchemas,
             $this->enumBuilder->build($this->enums->classes(), $reserved),
         );
+    }
+
+    /**
+     * Reduce the document's tags and tag groups to those its operations use,
+     * leaving out a group no longer holding any.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     */
+    private static function pruneTags(array $document): array
+    {
+        $used = self::usedTags($document['paths']);
+
+        /** @var list<array{name: string}> $tags */
+        $tags = $document['tags'] ?? [];
+
+        /** @var list<array{name: string, tags: list<string>}> $groups */
+        $groups = $document['x-tagGroups'] ?? [];
+        $groups = array_map(static fn (array $group): array => [...$group, 'tags' => array_values(array_intersect($group['tags'], $used))], $groups);
+
+        $document['tags']        = array_values(array_filter($tags, static fn (array $tag): bool => in_array($tag['name'], $used, true)));
+        $document['x-tagGroups'] = array_values(array_filter($groups, static fn (array $group): bool => $group['tags'] !== []));
+
+        return array_filter($document, static fn (mixed $value, int|string $key): bool => $value !== [] || !in_array($key, ['tags', 'x-tagGroups'], true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * List the tags the operations of the paths use.
+     *
+     * @param  mixed  $paths
+     * @return list<string>
+     */
+    private static function usedTags(mixed $paths): array
+    {
+        $used = [];
+
+        foreach ((array) $paths as $operations) {
+            foreach (array_filter(array_column((array) $operations, 'tags'), is_array(...)) as $tags) {
+                array_push($used, ...array_values($tags));
+            }
+        }
+
+        return array_values(array_filter($used, is_string(...)));
     }
 
     /**
