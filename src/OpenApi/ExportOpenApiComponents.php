@@ -6,8 +6,10 @@ namespace SineMacula\ApiToolkit\OpenApi;
 
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposer;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
  * Exports the toolkit's OpenAPI 3.1 document and summarises its contents.
@@ -44,19 +46,49 @@ final readonly class ExportOpenApiComponents
     ) {}
 
     /**
-     * Assemble the document for the given audience, compose its examples and
-     * summarise the emission.
+     * Assemble the document for the given audience, fitted to the given API
+     * version, if any, compose its examples and summarise the emission.
+     *
+     * A version is in effect throughout, so the rules depending on it resolve
+     * as they would for its requests.
      *
      * @param  string|null  $audience
+     * @param  string|null  $apiVersion
      * @return \SineMacula\ApiToolkit\OpenApi\ExportResult
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
      */
-    public function export(?string $audience = null): ExportResult
+    public function export(?string $audience = null, ?string $apiVersion = null): ExportResult
     {
-        $audience    = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
-        $assembled   = $this->assembler->assemble($audience);
+        $audience = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
+
+        if ($apiVersion === null) {
+            return $this->compose($audience, null);
+        }
+
+        return ApiVersion::using($apiVersion, function () use ($audience, $apiVersion): ExportResult {
+            try {
+                return $this->compose($audience, ApiVersion::current());
+            } catch (ExampleMismatchException $exception) {
+                throw new ExampleMismatchException(sprintf('In the API version [%s] document: %s', $apiVersion, $exception->getMessage()), previous: $exception);
+            }
+        });
+    }
+
+    /**
+     * Assemble the document and compose its examples.
+     *
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
+     * @return \SineMacula\ApiToolkit\OpenApi\ExportResult
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
+     */
+    private function compose(string $audience, ?ApiVersion $version): ExportResult
+    {
+        $assembled   = $this->assembler->assemble($audience, $version);
         $resources   = $this->resourceSchemaNames($assembled);
         $composition = $this->examples->compose($assembled, $audience, $resources);
         $document    = $composition->document;

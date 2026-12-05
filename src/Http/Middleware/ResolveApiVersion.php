@@ -20,6 +20,7 @@ use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\Downgrader;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+use SineMacula\ApiToolkit\Versioning\NegotiatedRoutes;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -46,6 +47,7 @@ final readonly class ResolveApiVersion
      *
      * @param  \Illuminate\Contracts\Container\Container  $container
      * @param  \Illuminate\Routing\Router  $router
+     * @param  \SineMacula\ApiToolkit\Versioning\NegotiatedRoutes  $negotiated
      */
     public function __construct(
 
@@ -54,6 +56,9 @@ final readonly class ResolveApiVersion
 
         /** The router whose routes are matched */
         private Router $router,
+
+        /** The routes that negotiate a version */
+        private NegotiatedRoutes $negotiated,
     ) {}
 
     /**
@@ -123,47 +128,7 @@ final readonly class ResolveApiVersion
             return null;
         }
 
-        return $this->isInGroup($route, VersioningSettings::group()) ? $route : null;
-    }
-
-    /**
-     * Determine whether the route sits in the given middleware group, directly
-     * or through a group nesting it, and does not exclude it either way.
-     *
-     * @param  \Illuminate\Routing\Route  $route
-     * @param  string  $group
-     * @return bool
-     */
-    private function isInGroup(Route $route, string $group): bool
-    {
-        return isset($this->expand($route->middleware())[$group])
-            && !isset($this->expand($route->excludedMiddleware())[$group]);
-    }
-
-    /**
-     * Expand the middleware names through every group they nest.
-     *
-     * @param  array<array-key, mixed>  $names
-     * @return array<string, true>
-     */
-    private function expand(array $names): array
-    {
-        $groups   = $this->router->getMiddlewareGroups();
-        $expanded = [];
-
-        while ($names !== []) {
-
-            $name = array_shift($names);
-
-            if (!is_string($name) || isset($expanded[$name])) {
-                continue;
-            }
-
-            $expanded[$name] = true;
-            $names           = [...$names, ...$groups[$name] ?? []];
-        }
-
-        return $expanded;
+        return $this->negotiated->includes($route) ? $route : null;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi;
 
+use Illuminate\Container\Container;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
@@ -21,11 +22,14 @@ use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ReachableSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\SchemaObjectNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Security\SecuritySchemeResolver;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
 
 /**
  * Assembles a per-audience OpenAPI 3.1 document.
@@ -134,29 +138,34 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Assemble the OpenAPI 3.1 document for the given audience.
+     * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
+     * given API version, if any.
      *
      * The description, tag and example files of every exported audience are
      * audited, so a file describing nothing fails every export.
      *
      * @param  string|null  $audience
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
      * @return array<string, mixed>
      *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      */
-    public function assemble(?string $audience = null): array
+    public function assemble(?string $audience = null, ?ApiVersion $version = null): array
     {
         $this->enums->reset();
         $this->definedSchemas->reset();
 
-        $audience = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
-        $routes   = $this->routes->collect($this->audiences->exportedAudiences($audience));
-        $servers  = $this->audiences->serversFor($audience);
-        $paths    = $this->pathBuilder->build($routes->in($audience), $this->descriptions->for($audience, $routes), $audience, $servers);
+        $audience  = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
+        $routes    = $this->routes->collect($this->audiences->exportedAudiences($audience));
+        $versioner = $version === null ? null : Container::getInstance()->make(DocumentVersioner::class, ['version' => $version]);
+        $served    = $versioner?->served($routes->in($audience)) ?? $routes->in($audience);
+        $servers   = $this->audiences->serversFor($audience);
+        $paths     = $this->pathBuilder->build($served, $this->descriptions->for($audience, $routes), $audience, $servers);
 
         $document = [
             'openapi' => self::OPENAPI_VERSION,
@@ -182,8 +191,19 @@ final readonly class OpenApiAssembler
             $document['x-tagGroups'] = $tagGroups;
         }
 
+        if ($versioner === null) {
+            $document = $this->pruneSchemas($document);
+        } else {
+
+            $operations = (new DocumentedRoutes([$audience => $served], $routes->operationIdsEnabled))->operations($audience);
+
+            $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
+            $document = $versioner->describe($this->pruneSchemas($document), $routes->in($audience));
+        }
+
         $this->exampleFiles->assert($routes);
 
+        /** @var array<string, mixed> $document */
         return $this->schemaObjects->normalise($document);
     }
 
@@ -232,8 +252,8 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Build the components block, pruning the schemas, examples and security
-     * schemes to those the paths reach.
+     * Build the components block, its examples and security schemes reduced to
+     * those the paths reach.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $paths
      * @return array<string, mixed>
@@ -335,8 +355,8 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Build the schemas block, reduced to those reachable from the paths and
-     * sorted by name, so its order follows no configuration or build order.
+     * Build the schemas block of every resource, filter, envelope, error,
+     * defined and enum schema.
      *
      * Resource and filter schemas are built first so their enum references are
      * registered.
@@ -364,7 +384,7 @@ final readonly class OpenApiAssembler
         $filterSchemas  = $this->filterBuilder->build($reserved);
         $definedSchemas = $this->definedSchemaBuilder->build($this->definedSchemas->classes(), $this->enums->classes(), $reserved);
 
-        $schemas = array_replace(
+        return array_replace(
             $resourceSchemas,
             $filterSchemas,
             $envelopeSchemas,
@@ -372,12 +392,30 @@ final readonly class OpenApiAssembler
             $definedSchemas,
             $this->enumBuilder->build($this->enums->classes(), $reserved),
         );
+    }
 
-        $schemas = $this->reachability->reachable($schemas, $paths, $this->sharedSchemaNames());
+    /**
+     * Reduce the document's schemas to those its paths reach and sort them by
+     * name, so their order follows no configuration or build order.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     */
+    private function pruneSchemas(array $document): array
+    {
+        /** @var array<string, mixed> $components */
+        $components = $document['components'];
+
+        /** @var array<string, array<string, mixed>> $schemas */
+        $schemas = $components['schemas'];
+        $schemas = $this->reachability->reachable($schemas, is_array($document['paths']) ? $document['paths'] : [], $this->sharedSchemaNames());
 
         ksort($schemas, SORT_STRING);
 
-        return $schemas;
+        $components['schemas']  = $schemas;
+        $document['components'] = $components;
+
+        return $document;
     }
 
     /**

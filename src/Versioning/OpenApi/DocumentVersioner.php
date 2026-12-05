@@ -1,0 +1,385 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace SineMacula\ApiToolkit\Versioning\OpenApi;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Container\Container;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
+use SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException;
+use SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException;
+use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
+use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
+use SineMacula\ApiToolkit\Versioning\NegotiatedRoutes;
+use SineMacula\ApiToolkit\Versioning\VersionChange;
+
+/**
+ * Fits an audience's OpenAPI document to one API version.
+ *
+ * The operations the version no longer serves are left out and every newer
+ * change's document hook runs, newest first; the negotiation and the published
+ * versions are documented afterwards, so no hook reshapes them.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ *
+ * @internal
+ */
+final readonly class DocumentVersioner
+{
+    /** The path prefix under which header components are referenced */
+    private const string HEADER_REF_PREFIX = '#/components/headers/';
+
+    /**
+     * Constructor.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion  $version
+     * @param  \Illuminate\Contracts\Container\Container  $container
+     * @param  \SineMacula\ApiToolkit\Versioning\NegotiatedRoutes  $negotiated
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder  $errors
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder  $examples
+     */
+    public function __construct(
+
+        /** The version the document is fitted to */
+        private ApiVersion $version,
+
+        /** The container resolving the changes and the pin resolver */
+        private Container $container,
+
+        /** The routes that negotiate a version */
+        private NegotiatedRoutes $negotiated,
+
+        /** The builder of the negotiation refusals and their envelopes */
+        private ErrorResponseBuilder $errors,
+
+        /** The builder of the refusals' error examples */
+        private ErrorExampleBuilder $examples,
+    ) {}
+
+    /**
+     * List the routes whose operations the version still serves.
+     *
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
+     * @return list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>
+     */
+    public function served(array $routes): array
+    {
+        $removed = [];
+
+        foreach (VersioningSettings::registry()->changesThrough($this->version) as $change) {
+            array_push($removed, ...$this->change($change)->removesOperations());
+        }
+
+        return array_values(array_filter($routes, static fn (DocumentedRoute $route): bool => array_intersect(self::names($route), $removed) === []));
+    }
+
+    /**
+     * Run the document hook of every change newer than the version, newest
+     * first.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
+     * @return array<array-key, mixed>
+     */
+    public function downgrade(array $document, array $operations): array
+    {
+        $versioned = new VersionedDocument($document, $this->index($operations));
+
+        foreach (array_reverse(VersioningSettings::registry()->changesAfter($this->version)) as $change) {
+            $this->change($change)->downgradeOpenApi($versioned);
+        }
+
+        return $versioned->toArray();
+    }
+
+    /**
+     * Document the version header on every operation that negotiates one, its
+     * responses describing the version and the negotiation refusals.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
+     * @return array<array-key, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    public function negotiate(array $document, array $operations): array
+    {
+        $negotiating = $this->negotiating(is_array($document['paths'] ?? null) ? $document['paths'] : [], $operations);
+
+        if ($negotiating === []) {
+            return $document;
+        }
+
+        $required = !$this->container->bound(ResolvesPinnedApiVersion::class) && VersioningSettings::fallback() === null;
+        $headers  = $this->headers();
+
+        foreach ($negotiating as [$path, $verb, $operation]) {
+            $document['paths'][$path][$verb] = $this->negotiation($operation, $required, array_keys($headers));
+        }
+
+        return $this->withComponents($document, $headers);
+    }
+
+    /**
+     * Describe the version in the document's info, and list every published
+     * version with the changes it introduced that concern the audience.
+     *
+     * A change concerns the audience when it names no operation or resource, an
+     * operation the audience documents, or a resource the document holds.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
+     * @return array<array-key, mixed>
+     */
+    public function describe(array $document, array $routes): array
+    {
+        $info = is_array($document['info'] ?? null) ? $document['info'] : [];
+
+        $info['version'] = $this->version->date;
+
+        if ($this->version->deprecatedAt !== null) {
+            $info['x-api-version-deprecated-at'] = $this->version->deprecatedAt;
+        }
+
+        if ($this->version->sunsetAt !== null) {
+            $info['x-api-version-sunset-at'] = $this->version->sunsetAt;
+        }
+
+        $schemas = is_array($document['components']['schemas'] ?? null) ? array_keys($document['components']['schemas']) : [];
+        $names   = [VersionChange::EVERY_OPERATION, ...array_merge(...array_map(self::names(...), $routes))];
+
+        $document['info']           = $info;
+        $document['x-api-versions'] = [];
+
+        foreach (array_reverse(VersioningSettings::registry()->all()) as $published) {
+
+            $changes = array_map($this->change(...), $published->changes);
+
+            $document['x-api-versions'][] = [
+                'version'       => $published->date,
+                'status'        => $published->status()->value,
+                'deprecated_at' => $published->deprecatedAt,
+                'sunset_at'     => $published->sunsetAt,
+                'guide'         => $published->guide,
+                'changes'       => array_values(array_map(
+                    static fn (VersionChange $change): array => ['description' => $change->description()],
+                    array_filter($changes, static fn (VersionChange $change): bool => self::concerns($change, $names, $schemas)),
+                )),
+            ];
+        }
+
+        return $document;
+    }
+
+    /**
+     * List the path, verb and body of each documented operation whose route
+     * negotiates a version.
+     *
+     * @param  array<array-key, mixed>  $paths
+     * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
+     * @return list<array{string, string, array<array-key, mixed>}>
+     */
+    private function negotiating(array $paths, array $operations): array
+    {
+        $negotiating = [];
+
+        foreach ($operations as $path => $verbs) {
+            foreach ($verbs as $verb => $route) {
+
+                $operation = $paths[$path][$verb] ?? null;
+
+                if (!is_array($operation) || !$this->negotiated->includes($route->route)) {
+                    continue;
+                }
+
+                $negotiating[] = [$path, $verb, $operation];
+            }
+        }
+
+        return $negotiating;
+    }
+
+    /**
+     * Document the negotiation on one operation.
+     *
+     * @param  array<array-key, mixed>  $operation
+     * @param  bool  $required
+     * @param  list<string>  $headers
+     * @return array<array-key, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    private function negotiation(array $operation, bool $required, array $headers): array
+    {
+        $references = array_combine($headers, array_map(static fn (string $name): array => ['$ref' => self::HEADER_REF_PREFIX . $name], $headers));
+        $responses  = is_array($operation['responses'] ?? null) ? $operation['responses'] : [];
+
+        foreach ($responses as $status => $response) {
+
+            if (!is_array($response)) {
+                continue;
+            }
+
+            $responses[$status]['headers'] = (is_array($response['headers'] ?? null) ? $response['headers'] : []) + $references;
+        }
+
+        $refusals = [
+            ...$required ? [ApiVersionRequiredException::class] : [],
+            UnsupportedApiVersionException::class,
+            RetiredApiVersionException::class,
+        ];
+
+        $operation['parameters'] = [
+            ...is_array($operation['parameters'] ?? null) ? $operation['parameters'] : [],
+            [
+                'name'     => VersioningSettings::header(),
+                'in'       => 'header',
+                'required' => $required,
+                'schema'   => ['type' => 'string', 'const' => $this->version->date],
+            ],
+        ];
+
+        $operation['responses'] = $this->errors->merge($responses, $refusals);
+
+        return $operation;
+    }
+
+    /**
+     * Add the version's header components, and the error envelopes and examples
+     * of the refusals the operations now reference.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @param  array<string, array<string, mixed>>  $headers
+     * @return array<array-key, mixed>
+     */
+    private function withComponents(array $document, array $headers): array
+    {
+        /** @var array<string, array<string, array<string, mixed>>> $paths */
+        $paths      = $document['paths'];
+        $components = is_array($document['components'] ?? null) ? $document['components'] : [];
+        $schemas    = is_array($components['schemas'] ?? null) ? $components['schemas'] : [];
+        $examples   = is_array($components['examples'] ?? null) ? $components['examples'] : [];
+
+        $components['schemas']  = $schemas + $this->errors->buildEnvelopeSchemas($paths);
+        $components['examples'] = array_replace($this->examples->build($paths), $examples);
+        $components['headers']  = [...is_array($components['headers'] ?? null) ? $components['headers'] : [], ...$headers];
+
+        $document['components'] = $components;
+
+        return $document;
+    }
+
+    /**
+     * Build the headers a response in the version carries, keyed by name.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function headers(): array
+    {
+        $headers = [
+            VersioningSettings::header() => self::header('The API version the response is in.', $this->version->date),
+        ];
+
+        if ($this->version->deprecatedAt !== null) {
+            $headers['Deprecation'] = self::header(
+                'The date the API version is deprecated from, as @ and its Unix time.',
+                '@' . CarbonImmutable::parse($this->version->deprecatedAt, 'UTC')->getTimestamp(),
+            );
+        }
+
+        if ($this->version->sunsetAt !== null) {
+            $headers['Sunset'] = self::header('The date the API version stops being served.', CarbonImmutable::parse($this->version->sunsetAt, 'UTC')->toRfc7231String());
+        }
+
+        if ($this->version->deprecatedAt !== null && $this->version->guide !== null) {
+            $headers['Link'] = self::header(sprintf('Links the guide to migrating off the API version as <%s>; rel="deprecation", beside any other link.', $this->version->guide));
+        }
+
+        return $headers;
+    }
+
+    /**
+     * Build a header component, its value fixed when given.
+     *
+     * @param  string  $description
+     * @param  string|null  $value
+     * @return array<string, mixed>
+     */
+    private static function header(string $description, ?string $value = null): array
+    {
+        return [
+            'description' => $description,
+            'schema'      => $value === null ? ['type' => 'string'] : ['type' => 'string', 'const' => $value],
+        ];
+    }
+
+    /**
+     * Index the path and verb of each operation by its route name and its
+     * Controller@action.
+     *
+     * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
+     * @return array<string, list<array{string, string}>>
+     */
+    private function index(array $operations): array
+    {
+        $index = [];
+
+        foreach ($operations as $path => $verbs) {
+            foreach ($verbs as $verb => $route) {
+                foreach (self::names($route) as $name) {
+                    $index[$name][] = [$path, $verb];
+                }
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * Determine whether a change concerns the audience.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
+     * @param  list<string>  $names
+     * @param  list<array-key>  $schemas
+     * @return bool
+     */
+    private static function concerns(VersionChange $change, array $names, array $schemas): bool
+    {
+        $operations = [...$change->operations(), ...$change->removesOperations()];
+        $resources  = array_map(SchemaComponentName::fromResource(...), $change->schemas());
+
+        return ($operations === [] && $resources === [])
+            || array_intersect($operations, $names)  !== []
+            || array_intersect($resources, $schemas) !== [];
+    }
+
+    /**
+     * Return the names a route's operations go by: its route name, if any, and
+     * its Controller@action.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
+     * @return list<string>
+     */
+    private static function names(DocumentedRoute $route): array
+    {
+        return array_values(array_filter([$route->route->getName(), ltrim($route->route->getActionName(), '\\')], is_string(...)));
+    }
+
+    /**
+     * Resolve a change.
+     *
+     * @param  class-string<\SineMacula\ApiToolkit\Versioning\VersionChange>  $change
+     * @return \SineMacula\ApiToolkit\Versioning\VersionChange
+     */
+    private function change(string $change): VersionChange
+    {
+        return $this->container->make($change);
+    }
+}

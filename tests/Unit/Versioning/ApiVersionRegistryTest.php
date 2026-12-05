@@ -7,6 +7,7 @@ namespace Tests\Unit\Versioning;
 use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use Tests\Concerns\AssertsRefusedSettings;
 use Tests\Fixtures\Versioning\AbstractFieldChange;
@@ -273,13 +274,38 @@ final class ApiVersionRegistryTest extends TestCase
     }
 
     /**
-     * Test that an empty registry publishes no version.
+     * Test that every version is listed oldest first, and the latest is the
+     * newest a client can select, staged and retired ones passed over.
+     *
+     * @return void
+     */
+    public function testLatestVersionIsTheNewestSelectableOne(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+
+        $registry = ApiVersionRegistry::from([
+            ['date' => '2026-01-01'],
+            ['date' => '2026-06-01'],
+            ['date' => '2027-01-01', 'retired' => true],
+            ['date' => '2028-01-01'],
+        ]);
+
+        self::assertSame(['2026-01-01', '2026-06-01', '2027-01-01', '2028-01-01'], array_map(static fn (ApiVersion $version): string => $version->date, $registry->all()));
+        self::assertSame('2026-06-01', $registry->latest()?->date);
+    }
+
+    /**
+     * Test that an empty registry publishes no version, and so none is latest.
      *
      * @return void
      */
     public function testEmptyRegistryPublishesNoVersion(): void
     {
-        self::assertNull(ApiVersionRegistry::from([])->find('2026-01-01'));
+        $registry = ApiVersionRegistry::from([]);
+
+        self::assertNull($registry->find('2026-01-01'));
+        self::assertSame([], $registry->all());
+        self::assertNull($registry->latest());
     }
 
     /**

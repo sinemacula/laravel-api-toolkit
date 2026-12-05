@@ -1,0 +1,424 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Tests\Unit\Versioning\OpenApi;
+
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
+use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Config\VersioningSettings;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathForm;
+use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
+use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
+use SineMacula\ApiToolkit\Versioning\VersionChange;
+use Tests\Fixtures\Controllers\TestingController;
+use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\Versioning\DowngradeUserFullName;
+use Tests\Fixtures\Versioning\RemoveLegacyReports;
+use Tests\Fixtures\Versioning\RenameUserFullName;
+use Tests\Fixtures\Versioning\RenameUserName;
+use Tests\Fixtures\Versioning\ScriptedChange;
+use Tests\TestCase;
+
+/**
+ * Tests for fitting an OpenAPI document to an API version.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ *
+ * @internal
+ */
+#[CoversClass(DocumentVersioner::class)]
+final class DocumentVersionerTest extends TestCase
+{
+    /** @var array<string, mixed> A server error answering with its example */
+    private const array SERVER_ERROR = [
+        'description' => 'An unexpected server error occurred.',
+        'content'     => ['application/json' => [
+            'schema'   => ['$ref' => '#/components/schemas/Error10001'],
+            'examples' => ['Error10001' => ['$ref' => '#/components/examples/Error10001']],
+        ]],
+    ];
+
+    /** @var list<string> The names each document hook saw the user schema's properties under */
+    private array $seen = [];
+
+    /**
+     * Publish a deprecated version, a version removing the legacy reports, one
+     * renaming the user's name, and a staged one.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+
+        Config::set('api-toolkit.versioning.versions', [
+            ['date' => '2025-06-01', 'retired' => true],
+            ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01', 'guide' => 'https://example.com/migrating'],
+            ['date' => '2026-06-01', 'changes' => [RemoveLegacyReports::class, ScriptedChange::class]],
+            ['date' => '2027-01-01', 'changes' => [DowngradeUserFullName::class, RenameUserFullName::class], 'guide' => 'https://example.com/2027'],
+            ['date' => '2028-01-01', 'changes' => [RenameUserName::class]],
+        ]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: function (VersionedDocument $document): void {
+            $this->seen[] = implode(',', array_keys((array) ((array) ((array) $document->toArray()['components'])['schemas'])['FilterableUser']['properties']));
+
+            $document->operation('users.index', static fn (array $operation): array => [...$operation, 'deprecated' => true]);
+            $document->operation(PathFixtureController::class . '@index', static fn (array $operation): array => [...$operation, 'summary' => 'Users']);
+        }));
+    }
+
+    /**
+     * Test that an operation is served until a change at or before the version
+     * removes it, by route name or Controller@action.
+     *
+     * @return void
+     */
+    public function testRemovedOperationsAreNotServedFromTheirVersion(): void
+    {
+        $prefixed = '\\' . TestingController::class . '@legacy';
+        $routes   = [
+            $this->documented('/users', [PathFixtureController::class, 'index'], 'users.index'),
+            $this->documented('/reports/legacy', static fn (): string => 'legacy', 'reports.legacy'),
+            $this->documented('/reports/archive', [TestingController::class, 'legacy']),
+            $this->documented('/reports/old', ['uses' => $prefixed, 'controller' => $prefixed]),
+            $this->documented('/users/{user}', [PathFixtureController::class, 'show'], 'users.show'),
+        ];
+
+        self::assertSame($routes, $this->versioner('2026-01-01')->served($routes));
+        self::assertSame([$routes[0], $routes[4]], $this->versioner('2026-06-01')->served($routes));
+        self::assertSame([$routes[0], $routes[4]], $this->versioner('2027-01-01')->served($routes));
+    }
+
+    /**
+     * Test that every newer change's document hook runs newest first, each
+     * finding the operations it names by route name or Controller@action.
+     *
+     * @return void
+     */
+    public function testNewerChangesDowngradeTheDocumentNewestFirst(): void
+    {
+        $index    = $this->documented('/users', [PathFixtureController::class, 'index'], 'users.index');
+        $document = [
+            'paths'      => ['/users' => ['get' => ['tags' => ['User']]]],
+            'components' => ['schemas' => ['FilterableUser' => ['properties' => ['id' => [], 'name' => []], 'required' => ['id', 'name']]]],
+        ];
+
+        $older = $this->versioner('2026-01-01')->downgrade($document, ['/users' => ['get' => $index]]);
+
+        self::assertSame(['id,full_name'], $this->seen);
+        self::assertSame(['/users' => ['get' => ['tags' => ['User'], 'deprecated' => true, 'summary' => 'Users']]], $older['paths']);
+        self::assertSame(['id', 'full_name'], $older['components']['schemas']['FilterableUser']['required']);
+        self::assertSame($document, $this->versioner('2027-01-01')->downgrade($document, ['/users' => ['get' => $index]]));
+        self::assertSame(['id,full_name'], $this->seen);
+    }
+
+    /**
+     * Test that each operation in the versioned group requires the version
+     * header, fixed to the version, and documents the version on its responses
+     * beside the negotiation refusals, while the others are left alone.
+     *
+     * @return void
+     */
+    public function testNegotiatingOperationsDocumentTheVersionAndItsRefusals(): void
+    {
+        $up       = ['responses' => [200 => ['description' => 'Up.']]];
+        $document = $this->versioner('2027-01-01')->negotiate([
+            'paths' => [
+                '/users' => ['post' => $up, 'get' => [
+                    'parameters' => [['name' => 'page', 'in' => 'query']],
+                    'responses'  => [
+                        200 => ['description' => 'OK.', 'headers' => ['ETag' => ['$ref' => '#/components/headers/ETag']]],
+                        204 => 'Malformed.',
+                        500 => self::SERVER_ERROR,
+                    ],
+                ]],
+                '/users/{user}' => ['get' => ['responses' => []]],
+                '/up'           => ['get' => $up],
+            ],
+            'components' => [
+                'schemas'  => ['Error10001' => ['description' => 'Kept.']],
+                'examples' => ['Error10001' => ['summary' => 'Kept.']],
+                'headers'  => ['ETag' => ['description' => 'The tag.']],
+            ],
+        ], $this->operations());
+
+        $operation = $document['paths']['/users']['get'];
+        $version   = ['Api-Version' => ['$ref' => '#/components/headers/Api-Version']];
+        $refusals  = [['$ref' => '#/components/schemas/Error10202'], ['$ref' => '#/components/schemas/Error10203']];
+
+        self::assertSame([
+            ['name' => 'page', 'in' => 'query'],
+            ['name' => 'Api-Version', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => '2027-01-01']],
+        ], $operation['parameters']);
+        self::assertSame([200, 204, 400, 410, 500], self::keys($operation['responses']));
+        self::assertSame('Malformed.', $operation['responses'][204]);
+        self::assertSame(['ETag' => ['$ref' => '#/components/headers/ETag'], ...$version], $operation['responses'][200]['headers']);
+        self::assertSame([...self::SERVER_ERROR, 'headers' => $version], $operation['responses'][500]);
+        self::assertSame(['$ref' => '#/components/schemas/Error10204'], $operation['responses'][410]['content']['application/json']['schema']);
+        self::assertSame(['oneOf' => $refusals], $operation['responses'][400]['content']['application/json']['schema']);
+        self::assertNull($operation['responses'][400]['headers'] ?? null);
+        self::assertSame($operation['parameters'][1], $document['paths']['/users/{user}']['get']['parameters'][0]);
+        self::assertSame($up, $document['paths']['/users']['post']);
+        self::assertSame(['get' => $up], $document['paths']['/up']);
+
+        $components = $document['components'];
+
+        self::assertSame(['Error10001', 'Error10202', 'Error10203', 'Error10204'], self::keys($components['schemas']));
+        self::assertSame(['description' => 'Kept.'], $components['schemas']['Error10001']);
+        self::assertSame(['Error10001', 'Error10202', 'Error10203', 'Error10204'], self::keys($components['examples']));
+        self::assertSame(['summary' => 'Kept.'], $components['examples']['Error10001']);
+        self::assertSame(['ETag' => ['description' => 'The tag.'], 'Api-Version' => [
+            'description' => 'The API version the response is in.',
+            'schema'      => ['type' => 'string', 'const' => '2027-01-01'],
+        ]], $components['headers']);
+    }
+
+    /**
+     * Test that the version header is optional, and no request refused for the
+     * want of one, when a fallback is configured or a pin resolver bound.
+     *
+     * @return void
+     */
+    public function testVersionHeaderIsOptionalWithAFallbackOrAPinResolver(): void
+    {
+        Config::set('api-toolkit.versioning.fallback', '2026-01-01');
+
+        self::assertSame([false, ['Error10203']], $this->headerRequirement());
+
+        Config::set('api-toolkit.versioning.fallback', null);
+
+        $this->app?->instance(ResolvesPinnedApiVersion::class, new class implements ResolvesPinnedApiVersion {
+            /**
+             * Resolve no pinned version.
+             *
+             * @param  \Illuminate\Http\Request  $request
+             * @return string|null
+             */
+            #[\Override]
+            public function resolve(Request $request): ?string
+            {
+                return null;
+            }
+        });
+
+        self::assertSame([false, ['Error10203']], $this->headerRequirement());
+    }
+
+    /**
+     * Test that a deprecated version's responses document its deprecation,
+     * sunset and migration guide headers.
+     *
+     * @return void
+     */
+    public function testDeprecatedVersionDocumentsItsLifecycleHeaders(): void
+    {
+        $document = $this->versioner('2026-01-01')->negotiate(['paths' => ['/users' => ['get' => ['responses' => [200 => ['description' => 'OK.']]]]]], $this->operations());
+
+        self::assertSame(['Api-Version', 'Deprecation', 'Sunset', 'Link'], self::keys($document['paths']['/users']['get']['responses'][200]['headers']));
+        self::assertSame([
+            'Api-Version' => ['description' => 'The API version the response is in.', 'schema' => ['type' => 'string', 'const' => '2026-01-01']],
+            'Deprecation' => [
+                'description' => 'The date the API version is deprecated from, as @ and its Unix time.',
+                'schema'      => ['type' => 'string', 'const' => '@1798761600'],
+            ],
+            'Sunset' => ['description' => 'The date the API version stops being served.', 'schema' => ['type' => 'string', 'const' => 'Wed, 01 Dec 2027 00:00:00 GMT']],
+            'Link'   => [
+                'description' => 'Links the guide to migrating off the API version as <https://example.com/migrating>; rel="deprecation", beside any other link.',
+                'schema'      => ['type' => 'string'],
+            ],
+        ], $document['components']['headers']);
+    }
+
+    /**
+     * Test that a document whose operations negotiate no version, or which has
+     * no operations or no paths at all, is left as it is.
+     *
+     * @return void
+     */
+    public function testDocumentWithoutNegotiatingOperationsIsLeftAlone(): void
+    {
+        $document = ['paths' => ['/up' => ['get' => ['responses' => [200 => ['description' => 'Up.']]]]], 'components' => ['schemas' => []]];
+        $empty    = ['paths' => (object) [], 'components' => ['schemas' => []]];
+
+        self::assertSame($document, $this->versioner('2027-01-01')->negotiate($document, $this->operations()));
+        self::assertSame($empty, $this->versioner('2027-01-01')->negotiate($empty, []));
+        self::assertSame(['openapi' => '3.1.0'], $this->versioner('2027-01-01')->negotiate(['openapi' => '3.1.0'], []));
+    }
+
+    /**
+     * Test that the info names the version and its lifecycle, and every
+     * published version is listed newest first with its status, lifecycle and
+     * the changes it introduced.
+     *
+     * @return void
+     */
+    public function testDocumentDescribesEveryPublishedVersion(): void
+    {
+        $routes = [
+            $this->documented('/users', [PathFixtureController::class, 'store'], 'users.store'),
+            $this->documented('/reports/legacy', static fn (): string => 'legacy', 'reports.legacy'),
+        ];
+        $document = $this->versioner('2026-01-01')->describe(['info' => ['title' => 'Example API', 'version' => '1.0.0'], 'components' => ['schemas' => []]], $routes);
+
+        self::assertSame([
+            'title'                       => 'Example API',
+            'version'                     => '2026-01-01',
+            'x-api-version-deprecated-at' => '2027-01-01',
+            'x-api-version-sunset-at'     => '2027-12-01',
+        ], $document['info']);
+        self::assertSame([
+            ['version' => '2028-01-01', 'status' => 'staged', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => [
+                ['description' => 'The user name field is renamed to full_name.'],
+            ]],
+            ['version' => '2027-01-01', 'status' => 'supported', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => 'https://example.com/2027', 'changes' => [
+                ['description' => 'The user full_name field is renamed to name wherever a user is rendered.'],
+                ['description' => 'The user full_name field is renamed to name.'],
+            ]],
+            ['version' => '2026-06-01', 'status' => 'supported', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => [
+                ['description' => 'The legacy report operations are removed.'],
+                ['description' => 'A change scripted by the test.'],
+            ]],
+            [
+                'version'       => '2026-01-01',
+                'status'        => 'deprecated',
+                'deprecated_at' => '2027-01-01',
+                'sunset_at'     => '2027-12-01',
+                'guide'         => 'https://example.com/migrating',
+                'changes'       => [],
+            ],
+            ['version' => '2025-06-01', 'status' => 'retired', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => []],
+        ], $document['x-api-versions']);
+
+        self::assertSame(['version' => '2027-01-01'], $this->versioner('2027-01-01')->describe([], [])['info']);
+    }
+
+    /**
+     * Test that a version lists only the changes concerning the audience: those
+     * naming nothing, an operation it documents, or a resource it holds.
+     *
+     * @return void
+     */
+    public function testListedChangesAreThoseConcerningTheAudience(): void
+    {
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange([VersionChange::EVERY_OPERATION]));
+
+        $index    = $this->documented('/users', [PathFixtureController::class, 'index'], 'users.index');
+        $archive  = $this->documented('/reports/archive', [TestingController::class, 'legacy']);
+        $staged   = ['The user name field is renamed to full_name.'];
+        $scripts  = ['A change scripted by the test.'];
+        $rendered = 'The user full_name field is renamed to name wherever a user is rendered.';
+
+        self::assertSame([$staged, [], $scripts, [], []], $this->listedChanges([], ['Post' => []]));
+        self::assertSame([$staged, ['The user full_name field is renamed to name.'], $scripts, [], []], $this->listedChanges([$index], []));
+        self::assertSame([$staged, [$rendered], $scripts, [], []], $this->listedChanges([], ['FilterableUser' => []]));
+        self::assertSame([$staged, [], ['The legacy report operations are removed.', ...$scripts], [], []], $this->listedChanges([$archive], ['Post' => []]));
+    }
+
+    /**
+     * List the descriptions of the changes each published version lists, newest
+     * first, for an audience documenting the routes and schemas.
+     *
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
+     * @param  array<string, mixed>  $schemas
+     * @return list<array<array-key, string>>
+     */
+    private function listedChanges(array $routes, array $schemas): array
+    {
+        /** @var list<array{changes: array<array-key, array{description: string}>}> $versions */
+        $versions = $this->versioner('2026-01-01')->describe(['components' => ['schemas' => $schemas]], $routes)['x-api-versions'];
+
+        return array_map(
+            static fn (array $version): array => array_map(static fn (array $change): string => $change['description'], $version['changes']),
+            $versions,
+        );
+    }
+
+    /**
+     * Read whether the version header is required and the refusals answering
+     * 400 when the document is fitted to the version.
+     *
+     * @return array{mixed, list<array-key>}
+     */
+    private function headerRequirement(): array
+    {
+        $operation = $this->versioner('2027-01-01')->negotiate(['paths' => ['/users' => ['get' => ['responses' => []]]]], $this->operations())['paths']['/users']['get'];
+
+        return [$operation['parameters'][0]['required'], self::keys($operation['responses'][400]['content']['application/json']['examples'])];
+    }
+
+    /**
+     * Read the keys of a value asserted to be an array.
+     *
+     * @param  mixed  $value
+     * @return list<array-key>
+     */
+    private static function keys(mixed $value): array
+    {
+        self::assertIsArray($value);
+
+        return array_keys($value);
+    }
+
+    /**
+     * Map the users index and show in the api group, and a users import and the
+     * health check outside it, by path and verb.
+     *
+     * @return array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>
+     */
+    private function operations(): array
+    {
+        return [
+            '/users' => [
+                'post' => $this->documented('/users', static fn (): string => 'imported', 'users.import', []),
+                'get'  => $this->documented('/users', [PathFixtureController::class, 'index'], 'users.index'),
+            ],
+            '/users/{user}' => ['get' => $this->documented('/users/{user}', [PathFixtureController::class, 'show'], 'users.show')],
+            '/up'           => ['get' => $this->documented('/up', static fn (): string => 'up', 'up', [])],
+        ];
+    }
+
+    /**
+     * Build a documented GET route.
+     *
+     * @param  string  $path
+     * @param  array<array-key, string>|\Closure(): string  $action
+     * @param  string|null  $name
+     * @param  list<string>  $middleware
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
+     */
+    private function documented(string $path, array|\Closure $action, ?string $name = null, array $middleware = ['api']): DocumentedRoute
+    {
+        $route = (new Route(['GET'], $path, $action))->middleware($middleware);
+
+        if ($name !== null) {
+            $route->name($name);
+        }
+
+        return new DocumentedRoute($route, null, '', new RoutePathForm($path, [], [], true), ['get'], null, 'Users', [], null, false, $path, null);
+    }
+
+    /**
+     * Build the versioner fitting a document to the given version.
+     *
+     * @param  string  $date
+     * @return \SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner
+     */
+    private function versioner(string $date): DocumentVersioner
+    {
+        $versioner = $this->app?->make(DocumentVersioner::class, ['version' => VersioningSettings::registry()->get($date)]);
+
+        assert($versioner instanceof DocumentVersioner);
+
+        return $versioner;
+    }
+}

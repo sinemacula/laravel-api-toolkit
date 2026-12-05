@@ -6,6 +6,7 @@ namespace Tests\Unit\OpenApi;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Enums\Capability;
@@ -26,6 +27,7 @@ use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\OpenApi\ExportResult;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorCatalogueReader;
@@ -60,10 +62,13 @@ use SineMacula\ApiToolkit\Repositories\Concerns\ColumnLiteral;
 use SineMacula\ApiToolkit\Repositories\Criteria\OperatorRegistry;
 use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Concerns\InteractsWithNonPublicMembers;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\OpenApi\ContactController;
 use Tests\Fixtures\OpenApi\InternalOnlyTagController;
 use Tests\Fixtures\OpenApi\PathExampleController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
@@ -72,6 +77,7 @@ use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -342,6 +348,56 @@ final class ExportOpenApiComponentsTest extends TestCase
     }
 
     /**
+     * Test that the API version is in effect throughout an export, so a field
+     * required from a version is required in its document and newer ones, and
+     * none is in effect afterwards.
+     *
+     * @return void
+     */
+    public function testApiVersionIsInEffectThroughoutTheExport(): void
+    {
+        $hooked = [];
+
+        $this->publishVersions(static function () use (&$hooked): void {
+            $hooked[] = ApiVersion::current()->date;
+        });
+
+        $required = fn (string $version): mixed => $this->export(apiVersion: $version)
+            ->document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required'];
+
+        self::assertSame(['name'], $required('2026-01-01'));
+        self::assertSame(['name', 'phone'], $required('2027-01-01'));
+        self::assertSame(['2026-01-01'], $hooked);
+        self::assertNull(ApiVersion::find());
+    }
+
+    /**
+     * Test that an example the downgraded document no longer matches fails the
+     * export, naming the version as well as the example.
+     *
+     * @return void
+     */
+    public function testExampleMismatchNamesTheApiVersion(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('contacts.store', static function (array $operation): array {
+                $operation['requestBody']['content']['application/json']['examples'] = ['Numbered' => ['value' => ['name' => 1]]];
+
+                return $operation;
+            });
+        });
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            'In the API version [2026-01-01] document: The declared example [Numbered] for POST /contacts request body in the [public] audience'
+                . ' does not match its schema at /name: The data (integer) must match the type: string',
+            '/',
+        ) . '$/');
+
+        $this->export(apiVersion: '2026-01-01');
+    }
+
+    /**
      * Declare a public and an internal audience with their routes.
      *
      * @return void
@@ -360,6 +416,21 @@ final class ExportOpenApiComponentsTest extends TestCase
     }
 
     /**
+     * Publish a version, and a newer one whose change runs the given document
+     * hook, beside a route accepting a contact whose phone the newer requires.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument): void  $onDocument
+     * @return void
+     */
+    private function publishVersions(\Closure $onDocument): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [ScriptedChange::class]]]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: $onDocument));
+        $this->router()->post('contacts', [ContactController::class, 'store'])->name('contacts.store');
+    }
+
+    /**
      * Resolve the application router.
      *
      * @return \Illuminate\Routing\Router
@@ -372,13 +443,15 @@ final class ExportOpenApiComponentsTest extends TestCase
     }
 
     /**
-     * Run the use case for the audience against real builders.
+     * Run the use case for the audience, at the API version if any, against
+     * real builders.
      *
      * @param  string|null  $audience
      * @param  array<class-string, class-string>  $resourceMap
+     * @param  string|null  $apiVersion
      * @return \SineMacula\ApiToolkit\OpenApi\ExportResult
      */
-    private function export(?string $audience = null, array $resourceMap = self::RESOURCE_MAP): ExportResult
+    private function export(?string $audience = null, array $resourceMap = self::RESOURCE_MAP, ?string $apiVersion = null): ExportResult
     {
         $catalogue = $this->makeCatalogue($resourceMap);
 
@@ -444,7 +517,7 @@ final class ExportOpenApiComponentsTest extends TestCase
             ),
         );
 
-        return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience);
+        return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience, $apiVersion);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Schema;
 
 use Illuminate\Contracts\Validation\ParameterizedRule;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeWith;
@@ -17,6 +18,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
 use Tests\Fixtures\Enums\DocumentFormat;
 use Tests\Fixtures\Enums\Escaped;
 use Tests\Fixtures\Enums\Magnitude;
@@ -86,6 +89,28 @@ final class RuleNormaliserTest extends TestCase
     public function testEnumObjectExpandsToEnumClassToken(): void
     {
         self::assertSame(['enum-class:' . UserStatus::class], (new RuleNormaliser)->normalise([Rule::enum(UserStatus::class)]));
+    }
+
+    /**
+     * Test that a field required from an API version is required in the
+     * documents of that version and every newer one, and optional before.
+     *
+     * @return void
+     */
+    public function testRequiredFromVersionFollowsTheVersionInEffect(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01'], ['date' => '2028-01-01']]);
+
+        $rules      = [new RequiredFromVersion('2027-01-01'), 'string'];
+        $normaliser = new RuleNormaliser;
+
+        self::assertSame(['string'], ApiVersion::using('2026-01-01', static fn (): array => $normaliser->normalise($rules)));
+        self::assertSame(['required', 'string'], ApiVersion::using('2027-01-01', static fn (): array => $normaliser->normalise($rules)));
+        self::assertSame(['required'], ApiVersion::using('2028-01-01', static fn (): array => $normaliser->normalise(new RequiredFromVersion('2027-01-01'))));
+
+        $this->expectException(\LogicException::class);
+
+        $normaliser->normalise($rules);
     }
 
     /**

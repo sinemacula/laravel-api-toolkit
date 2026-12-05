@@ -1378,8 +1378,6 @@ eventually consistent, a retry can miss a response just kept and run again.
 
 ### API Versioning
 
-> In progress: per-version OpenAPI documents are not yet in place.
-
 Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
 listed under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
 
@@ -1556,8 +1554,8 @@ public function failed(\Throwable $exception): void
 ```
 
 **Newly required fields** - a field newly required from a version, which no upgrade can supply for older ones, takes
-`new RequiredFromVersion('2027-03-01')` in place of `required`. Its payload property needs a default, which
-`Payload::from()` checks on every version.
+`new RequiredFromVersion('2027-03-01')` in place of `required`, and each version's OpenAPI document marks it required or
+optional to match. Its payload property needs a default, which `Payload::from()` checks on every version.
 
 **Behaviour gates** - reshaping a response cannot undo a side effect, so a change in what an action does is gated:
 
@@ -1570,6 +1568,37 @@ if (ApiVersion::current()->isBefore('2027-03-01')) {
 A gate naming an unpublished date throws, and `ApiVersion::current()` throws outside a versioned context. A console
 command or other caller sets one with `ApiVersion::using('2027-03-01', fn () => ...)`, which accepts staged and retired
 versions.
+
+**OpenAPI** - `api-toolkit:export-openapi` exports the newest version clients can select, or the one `--api-version`
+names, staged or not, and `--all-versions` every version not retired. With `--all` or `--all-versions` each document is
+written to `openapi.<audience>.<version>.json`, and `--all-versions` adds an `openapi.manifest.json` listing the
+audiences covered and each document's audience, version, path, status and lifecycle dates. A document is built with its
+version in effect and leaves out the operations the version no longer serves. Every newer change's `downgradeOpenApi`
+then runs, newest first, before the schemas no operation reaches are pruned:
+
+```php
+public function downgradeOpenApi(VersionedDocument $document): void
+{
+    $document->schema(UserResource::class, function (array $schema): array {
+        $schema['properties']['full_name'] = $schema['properties']['name'];
+        unset($schema['properties']['name']);
+
+        return $schema;
+    });
+
+    $document->removeExamples('users.store');
+}
+```
+
+`operation()` reshapes an operation, by route name or `Controller@action`, wherever the audience documents it, its
+request body, parameters and responses included; `schema()` reshapes a resource's component schema; `toArray()` and
+`replace()` reach the whole document. Hand-written examples must match the downgraded schemas or the export fails,
+naming the version; a change updates them, or removes them with `removeExamples()` to have them generated. The hooks
+never see what is documented after them: on each negotiated operation, the `Api-Version` header fixed to the version,
+required unless a pin resolver or fallback stands in, the version and lifecycle response headers, and the `400` and
+`410` refusals; `info.version` as the version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and
+`x-api-versions`, every published version newest first with its status (`staged`, `supported`, `deprecated` or
+`retired`), lifecycle dates, guide and the descriptions of the changes concerning the audience.
 
 **Testing** - `SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a
 feature test's requests.
@@ -1593,13 +1622,16 @@ php artisan api-toolkit:export-openapi
 php artisan api-toolkit:export-openapi --output=openapi.json
 php artisan api-toolkit:export-openapi --audience=internal
 php artisan api-toolkit:export-openapi --all
+php artisan api-toolkit:export-openapi --api-version=2027-03-01
+php artisan api-toolkit:export-openapi --all --all-versions
 ```
 
 Without options the default audience is written to `api-toolkit.openapi.output`. `--audience` exports one named
 audience. `--all` exports every configured audience, each to its own file with the audience inserted before the
-extension, so `openapi.json` becomes `openapi.public.json` and `openapi.internal.json`. Each file is staged beside its
-target and moved into place only once all are staged, so one that cannot be staged replaces none of them. Component
-schemas are listed by name, so reordering the resource map leaves a committed document unchanged.
+extension, so `openapi.json` becomes `openapi.public.json` and `openapi.internal.json`; with versioning enabled the
+version follows the audience, as [API Versioning](#api-versioning) describes. Each file is staged beside its target and
+moved into place only once all are staged, so one that cannot be staged replaces none of them. Component schemas are
+listed by name, so reordering the resource map leaves a committed document unchanged.
 
 Resources are optional: a route documented only through `#[RequestSchema]` and `#[ResponseSchema]` is exported with
 an empty resource map. Operations are not. Every target audience is built before anything is written, and if any of
