@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\App;
 use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
+use SineMacula\ApiToolkit\Versioning\Resources\TreeResourceResponse;
 use SineMacula\Exporter\Http\ExportNegotiator;
 use SineMacula\Http\Enums\HttpHeader;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,14 +40,14 @@ abstract class ToolkitResource extends JsonResource
         $class = ExportNegotiator::class;
 
         if (!App::bound($class)) {
-            return parent::toResponse($request);
+            return $this->jsonResponse($request);
         }
 
         $negotiator = App::make($class);
         assert($negotiator instanceof ExportNegotiator);
 
         return $negotiator->item($this, $request)
-            ?? ExportNegotiator::varyAccept(parent::toResponse($request));
+            ?? ExportNegotiator::varyAccept($this->jsonResponse($request));
     }
 
     /**
@@ -79,5 +81,21 @@ abstract class ToolkitResource extends JsonResource
     protected function withType(string $type, array $data): array
     {
         return ['_type' => $type, ...$data];
+    }
+
+    /**
+     * Build the JSON item response, held as a node tree when the request's
+     * version reshapes it.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\JsonResponse
+     *
+     * @throws \LogicException
+     */
+    private function jsonResponse(Request $request): JsonResponse
+    {
+        return Downgrader::of($request)?->reshapesResponses() === true
+            ? (new TreeResourceResponse($this))->toResponse($request)
+            : parent::toResponse($request);
     }
 }

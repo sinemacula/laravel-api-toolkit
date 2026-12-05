@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Services\Contracts\Actor;
 use SineMacula\ApiToolkit\Services\Enums\ServiceSource;
 use SineMacula\ApiToolkit\Services\ServiceContext;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use Tests\Fixtures\Services\StubActor;
 use Tests\TestCase;
 
@@ -43,6 +44,7 @@ final class ServiceContextTest extends TestCase
             source: ServiceSource::HTTP,
             metadata: $metadata,
             batchId: 'batch-id',
+            apiVersion: '2027-01-01',
         );
 
         self::assertSame($actor, $context->actor);
@@ -50,6 +52,20 @@ final class ServiceContextTest extends TestCase
         self::assertSame(ServiceSource::HTTP, $context->source);
         self::assertSame($metadata, $context->metadata);
         self::assertSame('batch-id', $context->batchId);
+        self::assertSame('2027-01-01', $context->apiVersion);
+    }
+
+    /**
+     * Test that for() records the API version in effect, if any.
+     *
+     * @return void
+     */
+    public function testForRecordsTheApiVersionInEffect(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+
+        self::assertNull(ServiceContext::for($this->makeActor())->apiVersion);
+        self::assertSame('2026-01-01', ApiVersion::using('2026-01-01', fn (): ?string => ServiceContext::fromRequest(Request::create('/'), $this->makeActor())->apiVersion));
     }
 
     /**

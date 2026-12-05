@@ -75,11 +75,13 @@ final class PolymorphicResource extends ToolkitResource
     #[\Override]
     public function toArray(Request $request): ?array
     {
-        if (!$this->resource) {
+        $class = $this->resourceClass();
+
+        if ($class === null) {
             return null;
         }
 
-        $resource = $this->mapResource($this->resource);
+        $resource = new $class($this->resource, false, $this->fields ?? null);
 
         if ($this->all) {
             $resource->withAll();
@@ -96,6 +98,33 @@ final class PolymorphicResource extends ToolkitResource
     }
 
     /**
+     * Return the resource class the model maps to, or null without a model.
+     *
+     * @return class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface>|null
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ResourceMappingException
+     */
+    public function resourceClass(): ?string
+    {
+        if (!$this->resource) {
+            return null;
+        }
+
+        if (!is_object($this->resource)) {
+            throw new ResourceMappingException('Resource must be an object to be mapped');
+        }
+
+        $class         = $this->resource::class;
+        $resourceClass = ResourceSettings::resourceMap()[$class] ?? throw new ResourceMappingException("Resource not found for: {$class}");
+
+        if (!is_subclass_of($resourceClass, ApiResourceInterface::class)) {
+            throw new ResourceMappingException("Resource [{$resourceClass}] must implement " . ApiResourceInterface::class);
+        }
+
+        return $resourceClass;
+    }
+
+    /**
      * Create a new resource collection instance.
      *
      * @param  mixed  $resource
@@ -105,29 +134,5 @@ final class PolymorphicResource extends ToolkitResource
     protected static function newCollection(#[\SensitiveParameter] mixed $resource): PolymorphicCollection
     {
         return new PolymorphicCollection($resource, self::class);
-    }
-
-    /**
-     * Map the given model to its configured resource class.
-     *
-     * @param  mixed  $resource
-     * @return \SineMacula\ApiToolkit\Contracts\ApiResourceInterface
-     *
-     * @throws \SineMacula\ApiToolkit\Exceptions\ResourceMappingException
-     */
-    private function mapResource(mixed $resource): ApiResourceInterface
-    {
-        if (!is_object($resource)) {
-            throw new ResourceMappingException('Resource must be an object to be mapped');
-        }
-
-        $class         = $resource::class;
-        $resourceClass = ResourceSettings::resourceMap()[$class] ?? throw new ResourceMappingException("Resource not found for: {$class}");
-
-        if (!is_subclass_of($resourceClass, ApiResourceInterface::class)) {
-            throw new ResourceMappingException("Resource [{$resourceClass}] must implement " . ApiResourceInterface::class);
-        }
-
-        return new $resourceClass($resource, false, $this->fields ?? null);
     }
 }

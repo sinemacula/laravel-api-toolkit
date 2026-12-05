@@ -4,11 +4,16 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Versioning;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
+use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Versioning\RenameUserName;
 
 /**
@@ -47,5 +52,27 @@ final class VersionChangeTest extends TestCase
         self::assertSame([], (new RenameUserName)->operations());
         self::assertSame(['name' => 'Ada'], $request->request->all());
         self::assertSame(['order' => 'name'], $request->query->all());
+    }
+
+    /**
+     * Test that a change lists no resource and downgrades nothing unless it
+     * overrides a hook.
+     *
+     * @return void
+     */
+    public function testChangeDowngradesNothingByDefault(): void
+    {
+        $change   = new RenameUserName;
+        $node     = ResourceNode::make(UserResource::class, ['name' => 'Ada']);
+        $response = new VersionedResponse(new JsonResponse([], 422), ['error' => ['status' => 422]]);
+
+        $change->downgradeResource($node);
+        $change->downgradeResponse($response);
+        $change->downgradeError(new VersionedError($response));
+
+        self::assertSame([], $change->schemas());
+        self::assertSame(['name' => 'Ada'], $node->fields());
+        self::assertSame(['error' => ['status' => 422]], $response->body());
+        self::assertSame(422, $response->status());
     }
 }

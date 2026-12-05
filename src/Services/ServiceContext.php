@@ -10,6 +10,7 @@ use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
 use SineMacula\ApiToolkit\Services\Contracts\Actor;
 use SineMacula\ApiToolkit\Services\Enums\ServiceSource;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
  * Immutable, queue-serialisable execution context for a service run.
@@ -36,6 +37,7 @@ final readonly class ServiceContext
      * @param  \SineMacula\ApiToolkit\Services\Enums\ServiceSource  $source
      * @param  array<string, mixed>  $metadata
      * @param  string|null  $batchId
+     * @param  string|null  $apiVersion
      */
     public function __construct(
 
@@ -53,12 +55,16 @@ final readonly class ServiceContext
 
         /** The batch a queued run belongs to; set only on the worker */
         public ?string $batchId = null,
+
+        /** The API version in effect where the context was captured, if any */
+        public ?string $apiVersion = null,
     ) {}
 
     /**
      * Create a ServiceContext for the given actor.
      *
-     * Defaults to an INTERNAL source and a generated UUID correlation id.
+     * Defaults to an INTERNAL source and a generated UUID correlation id, and
+     * records the API version in effect.
      *
      * @param  \SineMacula\ApiToolkit\Services\Contracts\Actor  $actor
      * @param  \SineMacula\ApiToolkit\Services\Enums\ServiceSource|null  $source
@@ -73,6 +79,7 @@ final readonly class ServiceContext
             correlationId: $correlationId ?? (string) Str::uuid(),
             source: $source               ?? ServiceSource::INTERNAL,
             metadata: $metadata,
+            apiVersion: ApiVersion::find()?->date,
         );
     }
 

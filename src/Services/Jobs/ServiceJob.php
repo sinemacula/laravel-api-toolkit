@@ -36,6 +36,7 @@ use SineMacula\ApiToolkit\Services\Service;
 use SineMacula\ApiToolkit\Services\ServiceContext;
 use SineMacula\ApiToolkit\Services\ServiceResult;
 use SineMacula\ApiToolkit\Services\ServiceRunner;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
  * Queue bridge for service actions.
@@ -156,7 +157,8 @@ final class ServiceJob implements ShouldQueue
     }
 
     /**
-     * Re-hydrate and run the service on the worker with a QUEUE source.
+     * Re-hydrate and run the service on the worker with a QUEUE source, under
+     * the API version recorded at dispatch.
      *
      * A failed run throws so the worker fails the job.
      *
@@ -167,11 +169,12 @@ final class ServiceJob implements ShouldQueue
      */
     public function handle(ServiceRunner $runner): void
     {
-        $runner->run($this->rebuildService(), $this->workerContext())->throw();
+        ApiVersion::using($this->context->apiVersion, fn (): ServiceResult => $runner->run($this->rebuildService(), $this->workerContext()))->throw();
     }
 
     /**
-     * Relay the queue's terminal failure to the service.
+     * Relay the queue's terminal failure to the service, under the API version
+     * recorded at dispatch.
      *
      * @param  \Throwable|null  $exception
      * @return void
@@ -182,7 +185,9 @@ final class ServiceJob implements ShouldQueue
 
         assert($runner instanceof ServiceRunner);
 
-        $runner->runFinalFailure($this->rebuildService(), $this->workerContext(), $exception ?? new ServiceFailedException(ServiceResult::failure()));
+        ApiVersion::using($this->context->apiVersion, function () use ($runner, $exception): void {
+            $runner->runFinalFailure($this->rebuildService(), $this->workerContext(), $exception ?? new ServiceFailedException(ServiceResult::failure()));
+        });
     }
 
     /**
@@ -223,6 +228,7 @@ final class ServiceJob implements ShouldQueue
             source: ServiceSource::QUEUE,
             metadata: $this->context->metadata,
             batchId: $this->batchId,
+            apiVersion: $this->context->apiVersion,
         );
     }
 }

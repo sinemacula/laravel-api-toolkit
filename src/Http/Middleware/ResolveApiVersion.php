@@ -18,6 +18,7 @@ use SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Symfony\Component\HttpFoundation\Response;
@@ -79,15 +80,27 @@ final readonly class ResolveApiVersion
         $named     = $requested !== [];
         $version   = $named ? $this->requested($registry, $requested) : $this->assigned($registry, $request);
 
+        $operation = $this->operation($route);
+
         $request->attributes->set(ApiVersion::class, $version);
 
         try {
-            $this->upgrade($request, $registry, $version, $this->operation($route));
+            $changes    = array_map(fn (string $class): VersionChange => $this->container->make($class), $registry->changesAfter($version));
+            $downgrader = new Downgrader(array_reverse($changes), $operation);
+
+            $request->attributes->set(Downgrader::class, $downgrader);
+
+            $this->upgrade($request, $registry, $version, $changes, $operation);
         } catch (\Throwable $exception) {
             return $this->describe($this->render($request, $exception), $version, $named);
         }
 
-        return $this->describe($next($request), $version, $named);
+        $response = $next($request);
+
+        // A resource response the router never prepared is downgraded here
+        $downgrader->settle($request, $response);
+
+        return $this->describe($response, $version, $named);
     }
 
     /**
@@ -232,12 +245,13 @@ final readonly class ResolveApiVersion
      * @param  \Illuminate\Http\Request  $request
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersionRegistry  $registry
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion  $version
+     * @param  list<\SineMacula\ApiToolkit\Versioning\VersionChange>  $changes
      * @param  array{string|null, string}  $operation
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\NotFoundException
      */
-    private function upgrade(Request $request, ApiVersionRegistry $registry, ApiVersion $version, array $operation): void
+    private function upgrade(Request $request, ApiVersionRegistry $registry, ApiVersion $version, array $changes, array $operation): void
     {
         foreach ($registry->changesThrough($version) as $change) {
             if (array_intersect($operation, $this->container->make($change)->removesOperations()) !== []) {
@@ -247,9 +261,8 @@ final readonly class ResolveApiVersion
 
         $upgraded = null;
 
-        foreach ($registry->changesAfter($version) as $class) {
+        foreach ($changes as $change) {
 
-            $change     = $this->container->make($class);
             $operations = $change->operations();
 
             if (!in_array(VersionChange::EVERY_OPERATION, $operations, true) && array_intersect($operation, $operations) === []) {

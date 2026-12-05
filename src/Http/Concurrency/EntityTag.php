@@ -6,6 +6,7 @@ namespace SineMacula\ApiToolkit\Http\Concurrency;
 
 use Illuminate\Database\Eloquent\Model;
 use SineMacula\ApiToolkit\Contracts\Versioned;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
  * Derives the weak entity tag of a versioned model's stored state.
@@ -23,7 +24,9 @@ final readonly class EntityTag
      * key.
      *
      * The version is read through its cast, so a driver's numeric string and an
-     * integer tag alike, as do equal instants in different offsets.
+     * integer tag alike, as do equal instants in different offsets. The API
+     * version in effect, if any, joins the tag, as each version represents the
+     * row differently.
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
      * @return string|null
@@ -42,6 +45,9 @@ final readonly class EntityTag
             return null;
         }
 
-        return sprintf('W/"%s"', sha1(sprintf('%s|%s|%s', $model->getMorphClass(), $key, $version)));
+        $state      = sprintf('%s|%s|%s', $model->getMorphClass(), $key, $version);
+        $apiVersion = ApiVersion::find();
+
+        return sprintf('W/"%s"', sha1($apiVersion === null ? $state : $state . '|' . $apiVersion->date));
     }
 }
