@@ -235,6 +235,23 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the summary is exported as configured, the manual reaching the
+     * description alone.
+     *
+     * @return void
+     */
+    public function testSummaryIsExportedApartFromTheManual(): void
+    {
+        $this->useDocsDirectory(['10-intro.md' => "# Intro\n\nWelcome."]);
+        $this->config()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+
+        $info = $this->assemble()['info'];
+
+        self::assertSame('Orders and invoices', $info['summary']);
+        self::assertSame("# Intro\n\nWelcome.", $info['description']);
+    }
+
+    /**
      * Test that info has no description without a configured one or docs.
      *
      * @return void

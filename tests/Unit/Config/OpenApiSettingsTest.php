@@ -129,8 +129,8 @@ final class OpenApiSettingsTest extends TestCase
             'The api-toolkit.openapi.audiences.partner.info setting must be an array; [\'Partner API\'] given.',
         ];
         yield 'an unknown info key' => [
-            ['partner' => ['info' => ['summary' => 'Ours']]],
-            'The api-toolkit.openapi.audiences.partner.info.summary setting is not a toolkit setting; remove it or correct its name.',
+            ['partner' => ['info' => ['contact' => 'Ours']]],
+            'The api-toolkit.openapi.audiences.partner.info.contact setting is not a toolkit setting; remove it or correct its name.',
         ];
         yield 'an empty info value' => [
             ['partner' => ['info' => ['title' => '']]],
@@ -143,6 +143,14 @@ final class OpenApiSettingsTest extends TestCase
         yield 'an info extension without the prefix' => [
             ['partner' => ['info_extensions' => ['logo' => '/logo.png']]],
             'The api-toolkit.openapi.audiences.partner.info_extensions setting must be a map keyed by extension names starting with x-; [\'logo\'] given.',
+        ];
+        yield 'an empty info summary' => [
+            ['partner' => ['info' => ['summary' => '']]],
+            'The api-toolkit.openapi.audiences.partner.info.summary setting must be a non-empty string; [\'\'] given.',
+        ];
+        yield 'a non-string info summary' => [
+            ['partner' => ['info' => ['summary' => ['Ours']]]],
+            'The api-toolkit.openapi.audiences.partner.info.summary setting must be a non-empty string; [array] given.',
         ];
     }
 
@@ -173,6 +181,49 @@ final class OpenApiSettingsTest extends TestCase
         Config::set('api-toolkit.openapi.audiences', $audiences);
 
         self::assertSame($audiences, OpenApiSettings::audiences());
+    }
+
+    /**
+     * Test that an audience's info is read with every key it may declare.
+     *
+     * @return void
+     */
+    public function testAudiencesAcceptAnInfoSummary(): void
+    {
+        $info = ['title' => 'Partner API', 'version' => '2.0', 'summary' => 'Orders for resellers', 'description' => 'The reseller API.'];
+
+        Config::set('api-toolkit.openapi.audiences', ['partner' => ['info' => $info]]);
+
+        self::assertSame(['partner' => ['info' => $info]], OpenApiSettings::audiences());
+    }
+
+    /**
+     * Provide malformed info summaries, with how the message renders each.
+     *
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function malformedSummaryProvider(): iterable
+    {
+        yield 'an empty string' => ['', '\'\''];
+        yield 'an integer' => [42, '42'];
+    }
+
+    /**
+     * Test that a global info summary must be a non-empty string.
+     *
+     * @param  mixed  $summary
+     * @param  string  $given
+     * @return void
+     */
+    #[DataProvider('malformedSummaryProvider')]
+    public function testInfoRefusesAMalformedSummary(mixed $summary, string $given): void
+    {
+        Config::set('api-toolkit.openapi.info', ['summary' => $summary]);
+
+        $this->assertRefused(
+            OpenApiSettings::info(...),
+            sprintf('The api-toolkit.openapi.info.summary setting must be a non-empty string; [%s] given.', $given),
+        );
     }
 
     /**

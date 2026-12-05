@@ -177,8 +177,8 @@ return [
         // in `audiences`
         'default_audience' => env('API_TOOLKIT_OPENAPI_DEFAULT_AUDIENCE', 'public'),
 
-        // The default info block (title, version, description) for every
-        // audience; an audience may override it per key
+        // The default info block (title, version, summary, description) for
+        // every audience; an audience may override it per key
         'info' => [],
 
         // Specification extensions added to every audience's info, keyed by

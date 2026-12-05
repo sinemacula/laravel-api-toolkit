@@ -246,8 +246,8 @@ final class SettingCases
             OpenApiSettings::class,
             'openapi.info',
             OpenApiSettings::info(...),
-            ['title' => 'API', 'version' => '2.0'],
-            ['title' => 'API', 'version' => '2.0'],
+            ['title' => 'API', 'version' => '2.0', 'summary' => 'Orders and invoices', 'description' => 'The ordering API.'],
+            ['title' => 'API', 'version' => '2.0', 'summary' => 'Orders and invoices', 'description' => 'The ordering API.'],
             ['title' => 3],
             self::refused('openapi.info.title', 'a non-empty string', '3'),
         ];
