@@ -79,11 +79,13 @@ final class OpenApiExtensionSettingsTest extends TestCase
         yield 'a nested infinite number' => [['x-a' => ['b' => [NAN]]], sprintf($values, 'array')];
         yield 'a nested string that is not UTF-8' => [['x-a' => ['b' => "\xff"]], sprintf($values, 'array')];
         yield 'a nested key that is not UTF-8' => [['x-a' => ["\xff" => 1]], sprintf($values, 'array')];
+        yield 'a nested key starting with a null byte' => [['x-a' => ["\0b" => 1]], sprintf($values, 'array')];
         yield 'a resource' => [['x-a' => STDERR], sprintf($values, 'resource (stream)')];
         yield 'a closure' => [['x-a' => static fn (): int => 1], sprintf($values, \Closure::class)];
         yield 'an enum' => [['x-a' => AudiencePosture::ALLOWLIST], sprintf($values, AudiencePosture::class)];
         yield 'a serialisable enum' => [['x-a' => SerialisedStatus::ACTIVE], sprintf($values, SerialisedStatus::class)];
         yield 'an object other than a plain one' => [['x-a' => new \ArrayObject], sprintf($values, \ArrayObject::class)];
+        yield 'an object extending a plain one' => [['x-a' => new class extends \stdClass {}], sprintf($values, 'stdClass@anonymous')];
         yield 'an object before a scalar in an array' => [['x-a' => [new \ArrayObject, 1]], sprintf($values, 'array')];
         yield 'a closure in a plain object' => [['x-a' => (object) ['b' => static fn (): int => 1]], sprintf($values, \stdClass::class)];
         yield 'a plain object holding itself' => [['x-a' => $object], sprintf($values, \stdClass::class)];

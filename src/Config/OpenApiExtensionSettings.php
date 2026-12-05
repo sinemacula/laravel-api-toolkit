@@ -93,7 +93,7 @@ final class OpenApiExtensionSettings
                 throw InvalidConfigurationException::mustBe($key, self::NAMES, $name);
             }
 
-            if (!self::isPlainData($value) || json_encode($value) === false) {
+            if (!self::isPlainData($value) || !self::survivesJson($value)) {
                 throw InvalidConfigurationException::mustBe($key . '.' . $name, self::VALUE, $value);
             }
         }
@@ -117,7 +117,7 @@ final class OpenApiExtensionSettings
 
             [$node, $depth] = array_pop($pending);
 
-            if (is_array($node) || $node instanceof \stdClass) {
+            if (is_array($node) || get_debug_type($node) === \stdClass::class) {
 
                 if ($depth === self::DEPTH) {
                     return false;
@@ -127,6 +127,24 @@ final class OpenApiExtensionSettings
             } elseif ($node !== null && !is_scalar($node)) {
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    /**
+     * Determine whether a value survives the export's JSON encode and decode,
+     * which refuses a key starting with a null byte as a property name.
+     *
+     * @param  mixed  $value
+     * @return bool
+     */
+    private static function survivesJson(mixed $value): bool
+    {
+        try {
+            json_decode(json_encode($value, JSON_THROW_ON_ERROR), false, flags: JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return false;
         }
 
         return true;
