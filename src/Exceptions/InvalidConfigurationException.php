@@ -110,10 +110,11 @@ final class InvalidConfigurationException extends \LogicException
     private static function describe(mixed $value): string
     {
         return match (true) {
-            is_string($value)                => '\'' . $value . '\'',
-            is_bool($value)                  => $value ? 'true' : 'false',
-            is_int($value), is_float($value) => (string) $value,
-            default                          => get_debug_type($value),
+            is_string($value) => '\'' . $value . '\'',
+            is_bool($value)   => $value ? 'true' : 'false',
+            is_int($value)    => (string) $value,
+            is_float($value)  => is_nan($value) ? 'NAN' : (string) $value,
+            default           => get_debug_type($value),
         };
     }
 }

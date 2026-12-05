@@ -80,6 +80,84 @@ final class TagListTest extends TestCase
     }
 
     /**
+     * Test that tag extensions alone turn the list on.
+     *
+     * @return void
+     */
+    public function testExtensionsAloneTurnTheListOn(): void
+    {
+        config()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-displayName' => 'People']]);
+
+        self::assertSame(
+            [['name' => 'Article'], ['name' => 'User', 'x-displayName' => 'People']],
+            (new TagList)->for('public', self::taggedRoutes(['public' => ['User', 'Article']])),
+        );
+    }
+
+    /**
+     * Test that a tag's extensions follow its name and description in their
+     * configured order.
+     *
+     * @return void
+     */
+    public function testExtensionsFollowTheNameAndDescription(): void
+    {
+        $this->useDocsDirectory(['tags/User.md' => 'Accounts.']);
+
+        config()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-order' => 2, 'x-meta' => ['icon' => 'person', 'tags' => []]]]);
+
+        self::assertSame(
+            [['name' => 'User', 'description' => 'Accounts.', 'x-order' => 2, 'x-meta' => ['icon' => 'person', 'tags' => []]]],
+            (new TagList)->for('public', self::taggedRoutes(['public' => ['User']])),
+        );
+    }
+
+    /**
+     * Test that an extended tag another audience uses is left out of this one.
+     *
+     * @return void
+     */
+    public function testExtendedTagTheAudienceDoesNotUseIsLeftOut(): void
+    {
+        config()->set('api-toolkit.openapi.tag_extensions', ['Staff' => ['x-internal' => true]]);
+
+        $routes = self::taggedRoutes(['public' => ['User'], 'internal' => ['Staff', 'User']]);
+
+        self::assertSame([['name' => 'User']], (new TagList)->for('public', $routes));
+        self::assertSame([['name' => 'Staff', 'x-internal' => true], ['name' => 'User']], (new TagList)->for('internal', $routes));
+    }
+
+    /**
+     * Test that an extended tag no audience uses fails.
+     *
+     * @return void
+     */
+    public function testExtendedTagNoAudienceUsesFails(): void
+    {
+        config()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-a' => 1], 'Ghost' => ['x-a' => 1]]);
+
+        $this->expectException(TagConfigurationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            'Unable to export the OpenAPI tags: api-toolkit.openapi.tag_extensions names [Ghost], which no audience uses.',
+            '/',
+        ) . '$/');
+
+        (new TagList)->for('public', self::taggedRoutes(['public' => ['User'], 'internal' => ['Staff']]));
+    }
+
+    /**
+     * Test that a numeric tag name takes the extensions keyed by it.
+     *
+     * @return void
+     */
+    public function testNumericTagNameTakesItsExtensions(): void
+    {
+        config()->set('api-toolkit.openapi.tag_extensions', [2024 => ['x-archived' => true]]);
+
+        self::assertSame([['name' => '2024', 'x-archived' => true], ['name' => 'User']], (new TagList)->for('public', self::taggedRoutes(['public' => ['User', '2024']])));
+    }
+
+    /**
      * Provide tag orders that are not a list of distinct, non-empty names.
      *
      * @return iterable<string, array{mixed, class-string<\Throwable>, string}>

@@ -44,8 +44,10 @@ final class ToolkitConfig
         'exceptions.map',
         'resources.resource_map',
         'openapi.info',
+        'openapi.info_extensions',
         'openapi.servers',
         'openapi.tag_groups',
+        'openapi.tag_extensions',
         'openapi.audiences',
         'openapi.security.drivers',
     ];

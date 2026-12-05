@@ -370,6 +370,8 @@ final class ToolkitConfigTest extends TestCase
         self::assertFalse(ToolkitConfig::isSection('openapi.tags', []));
         self::assertFalse(ToolkitConfig::isSection('openapi.audiences', ['public' => []]));
         self::assertFalse(ToolkitConfig::isSection('openapi.tag_groups', ['Billing' => ['Orders']]));
+        self::assertFalse(ToolkitConfig::isSection('openapi.info_extensions', ['x-logo' => ['url' => '/logo.png']]));
+        self::assertFalse(ToolkitConfig::isSection('openapi.tag_extensions', ['Billing' => ['x-displayName' => 'Bills']]));
     }
 
     /**

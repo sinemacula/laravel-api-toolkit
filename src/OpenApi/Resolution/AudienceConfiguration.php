@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Enums\AudiencePosture;
 
@@ -127,6 +128,21 @@ final readonly class AudienceConfiguration
         }
 
         return $validator->validate(OpenApiSettings::servers());
+    }
+
+    /**
+     * Resolve the OpenAPI info extensions for the given audience, its own
+     * replacing the shared ones by name.
+     *
+     * @param  string  $audience
+     * @return array<string, mixed>
+     */
+    public function infoExtensionsFor(string $audience): array
+    {
+        /** @var array<string, mixed> $perAudience */
+        $perAudience = $this->audiences()[$audience]['info_extensions'] ?? [];
+
+        return array_replace(OpenApiExtensionSettings::infoExtensions(), $perAudience);
     }
 
     /**

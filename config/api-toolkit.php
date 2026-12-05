@@ -181,6 +181,11 @@ return [
         // every audience; an audience may override it per key
         'info' => [],
 
+        // Specification extensions added to every audience's info, keyed by
+        // names starting with x-, e.g. ['x-logo' => ['url' => '/logo.png']]. An
+        // audience's own `info_extensions` replace these by name
+        'info_extensions' => [],
+
         // OpenAPI Server Objects exported as the top-level servers, e.g.
         // ['url' => 'https://api.example.com', 'description' => 'Production'].
         // An audience's own `servers` list replaces this one
@@ -194,8 +199,9 @@ return [
 
         // The order of the top-level tags list; tags not named follow in
         // natural, case-insensitive order. Each must be a tag some audience
-        // uses. The list is exported once this or `tag_groups` is set, or a
-        // tags/ directory under <docs_path> holds a file
+        // uses. The list is exported once this, `tag_groups` or
+        // `tag_extensions` is set, or a tags/ directory under <docs_path> holds
+        // a file
         'tags' => [],
 
         // The tag of each controller action without a #[Tag] on it or its
@@ -211,12 +217,17 @@ return [
 
         'default_tag_group' => 'Other',
 
+        // Specification extensions added to a tag's object in the tags list,
+        // keyed by tag name, e.g. ['Billing' => ['x-displayName' => 'Bills']].
+        // Each must be a tag some audience uses
+        'tag_extensions' => [],
+
         // The documents the exporter can produce, keyed by audience name. A
         // `blocklist` posture (the default) documents every route not excluded
         // with #[NotDocumentedIn]; an `allowlist` posture documents only routes
         // opted in with #[DocumentedIn] or ->documentedIn(). An audience may
-        // also set its own `info` and `servers`. Routes marked #[Undocumented]
-        // appear in no audience
+        // also set its own `info`, `info_extensions` and `servers`. Routes
+        // marked #[Undocumented] appear in no audience
         'audiences' => [
             'public' => [],
         ],
