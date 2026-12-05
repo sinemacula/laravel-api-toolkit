@@ -8,8 +8,10 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -25,11 +27,13 @@ use SineMacula\ApiToolkit\Services\Jobs\ServiceJob;
 use SineMacula\ApiToolkit\Services\Service;
 use SineMacula\ApiToolkit\Services\ServiceContext;
 use SineMacula\ApiToolkit\Services\ServiceRunner;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use Tests\Concerns\UsesDatabaseQueue;
 use Tests\Fixtures\Exceptions\ServiceExecutionException;
 use Tests\Fixtures\Input\StorePayload;
 use Tests\Fixtures\Services\Input\BackedEnumInput;
 use Tests\Fixtures\Services\Input\SensitiveInput;
+use Tests\Fixtures\Services\Jobs\ApiVersionRecordingService;
 use Tests\Fixtures\Services\Jobs\ConcernCapturingService;
 use Tests\Fixtures\Services\Jobs\ConfiguredQueueService;
 use Tests\Fixtures\Services\Jobs\ContextCapturingConcern;
@@ -71,6 +75,7 @@ final class ServiceJobTest extends TestCase
         CountingFailingService::reset();
         MissingLockSubjectService::reset();
         RefusingService::reset();
+        ApiVersionRecordingService::reset();
         app()->instance(ContextCapturingConcern::class, new ContextCapturingConcern);
     }
 
@@ -504,6 +509,37 @@ final class ServiceJobTest extends TestCase
 
         self::assertSame(0, $failures);
         self::assertNotNull(ContextCapturingConcern::$captured);
+    }
+
+    /**
+     * Test that the run and the final failure see the API version recorded at
+     * dispatch, a retired one included, and restore the version around them.
+     *
+     * @return void
+     */
+    public function testRunAndFinalFailureSeeTheApiVersionRecordedAtDispatch(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01', 'retired' => true], ['date' => '2027-01-01']]);
+
+        $recorded   = ApiVersion::using('2026-01-01', fn (): ServiceJob => $this->jobFor(new ApiVersionRecordingService(new ArrayInput([]))));
+        $unrecorded = $this->jobFor(new ApiVersionRecordingService(new ArrayInput([])));
+
+        $around = ApiVersion::using('2027-01-01', static function () use ($recorded, $unrecorded): ?string {
+
+            foreach ([$recorded, $unrecorded] as $job) {
+                try {
+                    $job->handle(new ServiceRunner);
+                } catch (\RuntimeException) {
+                    $job->failed(null);
+                }
+            }
+
+            return ApiVersion::find()?->date;
+        });
+
+        self::assertSame(['2026-01-01', '2026-01-01', null, null], ApiVersionRecordingService::$seen);
+        self::assertSame('2027-01-01', $around);
     }
 
     /**

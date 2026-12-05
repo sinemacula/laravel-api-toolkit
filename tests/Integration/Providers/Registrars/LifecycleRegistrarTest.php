@@ -12,10 +12,12 @@ use Illuminate\Events\Dispatcher;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Routing\Events\ResponsePrepared;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Octane\Contracts\OperationTerminated;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -24,6 +26,8 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Listeners\QueueFlushSubscriber;
 use SineMacula\ApiToolkit\Listeners\WritePoolFlushSubscriber;
 use SineMacula\ApiToolkit\Providers\Registrars\LifecycleRegistrar;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
+use Tests\Fixtures\Jobs\ApiVersionRecordingJob;
 use Tests\Fixtures\Support\FunctionOverrides;
 use Tests\TestCase;
 
@@ -388,6 +392,41 @@ final class LifecycleRegistrarTest extends TestCase
         Log::shouldReceive('info')->never();
 
         (new LifecycleRegistrar)->register();
+    }
+
+    /**
+     * Test that versioning downgrades prepared responses and records the API
+     * version in every job's payload, and that neither happens while it is
+     * disabled.
+     *
+     * @return void
+     */
+    public function testVersioningHooksRegisterOnlyWhenEnabled(): void
+    {
+        /** @var \Illuminate\Config\Repository $config */
+        $config = $this->getApplication()->make('config');
+        $config->set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+
+        ApiVersionRecordingJob::$seen = [];
+
+        foreach ([false, true] as $enabled) {
+
+            $config->set('api-toolkit.versioning.enabled', $enabled);
+
+            Event::swap(new Dispatcher($this->getApplication()));
+            Queue::createPayloadUsing(null);
+
+            (new LifecycleRegistrar)->register();
+
+            /** @var \Illuminate\Events\Dispatcher $events */
+            $events = $this->getApplication()->make('events');
+
+            self::assertSame($enabled, $events->hasListeners(ResponsePrepared::class));
+
+            ApiVersion::using('2026-01-01', static fn () => Queue::connection('sync')->push(new ApiVersionRecordingJob));
+        }
+
+        self::assertSame([null, '2026-01-01'], ApiVersionRecordingJob::$seen);
     }
 
     /**

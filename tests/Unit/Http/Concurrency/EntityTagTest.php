@@ -5,9 +5,11 @@ declare(strict_types = 1);
 namespace Tests\Unit\Http\Concurrency;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Contracts\Versioned;
 use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
+use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use Tests\Fixtures\Models\Document;
 use Tests\Fixtures\Models\Tag;
 use Tests\TestCase;
@@ -113,6 +115,22 @@ final class EntityTagTest extends TestCase
 
         self::assertNotSame($tag, EntityTag::for($this->document(['id' => 5, 'version' => 6])));
         self::assertNotSame($tag, EntityTag::for($this->versionedBy('version', ['id' => 4, 'version' => 6])));
+    }
+
+    /**
+     * Test that the API version in effect joins the tag, so each version's
+     * representation of the row tags apart.
+     *
+     * @return void
+     */
+    public function testApiVersionInEffectJoinsTheTag(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01']]);
+
+        $document = $this->document(['id' => 4, 'version' => 6]);
+        $tags     = array_map(static fn (string $date): ?string => ApiVersion::using($date, static fn (): ?string => EntityTag::for($document)), ['2026-01-01', '2027-01-01']);
+
+        self::assertSame(['W/"' . sha1(Document::class . '|4|6|2026-01-01') . '"', 'W/"' . sha1(Document::class . '|4|6|2027-01-01') . '"'], $tags);
     }
 
     /**

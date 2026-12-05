@@ -22,7 +22,9 @@ use SineMacula\ApiToolkit\Exceptions\UpgradeRejectedException;
 use SineMacula\ApiToolkit\Http\Middleware\ResolveApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
+use SineMacula\ApiToolkit\Versioning\Downgrader;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
+use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tests\Fixtures\Controllers\TestingController;
@@ -30,6 +32,7 @@ use Tests\Fixtures\Versioning\DecodeMetaString;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
 use Tests\Fixtures\Versioning\RenameUserFullName;
 use Tests\Fixtures\Versioning\RenameUserName;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -764,6 +767,38 @@ final class ResolveApiVersionTest extends TestCase
         $response = $this->handle($this->jsonRequest('GET', '/reports/legacy', '2027-03-01', ['meta' => '{']));
 
         self::assertSame(404, $response->getStatusCode());
+    }
+
+    /**
+     * Test that a response the router never prepared is downgraded on the way
+     * out by every newer change, newest first.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\UnsupportedApiVersionException
+     * @throws \SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException
+     */
+    public function testUnpreparedResponseIsDowngradedOnTheWayOut(): void
+    {
+        foreach ([RenameUserFullName::class, RenameUserName::class, DecodeMetaString::class] as $class) {
+            $this->app?->instance($class, new ScriptedChange(['users.index'], onResponse: static function (VersionedResponse $response) use ($class): void {
+                $response->set('trail', [...(array) $response->get('trail', []), $class]);
+            }));
+        }
+
+        $response = $this->handle($this->request('/users', '2026-06-01'), static function (Request $request): SymfonyResponse {
+
+            $response = new JsonResponse(['data' => []]);
+
+            Downgrader::of($request)?->defer($response, ['data' => []]);
+
+            return $response;
+        });
+
+        self::assertInstanceOf(JsonResponse::class, $response);
+        self::assertSame(['data' => [], 'trail' => [DecodeMetaString::class, RenameUserName::class, RenameUserFullName::class]], $response->getData(true));
+        self::assertSame('2026-06-01', $response->headers->get('Api-Version'));
     }
 
     /**
