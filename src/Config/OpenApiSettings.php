@@ -45,7 +45,7 @@ final class OpenApiSettings
     private const array AUDIENCE_KEYS = ['posture', 'info', 'servers'];
 
     /** @var list<string> The keys an info block may declare */
-    private const array INFO_KEYS = ['title', 'version', 'description'];
+    private const array INFO_KEYS = ['title', 'version', 'summary', 'description'];
 
     /**
      * Return the path the OpenAPI document is written to by default.

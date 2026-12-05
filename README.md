@@ -1615,6 +1615,11 @@ Routes handled under a framework or tooling namespace (`api-toolkit.openapi.excl
 routes are left out. A closure in an application route file is documented, whether or not the routes are cached.
 Responses are documented as JSON; the formats the resource exporter negotiates, such as CSV, are not listed.
 
+Set the document's `info` under `api-toolkit.openapi.info`: a `title` (default `API Components`), a `version` (default
+`1.0.0`), and an optional `summary`, a short summary of the API, and `description`, each a non-empty string. An
+audience's own `info` replaces it key by key. The Markdown docs (`api-toolkit.openapi.docs_path`) are appended to the
+description only.
+
 List the hosts the API is served from under `api-toolkit.openapi.servers`, so interactive viewers call the API rather
 than the docs host and generated clients get a base URL. Each entry is an OpenAPI Server Object with a `url`, an
 optional `description` and optional `variables`, exported in order. An audience may set its own `servers` to replace

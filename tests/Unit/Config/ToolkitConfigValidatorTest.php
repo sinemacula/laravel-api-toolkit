@@ -190,9 +190,14 @@ final class ToolkitConfigValidatorTest extends TestCase
             'The api-toolkit.openapi.audiences.public.info.version setting must be a non-empty string; [\'\'] given.',
         ];
 
+        yield 'an empty audience info summary' => [
+            ['openapi.audiences' => ['public' => ['info' => ['summary' => '']]]],
+            'The api-toolkit.openapi.audiences.public.info.summary setting must be a non-empty string; [\'\'] given.',
+        ];
+
         yield 'a malformed global info' => [
-            ['openapi.info' => ['summary' => 'Ours']],
-            'The api-toolkit.openapi.info.summary setting is not a toolkit setting; remove it or correct its name.',
+            ['openapi.info' => ['contact' => 'Ours']],
+            'The api-toolkit.openapi.info.contact setting is not a toolkit setting; remove it or correct its name.',
         ];
 
         yield 'a malformed audience server' => [
