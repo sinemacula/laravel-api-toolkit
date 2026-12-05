@@ -195,6 +195,26 @@ final class OpenApiExporterValidityTest extends TestCase
     }
 
     /**
+     * Test that a document carrying info and tag extensions stays valid.
+     *
+     * @return void
+     */
+    public function testDocumentWithExtensionsValidatesAsOpenApiThreeOne(): void
+    {
+        $this->registerUserRoutes();
+
+        $this->getConfig()->set('api-toolkit.openapi.info_extensions', ['x-logo' => ['url' => '/logo.png', 'altText' => 'Acme']]);
+        $this->getConfig()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-displayName' => 'People', 'x-meta' => (object) []]]);
+
+        $document = $this->export()->document;
+        $result   = $this->validateDocument($document);
+
+        self::assertSame(['url' => '/logo.png', 'altText' => 'Acme'], $document['info']['x-logo']);
+        self::assertSame('[{"name":"User","x-displayName":"People","x-meta":{}}]', json_encode($document['tags']));
+        self::assertTrue($result->isValid(), 'A document carrying extensions must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+    }
+
+    /**
      * Test that the emitted document validates as OpenAPI 3.1.
      *
      * @return void
@@ -248,6 +268,33 @@ final class OpenApiExporterValidityTest extends TestCase
             self::assertIsArray($document['servers']);
             self::assertCount($count, $document['servers']);
             self::assertTrue($result->isValid(), 'A document carrying servers must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        }
+    }
+
+    /**
+     * Test that a document carrying an info summary stays valid, each audience
+     * exporting its own.
+     *
+     * @return void
+     */
+    public function testDocumentWithAnInfoSummaryValidatesAsOpenApiThreeOne(): void
+    {
+        $this->registerUserRoutes();
+
+        $this->getConfig()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+        $this->getConfig()->set('api-toolkit.openapi.audiences', [
+            'public'  => [],
+            'partner' => ['info' => ['summary' => 'Orders for resellers']],
+        ]);
+
+        foreach (['public' => 'Orders and invoices', 'partner' => 'Orders for resellers'] as $audience => $summary) {
+
+            $document = $this->export($audience)->document;
+            $result   = $this->validateDocument($document);
+
+            self::assertIsArray($document['info']);
+            self::assertSame($summary, $document['info']['summary']);
+            self::assertTrue($result->isValid(), 'A document carrying a summary must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
         }
     }
 

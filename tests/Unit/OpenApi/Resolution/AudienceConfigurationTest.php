@@ -213,6 +213,65 @@ final class AudienceConfigurationTest extends TestCase
     }
 
     /**
+     * Test that a shared summary reaches every audience without its own.
+     *
+     * @return void
+     */
+    public function testInfoCarriesTheSharedSummaryInEveryAudience(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'partner' => []]);
+
+        foreach (['public', 'partner'] as $audience) {
+            self::assertSame([
+                'title'   => 'API Components',
+                'version' => '1.0.0',
+                'summary' => 'Orders and invoices',
+            ], (new AudienceConfiguration)->infoFor($audience));
+        }
+    }
+
+    /**
+     * Test that an audience's own summary replaces the shared one.
+     *
+     * @return void
+     */
+    public function testInfoPrefersTheAudienceSummary(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+        $this->config()->set('api-toolkit.openapi.audiences', [
+            'public'  => [],
+            'partner' => ['info' => ['summary' => 'Orders for resellers']],
+        ]);
+
+        $configuration = new AudienceConfiguration;
+
+        self::assertSame('Orders for resellers', $configuration->infoFor('partner')['summary']);
+        self::assertSame('Orders and invoices', $configuration->infoFor('public')['summary']);
+    }
+
+    /**
+     * Test that the summary precedes the description whatever the config order.
+     *
+     * @return void
+     */
+    public function testInfoOrdersTheSummaryBeforeTheDescription(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info', [
+            'description' => 'The ordering API.',
+            'summary'     => 'Orders and invoices',
+        ]);
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
+
+        self::assertSame([
+            'title'       => 'API Components',
+            'version'     => '1.0.0',
+            'summary'     => 'Orders and invoices',
+            'description' => 'The ordering API.',
+        ], (new AudienceConfiguration)->infoFor('public'));
+    }
+
+    /**
      * Provide malformed info settings and the message each fails with.
      *
      * @return iterable<string, array{0: mixed, 1: mixed, 2: string}>
@@ -316,6 +375,58 @@ final class AudienceConfigurationTest extends TestCase
         $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
 
         self::assertSame([], (new AudienceConfiguration)->serversFor('public'));
+    }
+
+    /**
+     * Test that an audience's info extensions replace the shared ones by name,
+     * whole and null included, and its own follow in its order.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsMergeTheAudienceOverTheShared(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info_extensions', [
+            'x-a' => 'shared',
+            'x-b' => ['light' => 'a.png', 'dark' => 'b.png'],
+            'x-d' => 1,
+        ]);
+        $this->config()->set('api-toolkit.openapi.audiences', [
+            'partner' => ['info_extensions' => ['x-c' => true, 'x-b' => ['light' => 'c.png'], 'x-d' => null]],
+        ]);
+
+        self::assertSame(
+            ['x-a' => 'shared', 'x-b' => ['light' => 'c.png'], 'x-d' => null, 'x-c' => true],
+            (new AudienceConfiguration)->infoExtensionsFor('partner'),
+        );
+    }
+
+    /**
+     * Test that an audience without its own info extensions takes the shared
+     * ones.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsFallBackToTheShared(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info_extensions', ['x-logo' => ['url' => '/logo.png']]);
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
+
+        $configuration = new AudienceConfiguration;
+
+        self::assertSame(['x-logo' => ['url' => '/logo.png']], $configuration->infoExtensionsFor('public'));
+        self::assertSame(['x-logo' => ['url' => '/logo.png']], $configuration->infoExtensionsFor('unconfigured'));
+    }
+
+    /**
+     * Test that no info extensions resolve none.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsDefaultToNone(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
+
+        self::assertSame([], (new AudienceConfiguration)->infoExtensionsFor('public'));
     }
 
     /**

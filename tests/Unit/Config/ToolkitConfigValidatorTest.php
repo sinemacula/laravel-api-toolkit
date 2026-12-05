@@ -190,9 +190,14 @@ final class ToolkitConfigValidatorTest extends TestCase
             'The api-toolkit.openapi.audiences.public.info.version setting must be a non-empty string; [\'\'] given.',
         ];
 
+        yield 'an empty audience info summary' => [
+            ['openapi.audiences' => ['public' => ['info' => ['summary' => '']]]],
+            'The api-toolkit.openapi.audiences.public.info.summary setting must be a non-empty string; [\'\'] given.',
+        ];
+
         yield 'a malformed global info' => [
-            ['openapi.info' => ['summary' => 'Ours']],
-            'The api-toolkit.openapi.info.summary setting is not a toolkit setting; remove it or correct its name.',
+            ['openapi.info' => ['contact' => 'Ours']],
+            'The api-toolkit.openapi.info.contact setting is not a toolkit setting; remove it or correct its name.',
         ];
 
         yield 'a malformed audience server' => [
@@ -229,6 +234,12 @@ final class ToolkitConfigValidatorTest extends TestCase
         yield 'a malformed driver' => [
             ['openapi.security.drivers' => ['passport' => ['name' => 'oauth']]],
             'The api-toolkit.openapi.security.drivers.passport setting must be an array with a non-empty string name and an array definition; [array] given.',
+        ];
+
+        yield 'a malformed audience info extension' => [
+            ['openapi.audiences' => ['public' => ['info_extensions' => ['x-logo' => INF]]]],
+            'The api-toolkit.openapi.audiences.public.info_extensions.x-logo setting must be plain JSON data: null, scalars, arrays and stdClass'
+            . ' objects JSON can encode; [INF] given.',
         ];
     }
 
@@ -389,6 +400,9 @@ final class ToolkitConfigValidatorTest extends TestCase
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'x-region' => 'eu']]);
         Config::set('api-toolkit.openapi.security.drivers', ['passport' => ['name' => 'oauth', 'definition' => ['type' => 'oauth2']]]);
         Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.info_extensions', ['x-logo' => ['url' => '/logo.png']]);
+        Config::set('api-toolkit.openapi.tag_extensions', ['Billing' => ['x-meta' => ['icon' => 'receipt']]]);
+        Config::set('api-toolkit.openapi.audiences', ['public' => ['info_extensions' => ['x-logo' => ['url' => '/public.png']]]]);
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01', 'retired' => false]]);
 
         ToolkitConfigValidator::validate();

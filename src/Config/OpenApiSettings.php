@@ -42,10 +42,10 @@ final class OpenApiSettings
     private const string GROUPED_TAG = 'a tag not already listed by the %s group';
 
     /** @var list<string> The keys an audience may declare */
-    private const array AUDIENCE_KEYS = ['posture', 'info', 'servers'];
+    private const array AUDIENCE_KEYS = ['posture', 'info', 'info_extensions', 'servers'];
 
     /** @var list<string> The keys an info block may declare */
-    private const array INFO_KEYS = ['title', 'version', 'description'];
+    private const array INFO_KEYS = ['title', 'version', 'summary', 'description'];
 
     /**
      * Return the path the OpenAPI document is written to by default.
@@ -367,6 +367,10 @@ final class OpenApiSettings
 
         if (array_key_exists('info', $audience)) {
             self::checkedInfo($key . '.info', $audience['info']);
+        }
+
+        if (array_key_exists('info_extensions', $audience)) {
+            OpenApiExtensionSettings::checked($key . '.info_extensions', $audience['info_extensions']);
         }
 
         /** @var array<string, mixed> */

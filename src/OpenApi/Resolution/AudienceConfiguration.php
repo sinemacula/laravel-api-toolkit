@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Enums\AudiencePosture;
 
@@ -20,6 +21,9 @@ final readonly class AudienceConfiguration
 
     /** The document version assumed when none is configured */
     private const string DEFAULT_INFO_VERSION = '1.0.0';
+
+    /** @var list<string> The info keys exported only when set, in document order */
+    private const array OPTIONAL_INFO_KEYS = ['summary', 'description'];
 
     /**
      * Return the configured audience names in declaration order.
@@ -90,10 +94,15 @@ final readonly class AudienceConfiguration
             'version' => $this->infoValue($audience, 'version') ?? self::DEFAULT_INFO_VERSION,
         ];
 
-        $description = $this->infoValue($audience, 'description');
+        foreach (self::OPTIONAL_INFO_KEYS as $key) {
 
-        if ($description !== null) {
-            $info['description'] = $description;
+            $value = $this->infoValue($audience, $key);
+
+            if ($value === null) {
+                continue;
+            }
+
+            $info[$key] = $value;
         }
 
         return $info;
@@ -119,6 +128,21 @@ final readonly class AudienceConfiguration
         }
 
         return $validator->validate(OpenApiSettings::servers());
+    }
+
+    /**
+     * Resolve the OpenAPI info extensions for the given audience, its own
+     * replacing the shared ones by name.
+     *
+     * @param  string  $audience
+     * @return array<string, mixed>
+     */
+    public function infoExtensionsFor(string $audience): array
+    {
+        /** @var array<string, mixed> $perAudience */
+        $perAudience = $this->audiences()[$audience]['info_extensions'] ?? [];
+
+        return array_replace(OpenApiExtensionSettings::infoExtensions(), $perAudience);
     }
 
     /**

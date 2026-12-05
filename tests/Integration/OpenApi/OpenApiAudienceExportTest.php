@@ -377,6 +377,38 @@ final class OpenApiAudienceExportTest extends TestCase
     }
 
     /**
+     * Test that each audience exports the shared extensions, its own info
+     * extensions over them, and the extensions of the tags it uses, as given.
+     *
+     * @return void
+     */
+    public function testExtensionsReachEachAudienceAsGiven(): void
+    {
+        $this->registerInternalOnlySurface();
+
+        $this->getConfig()->set('api-toolkit.openapi.audiences', [
+            'public'   => [],
+            'internal' => ['info_extensions' => ['x-logo' => ['url' => '/internal.png']]],
+        ]);
+        $this->getConfig()->set('api-toolkit.openapi.info_extensions', ['x-logo' => ['url' => '/logo.png'], 'x-flags' => []]);
+        $this->getConfig()->set('api-toolkit.openapi.tag_extensions', [
+            'Organization' => ['x-displayName' => 'Organizations'],
+            'QueryableTag' => ['x-meta' => (object) []],
+        ]);
+
+        $public   = $this->export('public')->document;
+        $internal = $this->export('internal')->document;
+
+        self::assertSame('{"title":"API Components","version":"1.0.0","x-logo":{"url":"/logo.png"},"x-flags":[]}', json_encode($public['info'], JSON_UNESCAPED_SLASHES));
+        self::assertSame('{"title":"API Components","version":"1.0.0","x-logo":{"url":"/internal.png"},"x-flags":[]}', json_encode($internal['info'], JSON_UNESCAPED_SLASHES));
+        self::assertSame('[{"name":"Organization","x-displayName":"Organizations"}]', json_encode($public['tags']));
+        self::assertSame('[{"name":"Organization","x-displayName":"Organizations"},{"name":"QueryableTag","x-meta":{}}]', json_encode($internal['tags']));
+
+        $this->assertValidDocument($public);
+        $this->assertValidDocument($internal);
+    }
+
+    /**
      * Read the component schemas of an exported document.
      *
      * @param  array<string, mixed>  $document

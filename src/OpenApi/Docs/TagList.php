@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Docs;
 
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\OpenApi\Docs\Enums\DocKind;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException;
@@ -23,8 +24,8 @@ final readonly class TagList
     /** The message for a tag order naming a tag twice */
     private const string MALFORMED_MESSAGE = 'Unable to export the OpenAPI tags: api-toolkit.openapi.tags must name each tag once.';
 
-    /** The message for a tag order naming a tag no audience uses */
-    private const string UNUSED_MESSAGE = 'Unable to export the OpenAPI tags: api-toolkit.openapi.tags names [%s], which no audience uses.';
+    /** The message for a tag setting naming a tag no audience uses */
+    private const string UNUSED_MESSAGE = 'Unable to export the OpenAPI tags: api-toolkit.openapi.%s names [%s], which no audience uses.';
 
     /**
      * Constructor.
@@ -38,21 +39,23 @@ final readonly class TagList
     ) {}
 
     /**
-     * Build the audience's tag list, or null when no tag order or tag group is
-     * configured and no tag file exists, or the audience uses no tag.
+     * Build the audience's tag list, or null when no tag order, tag group or
+     * tag extension is configured and no tag file exists, or the audience uses
+     * no tag.
      *
      * @param  string  $audience
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
-     * @return list<array{name: string, description?: string}>|null
+     * @return list<array<string, mixed>>|null
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      */
     public function for(string $audience, DocumentedRoutes $routes): ?array
     {
-        $order = $this->configuredOrder();
+        $order      = $this->configuredOrder();
+        $extensions = OpenApiExtensionSettings::tagExtensions();
 
-        if ($order === [] && OpenApiSettings::tagGroups() === [] && $this->files->files(DocKind::TAG) === []) {
+        if ($order === [] && $extensions === [] && OpenApiSettings::tagGroups() === [] && $this->files->files(DocKind::TAG) === []) {
             return null;
         }
 
@@ -62,7 +65,10 @@ final readonly class TagList
             $keys[$name] = $routes->tags($name);
         }
 
-        $this->assertUsed($order, array_merge(...array_values($keys)));
+        $used = array_merge(...array_values($keys));
+
+        $this->assertUsed($order, $used, 'tags');
+        $this->assertUsed(array_map('strval', array_keys($extensions)), $used, 'tag_extensions');
 
         $descriptions = $this->files->resolve(DocKind::TAG, $keys, $audience);
         $tags         = $this->order($routes->tags($audience));
@@ -72,7 +78,11 @@ final readonly class TagList
         }
 
         return array_map(
-            static fn (string $tag): array => ($descriptions[$tag] ?? '') === '' ? ['name' => $tag] : ['name' => $tag, 'description' => $descriptions[$tag]],
+            static fn (string $tag): array => [
+                'name' => $tag,
+                ...(($descriptions[$tag] ?? '') === '' ? [] : ['description' => $descriptions[$tag]]),
+                ...($extensions[$tag] ?? []),
+            ],
             $tags,
         );
     }
@@ -115,19 +125,20 @@ final readonly class TagList
     }
 
     /**
-     * Assert that every ordered tag is used by some audience.
+     * Assert that every tag the setting names is used by some audience.
      *
-     * @param  list<string>  $order
+     * @param  list<string>  $tags
      * @param  list<string>  $used
+     * @param  string  $setting
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      */
-    private function assertUsed(array $order, array $used): void
+    private function assertUsed(array $tags, array $used, string $setting): void
     {
-        foreach ($order as $tag) {
+        foreach ($tags as $tag) {
             if (!in_array($tag, $used, true)) {
-                throw new TagConfigurationException(sprintf(self::UNUSED_MESSAGE, $tag));
+                throw new TagConfigurationException(sprintf(self::UNUSED_MESSAGE, $setting, $tag));
             }
         }
     }

@@ -6,6 +6,7 @@ namespace Tests\Fixtures\Support;
 
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Config\LifecycleSettings;
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Config\QuerySettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
@@ -245,10 +246,20 @@ final class SettingCases
             OpenApiSettings::class,
             'openapi.info',
             OpenApiSettings::info(...),
-            ['title' => 'API', 'version' => '2.0'],
-            ['title' => 'API', 'version' => '2.0'],
+            ['title' => 'API', 'version' => '2.0', 'summary' => 'Orders and invoices', 'description' => 'The ordering API.'],
+            ['title' => 'API', 'version' => '2.0', 'summary' => 'Orders and invoices', 'description' => 'The ordering API.'],
             ['title' => 3],
             self::refused('openapi.info.title', 'a non-empty string', '3'),
+        ];
+
+        yield 'info extensions' => [
+            OpenApiExtensionSettings::class,
+            'openapi.info_extensions',
+            OpenApiExtensionSettings::infoExtensions(...),
+            ['x-logo' => ['url' => '/logo.png']],
+            ['x-logo' => ['url' => '/logo.png']],
+            ['logo' => 'x'],
+            self::refused('openapi.info_extensions', 'a map keyed by extension names starting with x-', '\'logo\''),
         ];
 
         yield 'servers' => [
@@ -299,6 +310,16 @@ final class SettingCases
             ['Billing' => ['Orders']],
             ['Billing' => ['Orders'], 'Catalogue' => ['Orders']],
             self::refused('openapi.tag_groups.Catalogue.0', 'a tag not already listed by the Billing group', '\'Orders\''),
+        ];
+
+        yield 'tag extensions' => [
+            OpenApiExtensionSettings::class,
+            'openapi.tag_extensions',
+            OpenApiExtensionSettings::tagExtensions(...),
+            ['Users' => ['x-displayName' => 'People']],
+            ['Users' => ['x-displayName' => 'People']],
+            ['Users' => ['x-weight' => NAN]],
+            self::refused('openapi.tag_extensions.Users.x-weight', 'plain JSON data: null, scalars, arrays and stdClass objects JSON can encode', 'NAN'),
         ];
 
         yield 'default tag group' => [
