@@ -59,7 +59,8 @@ final readonly class SchemaObjectNormaliser
     }
 
     /**
-     * Walk a non-schema node, normalising each schema it carries.
+     * Walk a non-schema node, normalising each schema it carries and leaving
+     * example and extension values as given.
      *
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
@@ -67,7 +68,7 @@ final readonly class SchemaObjectNormaliser
     private function walk(array $node): array
     {
         foreach ($node as $key => $value) {
-            if (!is_array($value) || in_array($key, SchemaKeywords::EXAMPLE, true)) {
+            if (!is_array($value) || in_array($key, SchemaKeywords::EXAMPLE, true) || str_starts_with((string) $key, 'x-')) {
                 continue;
             }
 

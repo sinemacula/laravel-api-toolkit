@@ -291,6 +291,29 @@ final class SchemaObjectNormaliserTest extends TestCase
     }
 
     /**
+     * Test that an extension's value is left as given wherever it sits, while a
+     * key merely containing the prefix and an integer key are walked.
+     *
+     * @return void
+     */
+    public function testExtensionValuesAreLeftAsGiven(): void
+    {
+        $meta     = ['schema' => [], 'components' => ['schemas' => []], 'content' => []];
+        $document = [
+            'info'    => ['x-meta' => $meta, 'prefix-x-meta' => ['schema' => []]],
+            'servers' => [['url' => '/', 'x-meta' => $meta]],
+            'tags'    => [['name' => 'User', 'x-meta' => $meta], ['name' => 'Post', 'meta' => ['schema' => []]]],
+        ];
+
+        self::assertSame(
+            '{"info":{"x-meta":{"schema":[],"components":{"schemas":[]},"content":[]},"prefix-x-meta":{"schema":{}}},'
+            . '"servers":[{"url":"/","x-meta":{"schema":[],"components":{"schemas":[]},"content":[]}}],'
+            . '"tags":[{"name":"User","x-meta":{"schema":[],"components":{"schemas":[]},"content":[]}},{"name":"Post","meta":{"schema":{}}}]}',
+            $this->encode($document),
+        );
+    }
+
+    /**
      * Normalise the document and encode it as JSON.
      *
      * @param  array<string, mixed>  $document

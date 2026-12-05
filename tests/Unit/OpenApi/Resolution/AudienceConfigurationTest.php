@@ -319,6 +319,58 @@ final class AudienceConfigurationTest extends TestCase
     }
 
     /**
+     * Test that an audience's info extensions replace the shared ones by name,
+     * whole and null included, and its own follow in its order.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsMergeTheAudienceOverTheShared(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info_extensions', [
+            'x-a' => 'shared',
+            'x-b' => ['light' => 'a.png', 'dark' => 'b.png'],
+            'x-d' => 1,
+        ]);
+        $this->config()->set('api-toolkit.openapi.audiences', [
+            'partner' => ['info_extensions' => ['x-c' => true, 'x-b' => ['light' => 'c.png'], 'x-d' => null]],
+        ]);
+
+        self::assertSame(
+            ['x-a' => 'shared', 'x-b' => ['light' => 'c.png'], 'x-d' => null, 'x-c' => true],
+            (new AudienceConfiguration)->infoExtensionsFor('partner'),
+        );
+    }
+
+    /**
+     * Test that an audience without its own info extensions takes the shared
+     * ones.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsFallBackToTheShared(): void
+    {
+        $this->config()->set('api-toolkit.openapi.info_extensions', ['x-logo' => ['url' => '/logo.png']]);
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
+
+        $configuration = new AudienceConfiguration;
+
+        self::assertSame(['x-logo' => ['url' => '/logo.png']], $configuration->infoExtensionsFor('public'));
+        self::assertSame(['x-logo' => ['url' => '/logo.png']], $configuration->infoExtensionsFor('unconfigured'));
+    }
+
+    /**
+     * Test that no info extensions resolve none.
+     *
+     * @return void
+     */
+    public function testInfoExtensionsDefaultToNone(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => []]);
+
+        self::assertSame([], (new AudienceConfiguration)->infoExtensionsFor('public'));
+    }
+
+    /**
      * Test that an audience that is not an array fails rather than inheriting.
      *
      * @return void

@@ -136,6 +136,14 @@ final class OpenApiSettingsTest extends TestCase
             ['partner' => ['info' => ['title' => '']]],
             'The api-toolkit.openapi.audiences.partner.info.title setting must be a non-empty string; [\'\'] given.',
         ];
+        yield 'info extensions that are not an array' => [
+            ['partner' => ['info_extensions' => 'x-logo']],
+            'The api-toolkit.openapi.audiences.partner.info_extensions setting must be an array; [\'x-logo\'] given.',
+        ];
+        yield 'an info extension without the prefix' => [
+            ['partner' => ['info_extensions' => ['logo' => '/logo.png']]],
+            'The api-toolkit.openapi.audiences.partner.info_extensions setting must be a map keyed by extension names starting with x-; [\'logo\'] given.',
+        ];
     }
 
     /**
@@ -151,6 +159,20 @@ final class OpenApiSettingsTest extends TestCase
         Config::set('api-toolkit.openapi.audiences', $audiences);
 
         $this->assertRefused(OpenApiSettings::audiences(...), $message);
+    }
+
+    /**
+     * Test that an audience's info extensions are read as given.
+     *
+     * @return void
+     */
+    public function testAudiencesAcceptInfoExtensions(): void
+    {
+        $audiences = ['public' => [], 'partner' => ['info' => ['title' => 'Partner API'], 'info_extensions' => ['x-logo' => ['url' => '/partner.png']]]];
+
+        Config::set('api-toolkit.openapi.audiences', $audiences);
+
+        self::assertSame($audiences, OpenApiSettings::audiences());
     }
 
     /**
