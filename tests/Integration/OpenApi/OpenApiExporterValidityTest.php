@@ -252,6 +252,33 @@ final class OpenApiExporterValidityTest extends TestCase
     }
 
     /**
+     * Test that a document carrying an info summary stays valid, each audience
+     * exporting its own.
+     *
+     * @return void
+     */
+    public function testDocumentWithAnInfoSummaryValidatesAsOpenApiThreeOne(): void
+    {
+        $this->registerUserRoutes();
+
+        $this->getConfig()->set('api-toolkit.openapi.info', ['summary' => 'Orders and invoices']);
+        $this->getConfig()->set('api-toolkit.openapi.audiences', [
+            'public'  => [],
+            'partner' => ['info' => ['summary' => 'Orders for resellers']],
+        ]);
+
+        foreach (['public' => 'Orders and invoices', 'partner' => 'Orders for resellers'] as $audience => $summary) {
+
+            $document = $this->export($audience)->document;
+            $result   = $this->validateDocument($document);
+
+            self::assertIsArray($document['info']);
+            self::assertSame($summary, $document['info']['summary']);
+            self::assertTrue($result->isValid(), 'A document carrying a summary must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        }
+    }
+
+    /**
      * Test that a document with domain routes stays valid, every path parameter
      * is in its template, and each path and verb is one operation.
      *
