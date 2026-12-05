@@ -33,6 +33,7 @@ final class InvalidConfigurationExceptionTest extends TestCase
         yield 'false' => [false, 'false'];
         yield 'an integer' => [-1, '-1'];
         yield 'a float' => [1.5, '1.5'];
+        yield 'not a number' => [NAN, 'NAN'];
         yield 'null' => [null, 'null'];
         yield 'an array' => [['a'], 'array'];
         yield 'an object' => [new \ArrayObject, \ArrayObject::class];
