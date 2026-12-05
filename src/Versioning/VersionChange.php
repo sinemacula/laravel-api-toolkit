@@ -7,6 +7,7 @@ namespace SineMacula\ApiToolkit\Versioning;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 
 /**
@@ -98,4 +99,13 @@ abstract class VersionChange
      * @return void
      */
     public function downgradeError(VersionedError $error): void {}
+
+    /**
+     * Downgrade an OpenAPI document from the version introducing the change to
+     * the version before it.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument  $document
+     * @return void
+     */
+    public function downgradeOpenApi(VersionedDocument $document): void {}
 }

@@ -6,6 +6,7 @@ namespace Tests\Fixtures\Versioning;
 
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 
@@ -25,6 +26,7 @@ final class ScriptedChange extends VersionChange
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\Resources\ResourceNode): void)|null  $onResource
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\Http\VersionedResponse): void)|null  $onResponse
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\Http\VersionedError): void)|null  $onError
+     * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument): void)|null  $onDocument
      */
     public function __construct(
 
@@ -42,6 +44,9 @@ final class ScriptedChange extends VersionChange
 
         /** The error hook */
         private readonly ?\Closure $onError = null,
+
+        /** The document hook */
+        private readonly ?\Closure $onDocument = null,
     ) {}
 
     /**
@@ -111,5 +116,17 @@ final class ScriptedChange extends VersionChange
     public function downgradeError(VersionedError $error): void
     {
         $this->onError?->__invoke($error);
+    }
+
+    /**
+     * Run the document hook.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument  $document
+     * @return void
+     */
+    #[\Override]
+    public function downgradeOpenApi(VersionedDocument $document): void
+    {
+        $this->onDocument?->__invoke($document);
     }
 }

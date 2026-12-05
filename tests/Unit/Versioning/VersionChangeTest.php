@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Tests\Fixtures\Resources\UserResource;
@@ -74,5 +75,20 @@ final class VersionChangeTest extends TestCase
         self::assertSame(['name' => 'Ada'], $node->fields());
         self::assertSame(['error' => ['status' => 422]], $response->body());
         self::assertSame(422, $response->status());
+    }
+
+    /**
+     * Test that a change leaves a document as it is unless it overrides the
+     * document hook.
+     *
+     * @return void
+     */
+    public function testChangeDocumentsNothingByDefault(): void
+    {
+        $document = new VersionedDocument(['paths' => ['/users' => ['get' => ['tags' => ['User']]]]], []);
+
+        (new RenameUserName)->downgradeOpenApi($document);
+
+        self::assertSame(['paths' => ['/users' => ['get' => ['tags' => ['User']]]]], $document->toArray());
     }
 }

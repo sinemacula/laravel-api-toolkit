@@ -79,6 +79,28 @@ final readonly class ApiVersionRegistry
     }
 
     /**
+     * List every published version, oldest first.
+     *
+     * @return list<\SineMacula\ApiToolkit\Versioning\ApiVersion>
+     */
+    public function all(): array
+    {
+        return array_values($this->versions);
+    }
+
+    /**
+     * Return the newest version a client can select, if any.
+     *
+     * @return \SineMacula\ApiToolkit\Versioning\ApiVersion|null
+     */
+    public function latest(): ?ApiVersion
+    {
+        $selectable = array_filter($this->versions, static fn (ApiVersion $version): bool => $version->isSelectable());
+
+        return $selectable === [] ? null : end($selectable);
+    }
+
+    /**
      * Return the version published under the given date, if any.
      *
      * @param  string  $date

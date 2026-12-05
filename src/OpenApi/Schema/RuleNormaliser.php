@@ -47,6 +47,7 @@ use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\Rules\Url;
 use Illuminate\Validation\Rules\Uuid;
 use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
+use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
 
 /**
  * Flattens a Laravel rule definition into a list of string tokens.
@@ -62,7 +63,7 @@ use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
 final readonly class RuleNormaliser
 {
     /** The fluent rule objects the validator splits on pipes */
-    private const array PIPED_RULES = [ArrayRule::class, Date::class, Numeric::class, StringRule::class];
+    private const array PIPED_RULES = [ArrayRule::class, Date::class, Numeric::class, StringRule::class, RequiredFromVersion::class];
 
     /** The rule objects the validator reads as a single rule string */
     private const array STRING_RULES = [In::class, NotIn::class, Regex::class, IpAddress::class];
