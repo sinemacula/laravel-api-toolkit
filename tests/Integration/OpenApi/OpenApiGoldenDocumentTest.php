@@ -176,6 +176,21 @@ final class OpenApiGoldenDocumentTest extends TestCase
     }
 
     /**
+     * Test that resource order leaves the documents of resource routes as the
+     * route order builds them.
+     *
+     * @return void
+     */
+    public function testResourceOrderLeavesTheDocumentsUnchanged(): void
+    {
+        $documents = $this->exportDocuments();
+
+        Config::set('api-toolkit.openapi.operation_order', 'resource');
+
+        self::assertSame($documents, $this->exportDocuments());
+    }
+
+    /**
      * Export every audience through the command and read back what it wrote.
      *
      * @return array<string, string>

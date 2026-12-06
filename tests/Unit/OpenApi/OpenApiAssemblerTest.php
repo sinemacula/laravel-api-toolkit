@@ -1411,6 +1411,119 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that by default the paths and their operations follow the route
+     * order.
+     *
+     * @return void
+     */
+    public function testRegistrationOrderKeepsRouteOrder(): void
+    {
+        $this->registerOutOfOrderRoutes();
+
+        self::assertSame(
+            ['/users/{user}' => ['get', 'patch', 'put'], '/posts' => ['get'], '/users' => ['post', 'get']],
+            self::operationsOf($this->assemble()),
+        );
+    }
+
+    /**
+     * Test that resource order moves an item path after its collection and
+     * orders each path's operations by method, leaving the components, tags and
+     * tag groups as the route order builds them.
+     *
+     * @return void
+     */
+    public function testResourceOrderOrdersPathsAndOperations(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+
+        $this->registerOutOfOrderRoutes();
+
+        $registered = $this->assemble();
+
+        $this->config()->set('api-toolkit.openapi.operation_order', 'resource');
+
+        $ordered = $this->assemble();
+        $schemes = $ordered['components']['securitySchemes'];
+
+        self::assertSame(
+            ['/posts' => ['get'], '/users' => ['get', 'post'], '/users/{user}' => ['get', 'put', 'patch']],
+            self::operationsOf($ordered),
+        );
+        self::assertIsArray($schemes);
+        self::assertSame(['bearerAuth', 'cookieAuth'], array_keys($schemes));
+        self::assertSame(json_encode($registered['components']), json_encode($ordered['components']));
+        self::assertSame($registered['tags'], $ordered['tags']);
+        self::assertSame($registered['x-tagGroups'], $ordered['x-tagGroups']);
+    }
+
+    /**
+     * Test that each audience's paths are ordered on their own, so a collection
+     * another audience documents pulls no item path.
+     *
+     * @return void
+     */
+    public function testResourceOrderPairsPathsWithinEachAudience(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
+        $this->config()->set('api-toolkit.openapi.operation_order', 'resource');
+
+        $router = $this->router();
+        $router->get('users/{user}', [PathFixtureController::class, 'show']);
+        $router->get('posts', [PathFixtureController::class, 'index']);
+        $router->get('users', [PathFixtureController::class, 'index'])->notDocumentedIn('public'); // @phpstan-ignore method.notFound
+
+        $assembler = $this->makeAssembler();
+
+        self::assertSame(['/users/{user}', '/posts'], array_keys((array) $assembler->assemble('public')['paths']));
+        self::assertSame(['/posts', '/users', '/users/{user}'], array_keys((array) $assembler->assemble('internal')['paths']));
+    }
+
+    /**
+     * Test that resource order keeps an empty paths value a JSON object.
+     *
+     * @return void
+     */
+    public function testResourceOrderKeepsEmptyPathsAnObject(): void
+    {
+        $this->config()->set('api-toolkit.openapi.operation_order', 'resource');
+
+        self::assertSame('{}', json_encode($this->assembleEmptyAudience()['paths']));
+    }
+
+    /**
+     * Test that a versioned document is ordered on the paths it exports, those
+     * a change hook adds included and those the version removes left out.
+     *
+     * @return void
+     */
+    public function testResourceOrderFollowsTheVersionedPaths(): void
+    {
+        $this->config()->set('api-toolkit.openapi.operation_order', 'resource');
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $replaced = $document->toArray();
+            $paths    = (array) $replaced['paths'];
+
+            $paths['/users/{id}'] = ['get' => ['responses' => ['200' => ['description' => 'OK']]]];
+
+            $document->replace([...$replaced, 'paths' => $paths]);
+        });
+
+        $router = $this->router();
+        $router->get('reports/{report}', [PathFixtureController::class, 'show'])->middleware('api');
+        $router->get('users', [PathFixtureController::class, 'index'])->middleware('api');
+        $router->get('reports', [PathFixtureController::class, 'index'])->middleware('api')->name('reports.legacy');
+
+        $assembler = $this->makeAssembler();
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+
+        self::assertSame(['/users', '/users/{id}', '/reports', '/reports/{report}'], array_keys((array) $older['paths']));
+        self::assertSame(['/reports/{report}', '/users'], array_keys((array) $newer['paths']));
+    }
+
+    /**
      * Define the database migrations.
      *
      * @return void
@@ -1583,6 +1696,37 @@ final class OpenApiAssemblerTest extends TestCase
         $router->get('users/{user}', [PathFixtureController::class, 'show']);
         $router->match(['PUT', 'PATCH'], 'users/{user}', [PathFixtureController::class, 'update']);
         $router->delete('users/{user}', [PathFixtureController::class, 'destroy']);
+    }
+
+    /**
+     * Register a user resource out of resource order, an authenticated item
+     * path first and a collection between it and its own collection.
+     *
+     * @return void
+     */
+    private function registerOutOfOrderRoutes(): void
+    {
+        $this->configureGuards();
+
+        $router = $this->router();
+
+        $router->get('users/{user}', [PathFixtureController::class, 'show'])->middleware('auth:api');
+        $router->get('posts', [PathFixtureController::class, 'index'])->middleware('auth:web');
+        $router->post('users', [PathFixtureController::class, 'store']);
+        $router->get('users', [PathFixtureController::class, 'index']);
+        $router->patch('users/{user}', [PathFixtureController::class, 'update']);
+        $router->put('users/{user}', [PathFixtureController::class, 'update']);
+    }
+
+    /**
+     * List the methods of each path's operations, in document order.
+     *
+     * @param  array<string, mixed>  $document
+     * @return array<array-key, list<array-key>>
+     */
+    private static function operationsOf(array $document): array
+    {
+        return array_map(static fn (mixed $item): array => array_keys((array) $item), (array) $document['paths']);
     }
 
     /**

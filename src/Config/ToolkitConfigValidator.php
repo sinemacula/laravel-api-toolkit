@@ -141,6 +141,7 @@ final class ToolkitConfigValidator
             OpenApiSettings::info(...),
             OpenApiExtensionSettings::infoExtensions(...),
             OpenApiSettings::shouldExportOperationIds(...),
+            OpenApiSettings::operationOrder(...),
             OpenApiSettings::tags(...),
             OpenApiSettings::tagNamespaces(...),
             OpenApiSettings::tagGroups(...),

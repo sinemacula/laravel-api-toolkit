@@ -5,6 +5,8 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi;
 
 use Illuminate\Container\Container;
+use SineMacula\ApiToolkit\Config\OpenApiSettings;
+use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
@@ -13,6 +15,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\ResourceOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
@@ -200,6 +203,8 @@ final readonly class OpenApiAssembler
             $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes->in($audience));
         }
+
+        $document['paths'] = self::orderPaths($document['paths']);
 
         $this->exampleFiles->assert($routes);
 
@@ -392,6 +397,20 @@ final readonly class OpenApiAssembler
             $definedSchemas,
             $this->enumBuilder->build($this->enums->classes(), $reserved),
         );
+    }
+
+    /**
+     * Order the document's paths and their operations as configured.
+     *
+     * @param  mixed  $paths
+     * @return mixed
+     */
+    private static function orderPaths(mixed $paths): mixed
+    {
+        return match (OpenApiSettings::operationOrder()) {
+            OperationOrder::REGISTRATION => $paths,
+            OperationOrder::RESOURCE     => is_array($paths) ? (new ResourceOrder)->apply($paths) : $paths,
+        };
     }
 
     /**
