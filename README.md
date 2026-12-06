@@ -2030,10 +2030,10 @@ nests under when that one is documented, paths sharing a parent keeping their ro
 path other than the root plus a segment that is wholly a parameter, nests under its collection (`/users/{user}` under
 `/users`), and any path nests under an item (`/users/{user}/posts` under `/users/{user}`), so `/users`, `/users/{user}`,
 `/users/{user}/posts` and `/users/{user}/posts/{post}` read together. Every other path keeps its place, including static
-paths such as `/users/search`, paths whose parameter shares a segment such as `/files/{name}.json`, and a parameter
-directly under the root such as `/{locale}`, with the paths beneath it. Each path's operations are listed `get`, `post`,
-`put`, `patch`, `delete`, then any others in route order. Each audience's and API version's document is ordered on its
-own paths; tags and tag groups are unaffected.
+paths such as `/users/search`, paths whose parameter shares a segment such as `/files/{name}.json`, and, since the root
+is never a collection, `/{locale}` and `/{locale}/users`. Each path's operations are listed `get`, `post`, `put`,
+`patch`, `delete`, then any others in route order. Each audience's and API version's document is ordered on its own
+paths; tags and tag groups are unaffected.
 
 #### Tags
 
