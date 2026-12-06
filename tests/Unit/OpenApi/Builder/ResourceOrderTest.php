@@ -52,16 +52,16 @@ final class ResourceOrderTest extends TestCase
     }
 
     /**
-     * Test that a whole resource tree reads together, each path after its
-     * parent.
+     * Test that a whole resource tree reads together, each path followed by its
+     * own subtree before its next sibling.
      *
      * @return void
      */
     public function testResourceTreeFollowsItsCollection(): void
     {
         self::assertSame(
-            ['/tags', '/users', '/users/{user}', '/users/{user}/posts', '/users/{user}/posts/{post}'],
-            self::order(['/users/{user}/posts/{post}', '/tags', '/users/{user}/posts', '/users/{user}', '/users']),
+            ['/tags', '/users', '/users/{user}', '/users/{user}/posts', '/users/{user}/posts/{post}', '/users/{user}/roles'],
+            self::order(['/users/{user}/posts/{post}', '/tags', '/users/{user}/posts', '/users/{user}', '/users', '/users/{user}/roles']),
         );
     }
 
@@ -104,6 +104,17 @@ final class ResourceOrderTest extends TestCase
             ['/users', '/tags', '/users/{user}/posts', '/users/{user}/posts/{post}'],
             self::order(['/users', '/users/{user}/posts/{post}', '/tags', '/users/{user}/posts']),
         );
+    }
+
+    /**
+     * Test that an item path under a parameter directly under the root follows
+     * it, the root alone never being a collection.
+     *
+     * @return void
+     */
+    public function testItemPathFollowsARootParameter(): void
+    {
+        self::assertSame(['/tags', '/{tenant}', '/{tenant}/{user}'], self::order(['/{tenant}/{user}', '/tags', '/{tenant}']));
     }
 
     /**
@@ -177,12 +188,14 @@ final class ResourceOrderTest extends TestCase
         $ordered = (new ResourceOrder)->apply([
             'x-meta'        => ['delete' => 1, 'get' => 2],
             '/users/{user}' => 'unchanged',
+            7               => ['delete' => 7, 'get' => 8],
             'x-meta/{id}'   => ['delete' => 3, 'get' => 4],
             '/users'        => ['delete' => 5, 'get' => 6],
         ]);
 
         self::assertSame([
             'x-meta'        => ['delete' => 1, 'get' => 2],
+            7               => ['delete' => 7, 'get' => 8],
             'x-meta/{id}'   => ['delete' => 3, 'get' => 4],
             '/users'        => ['get' => 6, 'delete' => 5],
             '/users/{user}' => 'unchanged',
