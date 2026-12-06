@@ -25,7 +25,7 @@ jobs:
     mutation:
         if: ${{ github.event_name != 'schedule' }}
         name: Mutation / PHP 8.3
-        runs-on: ubuntu-latest
+        runs-on: blacksmith-8vcpu-ubuntu-2404
 
         steps:
             -   name: Checkout
@@ -61,7 +61,7 @@ jobs:
     mutation-full:
         if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         name: Mutation Full / PHP 8.3
-        runs-on: ubuntu-latest
+        runs-on: blacksmith-8vcpu-ubuntu-2404
         timeout-minutes: 60
 
         steps:
