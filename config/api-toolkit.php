@@ -197,6 +197,13 @@ return [
         // <docs_path>/operations/<id>.md becomes the operation's description
         'operation_ids' => false,
 
+        // The order of the paths and their operations: 'registration' keeps the
+        // route order; 'resource' places a path directly after the resource
+        // path it nests under, /users/{user} after /users and
+        // /users/{user}/posts after /users/{user}, and orders each path's
+        // operations get, post, put, patch, delete, then any others
+        'operation_order' => 'registration',
+
         // The order of the top-level tags list; tags not named follow in
         // natural, case-insensitive order. Each must be a tag some audience
         // uses. The list is exported once this, `tag_groups` or

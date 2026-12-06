@@ -104,6 +104,7 @@ final class PublicSurfaceSnapshotTest extends TestCase
         'api-toolkit.openapi.info',
         'api-toolkit.openapi.info_extensions',
         'api-toolkit.openapi.operation_ids',
+        'api-toolkit.openapi.operation_order',
         'api-toolkit.openapi.output',
         'api-toolkit.openapi.security.drivers',
         'api-toolkit.openapi.servers',
