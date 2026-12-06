@@ -24,7 +24,7 @@ defaults:
 jobs:
     php:
         name: Test / PHP ${{ matrix.php }}
-        runs-on: ubuntu-latest
+        runs-on: blacksmith-4vcpu-ubuntu-2404
 
         permissions:
             contents: read
@@ -235,7 +235,7 @@ jobs:
 
     integration:
         name: Integration / ${{ matrix.database }}${{ matrix.dependencies == 'lowest' && ' lowest' || '' }}
-        runs-on: ubuntu-latest
+        runs-on: blacksmith-4vcpu-ubuntu-2404
 
         env:
             DB_DRIVER: ${{ matrix.db_driver }}
