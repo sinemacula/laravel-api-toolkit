@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\FlushStrategy;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
+use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use Tests\Fixtures\Models\Post;
@@ -280,6 +281,26 @@ final class SettingCases
             true,
             'sometimes',
             self::refused('openapi.operation_ids', self::BOOLEAN, '\'sometimes\''),
+        ];
+
+        yield 'operation order' => [
+            OpenApiSettings::class,
+            'openapi.operation_order',
+            OpenApiSettings::operationOrder(...),
+            'resource',
+            OperationOrder::RESOURCE,
+            'alphabetical',
+            self::refused('openapi.operation_order', 'one of registration, resource', '\'alphabetical\''),
+        ];
+
+        yield 'operation order not a string' => [
+            OpenApiSettings::class,
+            'openapi.operation_order',
+            OpenApiSettings::operationOrder(...),
+            'registration',
+            OperationOrder::REGISTRATION,
+            true,
+            self::refused('openapi.operation_order', 'one of registration, resource', 'true'),
         ];
 
         yield 'tags' => [

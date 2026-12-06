@@ -2022,6 +2022,19 @@ Files and directories whose names start with `.` are ignored. Every export check
 on an operation file while ids are off, on one matching no exported operation, and on one under the directory of an
 audience that is not configured.
 
+#### Operation Order
+
+Paths and their operations follow the route order by default, and renderers that keep the document's order show them so.
+Set `api-toolkit.openapi.operation_order` to `resource` to group each resource: a path moves directly after the path it
+nests under when that one is documented, paths sharing a parent keeping their route order. An item path, a collection
+path other than the root plus a segment that is wholly a parameter, nests under its collection (`/users/{user}` under
+`/users`), and any path nests under an item (`/users/{user}/posts` under `/users/{user}`), so `/users`, `/users/{user}`,
+`/users/{user}/posts` and `/users/{user}/posts/{post}` read together. Every other path keeps its place, including static
+paths such as `/users/search`, paths whose parameter shares a segment such as `/files/{name}.json`, and a parameter
+directly under the root such as `/{locale}`, with the paths beneath it. Each path's operations are listed `get`, `post`,
+`put`, `patch`, `delete`, then any others in route order. Each audience's and API version's document is ordered on its
+own paths; tags and tag groups are unaffected.
+
 #### Tags
 
 An operation's tag is the action's `#[Tag]`, else its controller's, else the tag `api-toolkit.openapi.tag_namespaces`

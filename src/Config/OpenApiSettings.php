@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\Config;
 
 use SineMacula\ApiToolkit\Enums\AudiencePosture;
+use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 
 /**
@@ -105,6 +106,16 @@ final class OpenApiSettings
     public static function shouldExportOperationIds(): bool
     {
         return ToolkitConfig::readBoolean('openapi.operation_ids');
+    }
+
+    /**
+     * Return the order of the exported paths and their operations.
+     *
+     * @return \SineMacula\ApiToolkit\Enums\OperationOrder
+     */
+    public static function operationOrder(): OperationOrder
+    {
+        return ToolkitConfig::readEnum('openapi.operation_order', OperationOrder::class);
     }
 
     /**
