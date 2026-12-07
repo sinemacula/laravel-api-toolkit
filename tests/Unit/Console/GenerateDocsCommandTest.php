@@ -116,6 +116,7 @@ final class GenerateDocsCommandTest extends TestCase
         self::assertStringStartsWith('<!-- This file is auto-generated.', $contents);
         self::assertStringContainsString("\n# Error Catalogue\n", $contents);
         self::assertStringContainsString("| Name | Code | HTTP | Description |\n| --- | --- | --- | --- |\n", $contents);
+        self::assertStringContainsString('| Unknown Error | `10001` | `500` |', $contents);
     }
 
     /**

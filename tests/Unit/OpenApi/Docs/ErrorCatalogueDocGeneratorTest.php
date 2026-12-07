@@ -58,9 +58,9 @@ final class ErrorCatalogueDocGeneratorTest extends TestCase
             new ErrorDescriptor(2000, 404, 'Not Found', 'Missing.'),
         ]);
 
-        $first  = strpos($markdown, '| 1000 |');
-        $second = strpos($markdown, '| 2000 |');
-        $third  = strpos($markdown, '| 3000 |');
+        $first  = strpos($markdown, '| `1000` |');
+        $second = strpos($markdown, '| `2000` |');
+        $third  = strpos($markdown, '| `3000` |');
 
         self::assertIsInt($first);
         self::assertIsInt($second);
@@ -80,22 +80,22 @@ final class ErrorCatalogueDocGeneratorTest extends TestCase
             new ErrorDescriptor(4000, 500, null, 'No title defined.'),
         ]);
 
-        self::assertStringContainsString('| Error 4000 | 4000 | 500 | No title defined. |', $markdown);
+        self::assertStringContainsString('| Error 4000 | `4000` | `500` | No title defined. |', $markdown);
     }
 
     /**
-     * Test that a pipe in the detail is escaped so the table stays well-formed.
+     * Test that a pipe in the name or detail is escaped in a plain cell so the
+     * table stays well-formed.
      *
      * @return void
      */
-    public function testEscapesPipeInDetail(): void
+    public function testEscapesPipeInNameAndDetail(): void
     {
         $markdown = $this->combinedGenerator()->generate([
-            new ErrorDescriptor(5000, 422, 'Invalid', 'Use a|b syntax.'),
+            new ErrorDescriptor(5000, 422, 'In|valid', 'Use a|b syntax.'),
         ]);
 
-        self::assertStringContainsString('Use a\|b syntax.', $markdown);
-        self::assertStringNotContainsString('Use a|b syntax.', $markdown);
+        self::assertStringContainsString("\n| In\\|valid | `5000` | `422` | Use a\\|b syntax. |\n", $markdown);
     }
 
     /**
@@ -110,7 +110,7 @@ final class ErrorCatalogueDocGeneratorTest extends TestCase
         ]);
 
         self::assertStringNotContainsString('## ', $markdown);
-        self::assertStringContainsString('| Bad Request | 1000 | 400 | Malformed. |', $markdown);
+        self::assertStringContainsString('| Bad Request | `1000` | `400` | Malformed. |', $markdown);
     }
 
     /**

@@ -9,6 +9,7 @@ use SineMacula\ApiToolkit\OpenApi\Docs\EnumReferenceDocGenerator;
 use SineMacula\ApiToolkit\OpenApi\Docs\Module;
 use SineMacula\ApiToolkit\OpenApi\Docs\ModuleSectionGrouper;
 use Tests\Fixtures\Enums\Alternate\Tier as AlternateTier;
+use Tests\Fixtures\Enums\Delimited;
 use Tests\Fixtures\Enums\DocumentFormat;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
@@ -50,8 +51,8 @@ final class EnumReferenceDocGeneratorTest extends TestCase
         $markdown = $this->combinedGenerator()->generate([UserStatus::class]);
 
         self::assertStringContainsString("\n\n## UserStatus\n\n| Name | Value |\n| --- | --- |\n", $markdown);
-        self::assertStringContainsString('| ACTIVE | active |', $markdown);
-        self::assertStringContainsString('| BANNED | banned |', $markdown);
+        self::assertStringContainsString('| ACTIVE | `active` |', $markdown);
+        self::assertStringContainsString('| BANNED | `banned` |', $markdown);
     }
 
     /**
@@ -63,8 +64,8 @@ final class EnumReferenceDocGeneratorTest extends TestCase
     {
         $markdown = $this->combinedGenerator()->generate([UserLevel::class]);
 
-        self::assertStringContainsString('| BRONZE | 1 |', $markdown);
-        self::assertStringContainsString('| GOLD | 3 |', $markdown);
+        self::assertStringContainsString('| BRONZE | `1` |', $markdown);
+        self::assertStringContainsString('| GOLD | `3` |', $markdown);
     }
 
     /**
@@ -76,8 +77,28 @@ final class EnumReferenceDocGeneratorTest extends TestCase
     {
         $markdown = $this->combinedGenerator()->generate([DocumentFormat::class]);
 
-        self::assertStringContainsString('| PDF | pdf |', $markdown);
-        self::assertStringContainsString('| HTML | html |', $markdown);
+        self::assertStringContainsString('| PDF | `pdf` |', $markdown);
+        self::assertStringContainsString('| HTML | `html` |', $markdown);
+    }
+
+    /**
+     * Test that values carrying backticks or pipes render as intact code spans
+     * and an empty value as a plain marker.
+     *
+     * @return void
+     */
+    public function testValuesKeepDelimitersIntact(): void
+    {
+        $markdown = $this->combinedGenerator()->generate([Delimited::class]);
+
+        self::assertStringEndsWith(
+            "\n\n## Delimited\n\n| Name | Value |\n| --- | --- |\n"
+            . "| TICKED | ``a`b`` |\n"
+            . "| LEADING | `` `a `` |\n"
+            . "| PIPED | `a\\|b` |\n"
+            . "| EMPTY | (empty string) |\n",
+            $markdown,
+        );
     }
 
     /**

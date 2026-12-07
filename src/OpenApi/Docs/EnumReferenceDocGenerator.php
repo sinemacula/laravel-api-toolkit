@@ -118,17 +118,6 @@ final readonly class EnumReferenceDocGenerator
             ? (string) $case->getBackingValue()
             : PureEnumName::of($case->getValue());
 
-        return sprintf('| %s | %s |', $this->escape($case->getName()), $this->escape($value));
-    }
-
-    /**
-     * Escape a table cell so a pipe or line break cannot break the table.
-     *
-     * @param  string  $text
-     * @return string
-     */
-    private function escape(string $text): string
-    {
-        return str_replace(['|', "\r\n", "\n", "\r"], ['\|', ' ', ' ', ' '], $text);
+        return sprintf('| %s | %s |', Markdown::cell($case->getName()), Markdown::codeCell($value));
     }
 }
