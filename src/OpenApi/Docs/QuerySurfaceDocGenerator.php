@@ -151,7 +151,7 @@ final readonly class QuerySurfaceDocGenerator
         foreach ($limits as $cap => $value) {
             $lines[] = sprintf(
                 '| %s | %s | %s |',
-                $this->code($cap),
+                Markdown::codeCell($cap),
                 $value > 0 ? $value : self::DISABLED,
                 self::LIMITS[$cap] ?? self::NO_VALUE,
             );
@@ -179,7 +179,7 @@ final readonly class QuerySurfaceDocGenerator
         ];
 
         foreach ($bounds as $bound => $value) {
-            $lines[] = sprintf('| %s | %d |', self::BOUNDS[$bound] ?? $this->escape($bound), $value);
+            $lines[] = sprintf('| %s | %d |', self::BOUNDS[$bound] ?? Markdown::cell($bound), $value);
         }
 
         return $lines;
@@ -316,9 +316,9 @@ final readonly class QuerySurfaceDocGenerator
         foreach ($scopes as $scope) {
             $lines[] = sprintf(
                 '| %s | %s | %s |',
-                $this->code($scope->name) . ($scope->conditional ? self::CONDITIONAL_SUFFIX : ''),
+                Markdown::codeCell($scope->name) . ($scope->conditional ? self::CONDITIONAL_SUFFIX : ''),
                 $this->arguments($scope),
-                $scope->description === null ? self::NO_VALUE : $this->escape($scope->description),
+                $scope->description === null ? self::NO_VALUE : Markdown::cell($scope->description),
             );
         }
 
@@ -340,7 +340,7 @@ final readonly class QuerySurfaceDocGenerator
         $arguments = [];
 
         foreach ($scope->arguments as $argument => $required) {
-            $arguments[] = $this->code($argument) . ($required ? ' (required)' : '');
+            $arguments[] = Markdown::codeCell($argument) . ($required ? ' (required)' : '');
         }
 
         return implode(', ', $arguments);
@@ -380,12 +380,12 @@ final readonly class QuerySurfaceDocGenerator
     {
         return sprintf(
             '| %s | %s | %s | %s | %s | %s |',
-            $this->code($column->property),
-            $this->code($column->column),
+            Markdown::codeCell($column->property),
+            Markdown::codeCell($column->column),
             $this->filter($column),
             $this->operators($column),
             $this->order($column),
-            $column->strategy === null ? self::NO_VALUE : $this->code($column->strategy->value),
+            $column->strategy === null ? self::NO_VALUE : Markdown::codeCell($column->strategy->value),
         );
     }
 
@@ -401,7 +401,7 @@ final readonly class QuerySurfaceDocGenerator
             return self::NO_VALUE;
         }
 
-        return $this->code($column->capability->value) . ($column->filterConditional ? self::CONDITIONAL_SUFFIX : '');
+        return Markdown::codeCell($column->capability->value) . ($column->filterConditional ? self::CONDITIONAL_SUFFIX : '');
     }
 
     /**
@@ -416,7 +416,7 @@ final readonly class QuerySurfaceDocGenerator
             return self::NO_VALUE;
         }
 
-        return implode(', ', array_map($this->code(...), $column->operators));
+        return implode(', ', array_map(Markdown::codeCell(...), $column->operators));
     }
 
     /**
@@ -433,7 +433,7 @@ final readonly class QuerySurfaceDocGenerator
 
         $order = $column->unindexedReason === null
             ? self::INDEXED
-            : self::UNINDEXED . $this->escape($column->unindexedReason);
+            : self::UNINDEXED . Markdown::cell($column->unindexedReason);
 
         return $order . ($column->sortConditional ? self::CONDITIONAL_SUFFIX : '');
     }
@@ -467,28 +467,6 @@ final readonly class QuerySurfaceDocGenerator
             default                      => SchemaComponentName::fromResource($relation->resource),
         };
 
-        return sprintf('%s (%s)', $this->code($relation->relation), $governor);
-    }
-
-    /**
-     * Render a value the client sends or reads back as an escaped code span.
-     *
-     * @param  string  $value
-     * @return string
-     */
-    private function code(string $value): string
-    {
-        return '`' . $this->escape($value) . '`';
-    }
-
-    /**
-     * Escape a table cell so a pipe or line break cannot break the table.
-     *
-     * @param  string  $text
-     * @return string
-     */
-    private function escape(string $text): string
-    {
-        return str_replace(['|', "\r\n", "\n", "\r"], ['\|', ' ', ' ', ' '], $text);
+        return sprintf('%s (%s)', Markdown::code($relation->relation), $governor);
     }
 }

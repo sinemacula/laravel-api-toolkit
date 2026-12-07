@@ -557,6 +557,21 @@ final class QuerySurfaceDocGeneratorTest extends TestCase
     }
 
     /**
+     * Test that a key carrying a backtick stays one code span in the table and
+     * a relation carrying a pipe is named without an escape in the prose.
+     *
+     * @return void
+     */
+    public function testDelimitedKeysRenderIntact(): void
+    {
+        $column   = new QueryColumnDescriptor(property: 'a`b', column: 'a`b', sortable: true);
+        $markdown = $this->combinedGenerator()->generate([new QuerySurfaceDescriptor(UserResource::class, [$column], [new QueryRelationDescriptor('a|b')])], [], []);
+
+        self::assertStringContainsString("\n| ``a`b`` | ``a`b`` | - | - | Index-backed | - |\n", $markdown);
+        self::assertStringContainsString("\n\nTraversable relations: `a|b` (no nested filters).\n", $markdown);
+    }
+
+    /**
      * Test that a resource's own page size bounds are rendered after its column
      * table, and only for a resource that carries them.
      *
