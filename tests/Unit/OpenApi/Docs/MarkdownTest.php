@@ -51,6 +51,7 @@ final class MarkdownTest extends TestCase
         yield 'trailing space' => ['a ', '`a `'];
         yield 'one space' => [' ', '` `'];
         yield 'two spaces' => ['  ', '`  `'];
+        yield 'spaces around a tab' => [" \t ", "`  \t  `"];
         yield 'line break' => ["a\nb", '`a b`'];
         yield 'edge line endings' => ["\na\r\n", '`  a  `'];
         yield 'pipe' => ['a|b', '`a|b`'];
