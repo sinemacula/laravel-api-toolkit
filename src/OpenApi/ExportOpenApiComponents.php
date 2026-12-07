@@ -50,8 +50,8 @@ final readonly class ExportOpenApiComponents
      * Assemble the document for the given audience, fitted to the given API
      * version, compose its examples and summarise the emission.
      *
-     * With versioning enabled and no version given, the newest version clients
-     * can select is exported. A version is in effect throughout, so the rules
+     * With versioning enabled and no version given, the newest version not
+     * retired is exported. A version is in effect throughout, so the rules
      * depending on it resolve as they would for its requests.
      *
      * @param  string|null  $audience

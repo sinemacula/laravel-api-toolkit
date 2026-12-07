@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Docs;
 
 use Illuminate\Routing\Router;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
@@ -25,6 +26,7 @@ use Tests\Fixtures\Resources\ProfileResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\RemoveLegacyReports;
 use Tests\TestCase;
 
 /**
@@ -109,6 +111,35 @@ final class AudienceQuerySurfaceCollectorTest extends TestCase
         $surface = new QuerySurfaceDescriptor(UserResource::class, []);
 
         self::assertSame(['public' => [$surface]], $this->collect([$surface]));
+    }
+
+    /**
+     * Test that, with versioning enabled, an audience is told about only the
+     * surfaces the newest version not retired keeps, before its date as after
+     * it.
+     *
+     * @return void
+     */
+    public function testSurfacesFollowTheNewestUnretiredVersionOnAnyDate(): void
+    {
+        Config::set('api-toolkit.resources.resource_map', [Organization::class => OrganizationResource::class]);
+        Config::set('api-toolkit.versioning.enabled', true);
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [RemoveLegacyReports::class]]]);
+
+        app(Router::class)->get('reports/legacy', [PathOrganizationController::class, 'index'])->middleware('api')->name('reports.legacy');
+
+        $organization = new QuerySurfaceDescriptor(OrganizationResource::class, []);
+
+        /** @var array{components: array{schemas: array<string, mixed>}} $older */
+        $older = app(ExportOpenApiComponents::class)->export(apiVersion: '2026-01-01')->document;
+
+        self::assertArrayHasKey('Organization', $older['components']['schemas']);
+
+        foreach (['2026-06-01', '2027-06-01'] as $today) {
+            Carbon::setTestNow(Carbon::parse($today, 'UTC'));
+
+            self::assertSame(['public' => []], $this->collect([$organization]));
+        }
     }
 
     /**

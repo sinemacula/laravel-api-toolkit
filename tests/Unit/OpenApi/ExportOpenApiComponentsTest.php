@@ -374,11 +374,12 @@ final class ExportOpenApiComponentsTest extends TestCase
 
     /**
      * Test that an export naming no version is unversioned while versioning is
-     * disabled, and of the newest version clients can select once enabled.
+     * disabled, and of the newest version not retired once enabled, before its
+     * date as after it.
      *
      * @return void
      */
-    public function testExportWithoutAVersionIsOfTheNewestSelectableOne(): void
+    public function testExportWithoutAVersionIsOfTheNewestUnretiredOne(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-06-01', 'UTC'));
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
@@ -391,21 +392,24 @@ final class ExportOpenApiComponentsTest extends TestCase
 
         $document = $this->export()->document;
 
-        self::assertSame('2026-01-01', $document['info']['version']);
-        self::assertSame(['name'], $document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required']);
+        self::assertSame('2027-01-01', $document['info']['version']);
+        self::assertSame(['name', 'phone'], $document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required']);
     }
 
     /**
-     * Test that, with versioning enabled but no version clients can select yet,
-     * an export naming no version is unversioned.
+     * Test that, with versioning enabled but every version retired or none
+     * published, an export naming no version is unversioned.
      *
      * @return void
      */
-    public function testExportWithoutAVersionIsUnversionedWhileNoneIsSelectable(): void
+    public function testExportWithoutAVersionIsUnversionedWhileEveryVersionIsRetired(): void
     {
-        Carbon::setTestNow(Carbon::parse('2025-06-01', 'UTC'));
         Config::set('api-toolkit.versioning.enabled', true);
-        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01', 'retired' => true]]);
+
+        self::assertArrayNotHasKey('x-api-versions', $this->export()->document);
+
+        Config::set('api-toolkit.versioning.versions', []);
 
         self::assertArrayNotHasKey('x-api-versions', $this->export()->document);
     }

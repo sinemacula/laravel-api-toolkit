@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\ApiVersionRegistry;
-use SineMacula\ApiToolkit\Versioning\Enums\ApiVersionStatus;
 use Tests\TestCase;
 
 /**
@@ -104,36 +103,6 @@ final class ApiVersionTest extends TestCase
 
         self::assertFalse($this->registry()->get('2026-01-01')->isSelectable());
         self::assertTrue($this->registry()->get('2027-03-01')->isSelectable());
-    }
-
-    /**
-     * Test that a version's status follows its lifecycle in UTC, retirement
-     * taking precedence over staging and staging over deprecation.
-     *
-     * @return void
-     */
-    public function testStatusFollowsTheLifecycle(): void
-    {
-        $registry = ApiVersionRegistry::from([
-            ['date' => '2026-01-01', 'deprecated_at' => '2026-06-01', 'retired' => true],
-            ['date' => '2026-03-01', 'deprecated_at' => '2027-01-01'],
-            ['date' => '2026-06-01'],
-            ['date' => '2027-03-01', 'deprecated_at' => '2026-01-01'],
-        ]);
-
-        Carbon::setTestNow(Carbon::parse('2026-12-31 23:59:59', 'UTC'));
-
-        $statuses = static fn (): array => array_map(static fn (ApiVersion $version): ApiVersionStatus => $version->status(), $registry->all());
-
-        self::assertSame([ApiVersionStatus::RETIRED, ApiVersionStatus::SUPPORTED, ApiVersionStatus::SUPPORTED, ApiVersionStatus::STAGED], $statuses());
-
-        Carbon::setTestNow(Carbon::parse('2027-01-01 00:00:00', 'UTC'));
-
-        self::assertSame([ApiVersionStatus::RETIRED, ApiVersionStatus::DEPRECATED, ApiVersionStatus::SUPPORTED, ApiVersionStatus::STAGED], $statuses());
-
-        Carbon::setTestNow(Carbon::parse('2027-03-01 00:00:00', 'UTC'));
-
-        self::assertSame(ApiVersionStatus::DEPRECATED, $registry->get('2027-03-01')->status());
     }
 
     /**

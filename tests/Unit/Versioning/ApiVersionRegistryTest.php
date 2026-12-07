@@ -260,8 +260,6 @@ final class ApiVersionRegistryTest extends TestCase
      */
     public function testChangesAfterAVersionIncludeEveryNewerOneInOrder(): void
     {
-        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
-
         $registry = ApiVersionRegistry::from([
             ['date' => '2026-01-01'],
             ['date' => '2027-01-01', 'changes' => [RenameUserName::class, RenameUserFullName::class]],
@@ -275,23 +273,43 @@ final class ApiVersionRegistryTest extends TestCase
 
     /**
      * Test that every version is listed oldest first, and the latest is the
-     * newest a client can select, staged and retired ones passed over.
+     * newest not retired, staged or not, whatever the date.
      *
      * @return void
      */
-    public function testLatestVersionIsTheNewestSelectableOne(): void
+    public function testLatestVersionIsTheNewestUnretiredOne(): void
     {
-        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
-
         $registry = ApiVersionRegistry::from([
             ['date' => '2026-01-01'],
             ['date' => '2026-06-01'],
-            ['date' => '2027-01-01', 'retired' => true],
-            ['date' => '2028-01-01'],
+            ['date' => '2027-01-01'],
+            ['date' => '2028-01-01', 'retired' => true],
         ]);
 
         self::assertSame(['2026-01-01', '2026-06-01', '2027-01-01', '2028-01-01'], array_map(static fn (ApiVersion $version): string => $version->date, $registry->all()));
-        self::assertSame('2026-06-01', $registry->latest()?->date);
+
+        foreach (['2025-06-01', '2028-06-01'] as $today) {
+            Carbon::setTestNow(Carbon::parse($today, 'UTC'));
+
+            self::assertSame('2027-01-01', $registry->latest()?->date);
+        }
+    }
+
+    /**
+     * Test that the versions not retired are listed oldest first, a retired one
+     * between them passed over.
+     *
+     * @return void
+     */
+    public function testUnretiredVersionsAreListedOldestFirst(): void
+    {
+        $registry = ApiVersionRegistry::from([
+            ['date' => '2026-01-01'],
+            ['date' => '2026-06-01', 'retired' => true],
+            ['date' => '2027-01-01'],
+        ]);
+
+        self::assertSame([$registry->get('2026-01-01'), $registry->get('2027-01-01')], $registry->unretired());
     }
 
     /**
@@ -305,6 +323,7 @@ final class ApiVersionRegistryTest extends TestCase
 
         self::assertNull($registry->find('2026-01-01'));
         self::assertSame([], $registry->all());
+        self::assertSame([], $registry->unretired());
         self::assertNull($registry->latest());
     }
 

@@ -59,8 +59,6 @@ final class DocumentVersionerTest extends TestCase
     {
         parent::setUp();
 
-        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
-
         Config::set('api-toolkit.versioning.versions', [
             ['date' => '2025-06-01', 'retired' => true],
             ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01', 'guide' => 'https://example.com/migrating'],
@@ -260,8 +258,8 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Test that the info names the version and its lifecycle, and every
-     * published version is listed newest first with its status, lifecycle and
-     * the changes it introduced.
+     * published version is listed newest first with its lifecycle and the
+     * changes it introduced, whatever the date.
      *
      * @return void
      */
@@ -271,7 +269,12 @@ final class DocumentVersionerTest extends TestCase
             $this->documented('/users', [PathFixtureController::class, 'store'], 'users.store'),
             $this->documented('/reports/legacy', static fn (): string => 'legacy', 'reports.legacy'),
         ];
-        $document = $this->versioner('2026-01-01')->describe(['info' => ['title' => 'Example API', 'version' => '1.0.0'], 'components' => ['schemas' => []]], $routes);
+        $unversioned = ['info' => ['title' => 'Example API', 'version' => '1.0.0'], 'components' => ['schemas' => []]];
+        $describe    = fn (): array => $this->versioner('2026-01-01')->describe($unversioned, $routes);
+
+        Carbon::setTestNow(Carbon::parse('2025-01-01', 'UTC'));
+
+        $document = $describe();
 
         self::assertSame([
             'title'                       => 'Example API',
@@ -280,28 +283,31 @@ final class DocumentVersionerTest extends TestCase
             'x-api-version-sunset-at'     => '2027-12-01',
         ], $document['info']);
         self::assertSame([
-            ['version' => '2028-01-01', 'status' => 'staged', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => [
+            ['version' => '2028-01-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => null, 'changes' => [
                 ['description' => 'The user name field is renamed to full_name.'],
             ]],
-            ['version' => '2027-01-01', 'status' => 'supported', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => 'https://example.com/2027', 'changes' => [
+            ['version' => '2027-01-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => 'https://example.com/2027', 'changes' => [
                 ['description' => 'The user full_name field is renamed to name wherever a user is rendered.'],
                 ['description' => 'The user full_name field is renamed to name.'],
             ]],
-            ['version' => '2026-06-01', 'status' => 'supported', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => [
+            ['version' => '2026-06-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => null, 'changes' => [
                 ['description' => 'The legacy report operations are removed.'],
                 ['description' => 'A change scripted by the test.'],
             ]],
             [
                 'version'       => '2026-01-01',
-                'status'        => 'deprecated',
                 'deprecated_at' => '2027-01-01',
                 'sunset_at'     => '2027-12-01',
+                'retired'       => false,
                 'guide'         => 'https://example.com/migrating',
                 'changes'       => [],
             ],
-            ['version' => '2025-06-01', 'status' => 'retired', 'deprecated_at' => null, 'sunset_at' => null, 'guide' => null, 'changes' => []],
+            ['version' => '2025-06-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => true, 'guide' => null, 'changes' => []],
         ], $document['x-api-versions']);
 
+        Carbon::setTestNow(Carbon::parse('2029-01-01', 'UTC'));
+
+        self::assertSame($document, $describe());
         self::assertSame(['version' => '2027-01-01'], $this->versioner('2027-01-01')->describe([], [])['info']);
     }
 

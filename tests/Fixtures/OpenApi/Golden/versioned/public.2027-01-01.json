@@ -2181,9 +2181,9 @@
     "x-api-versions": [
         {
             "version": "2027-01-01",
-            "status": "supported",
             "deprecated_at": null,
             "sunset_at": null,
+            "retired": false,
             "guide": null,
             "changes": [
                 {
@@ -2196,17 +2196,17 @@
         },
         {
             "version": "2026-01-01",
-            "status": "deprecated",
             "deprecated_at": "2027-01-01",
             "sunset_at": "2027-12-01",
+            "retired": false,
             "guide": "https://example.com/migrating",
             "changes": []
         },
         {
             "version": "2025-06-01",
-            "status": "retired",
             "deprecated_at": null,
             "sunset_at": null,
+            "retired": true,
             "guide": null,
             "changes": []
         }

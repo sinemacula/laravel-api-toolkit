@@ -19,6 +19,7 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
@@ -30,6 +31,7 @@ use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -46,6 +48,9 @@ final class ExportOpenApiCommandTest extends TestCase
 {
     /** @var string The console command signature. */
     private const string COMMAND = 'api-toolkit:export-openapi';
+
+    /** @var string The guide to migrating off a deprecated version. */
+    private const string GUIDE = 'https://example.com/migrating';
 
     /** @var string The error printed once nothing was written for an empty audience. */
     private const string NOTHING_WRITTEN_ERROR = 'Nothing was written. Document a route for every exported audience,'
@@ -688,11 +693,12 @@ final class ExportOpenApiCommandTest extends TestCase
 
     /**
      * Test that a versioned export naming no version defaults to the newest one
-     * clients can select, written to the output path and named in the report.
+     * not retired, staged or not, written to the output path and named in the
+     * report.
      *
      * @return void
      */
-    public function testVersionedExportDefaultsToTheNewestSelectableVersion(): void
+    public function testVersionedExportDefaultsToTheNewestUnretiredVersion(): void
     {
         $this->publishVersions();
         $this->registerDocumentedRoute();
@@ -700,14 +706,39 @@ final class ExportOpenApiCommandTest extends TestCase
         $writer = $this->recordWrites();
 
         $this->runCommand(['--output' => 'openapi.json'])
-            ->expectsOutputToContain('for the public audience at API version [2027-01-01] to openapi.json.')
+            ->expectsOutputToContain('for the public audience at API version [2028-01-01] to openapi.json.')
             ->doesntExpectOutputToContain('Wrote the manifest')
             ->assertExitCode(0);
         $this->runCommand(['--output' => 'openapi.json', '--api-version' => ''])->assertExitCode(0);
 
         self::assertSame(['openapi.json'], array_keys($writer->writes[0]));
-        self::assertSame('2027-01-01', $this->decode($writer->writes[0]['openapi.json'])['info']['version']);
-        self::assertSame('2027-01-01', $this->decode($writer->writes[1]['openapi.json'])['info']['version']);
+        self::assertSame('2028-01-01', $this->decode($writer->writes[0]['openapi.json'])['info']['version']);
+        self::assertSame('2028-01-01', $this->decode($writer->writes[1]['openapi.json'])['info']['version']);
+    }
+
+    /**
+     * Test that a versioned export naming no version passes over a newer
+     * retired version, whose changes still downgrade the version exported.
+     *
+     * @return void
+     */
+    public function testVersionedExportDefaultPassesOverANewerRetiredVersion(): void
+    {
+        $this->publishVersions([['date' => '2026-01-01'], ['date' => '2027-01-01', 'retired' => true, 'changes' => [ScriptedChange::class]]]);
+        $this->registerDocumentedRoute();
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
+            $document->operation(PathResponseSchemaController::class . '@widget', static fn (array $operation): array => ['summary' => 'Fetch the widget.'] + $operation);
+        }));
+
+        $writer = $this->recordWrites();
+
+        $this->runCommand(['--output' => 'openapi.json'])->assertExitCode(0);
+
+        $document = $this->decode($writer->writes[0]['openapi.json']);
+
+        self::assertSame('2026-01-01', $document['info']['version']);
+        self::assertSame('Fetch the widget.', $document['paths']['/widget']['get']['summary']);
     }
 
     /**
@@ -752,25 +783,28 @@ final class ExportOpenApiCommandTest extends TestCase
     }
 
     /**
-     * Test that an export without a version clients can select is refused, as
-     * is an export of every version when every one is retired.
+     * Test that an export naming no version is refused while every version is
+     * retired or none is published, as is an export of every version.
      *
      * @return void
      */
     public function testExportWithoutAnExportableVersionIsRefused(): void
     {
-        $this->publishVersions([['date' => '2026-01-01', 'retired' => true], ['date' => '2028-01-01']]);
+        $this->publishVersions([['date' => '2026-01-01', 'retired' => true], ['date' => '2028-01-01', 'retired' => true]]);
         $this->registerDocumentedRoute();
 
         $writer = $this->recordWrites();
 
         $this->runCommand(['--output' => 'openapi.json'])
-            ->expectsOutputToContain('No API version to export. Exportable versions: 2028-01-01.')
+            ->expectsOutputToContain('No API version to export. Exportable versions: (none).')
+            ->assertExitCode(1);
+        $this->runCommand(['--output' => 'openapi.json', '--all-versions' => true])
+            ->expectsOutputToContain('No API version to export. Exportable versions: (none).')
             ->assertExitCode(1);
 
-        $this->publishVersions([['date' => '2026-01-01', 'retired' => true]]);
+        $this->getConfig()->set('api-toolkit.versioning.versions', []);
 
-        $this->runCommand(['--output' => 'openapi.json', '--all-versions' => true])
+        $this->runCommand(['--output' => 'openapi.json'])
             ->expectsOutputToContain('No API version to export. Exportable versions: (none).')
             ->assertExitCode(1);
 
@@ -808,24 +842,65 @@ final class ExportOpenApiCommandTest extends TestCase
         ], array_keys($writer->writes[0]));
         self::assertSame('2027-01-01', $this->decode($writer->writes[0]['docs/openapi.internal.2027-01-01.json'])['info']['version']);
 
-        $document = static fn (string $audience, string $version, string $status, ?string $deprecatedAt = null, ?string $sunsetAt = null): array => [
-            'audience'      => $audience,
-            'version'       => $version,
-            'path'          => sprintf('openapi.%s.%s.json', $audience, $version),
-            'status'        => $status,
-            'deprecated_at' => $deprecatedAt,
-            'sunset_at'     => $sunsetAt,
-        ];
+        $deprecated = ['2027-01-01', '2027-12-01', self::GUIDE];
 
         self::assertSame(['audiences' => ['public', 'internal'], 'documents' => [
-            $document('public', '2026-01-01', 'deprecated', '2027-01-01', '2027-12-01'),
-            $document('public', '2027-01-01', 'supported'),
-            $document('public', '2028-01-01', 'staged'),
-            $document('internal', '2026-01-01', 'deprecated', '2027-01-01', '2027-12-01'),
-            $document('internal', '2027-01-01', 'supported'),
-            $document('internal', '2028-01-01', 'staged'),
+            self::manifestDocument('public', '2026-01-01', ...$deprecated),
+            self::manifestDocument('public', '2027-01-01'),
+            self::manifestDocument('public', '2028-01-01'),
+            self::manifestDocument('internal', '2026-01-01', ...$deprecated),
+            self::manifestDocument('internal', '2027-01-01'),
+            self::manifestDocument('internal', '2028-01-01'),
         ]], $this->decode($writer->writes[0]['docs/openapi.manifest.json']));
         self::assertStringEndsWith("}\n", $writer->writes[0]['docs/openapi.manifest.json']);
+    }
+
+    /**
+     * Test that the documents and manifest an export writes are the same on
+     * either side of a version's deprecation date and of a staged version's
+     * date, and past a sunset date.
+     *
+     * @return void
+     */
+    public function testExportIsIndependentOfTheDate(): void
+    {
+        $this->publishVersions([
+            ['date' => '2025-06-01', 'retired' => true],
+            ['date' => '2026-01-01', 'deprecated_at' => '2026-09-01', 'sunset_at' => '2027-06-01', 'guide' => self::GUIDE],
+            ['date' => '2027-03-01'],
+        ]);
+        $this->registerDocumentedRoute();
+        $this->getConfig()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
+
+        $writer = $this->recordWrites();
+        $clocks = ['2026-08-31 23:59:59', '2026-09-01 00:00:00', '2027-02-28 23:59:59', '2027-03-01 00:00:00', '2027-06-01 00:00:00'];
+        $writes = [];
+        $runs   = 0;
+
+        foreach ($clocks as $clock) {
+
+            Carbon::setTestNow(Carbon::parse($clock, 'UTC'));
+
+            foreach ([['--all' => true, '--all-versions' => true], ['--all' => true], []] as $options) {
+                $this->runCommand(['--output' => 'openapi.json', ...$options])->assertExitCode(0);
+
+                self::assertCount(++$runs, $writer->writes);
+            }
+
+            $writes[$clock] = array_slice($writer->writes, -3);
+        }
+
+        [$all, $audiences, $default] = $writes[$clocks[0]];
+
+        self::assertSame(array_fill_keys($clocks, $writes[$clocks[0]]), $writes);
+        self::assertSame('2027-03-01', $this->decode($default['openapi.json'])['info']['version']);
+        self::assertSame(['openapi.public.2027-03-01.json', 'openapi.internal.2027-03-01.json'], array_keys($audiences));
+        self::assertSame(['audiences' => ['public', 'internal'], 'documents' => [
+            self::manifestDocument('public', '2026-01-01', '2026-09-01', '2027-06-01', self::GUIDE),
+            self::manifestDocument('public', '2027-03-01'),
+            self::manifestDocument('internal', '2026-01-01', '2026-09-01', '2027-06-01', self::GUIDE),
+            self::manifestDocument('internal', '2027-03-01'),
+        ]], $this->decode($all['openapi.manifest.json']));
     }
 
     /**
@@ -865,11 +940,11 @@ final class ExportOpenApiCommandTest extends TestCase
         $this->recordWrites();
 
         $this->runCommand(['--output' => 'openapi.json', '--all' => true])
-            ->expectsOutputToContain('The [internal] audience at API version [2027-01-01] documents no operations; no route reaches it')
+            ->expectsOutputToContain('The [internal] audience at API version [2028-01-01] documents no operations; no route reaches it')
             ->assertExitCode(1);
 
         $this->runCommand(['--output' => 'openapi.json', '--all' => true, '--allow-empty' => true])
-            ->expectsOutputToContain('The [internal] audience at API version [2027-01-01] documents no operations; wrote an empty document to openapi.internal.2027-01-01.json.')
+            ->expectsOutputToContain('The [internal] audience at API version [2028-01-01] documents no operations; wrote an empty document to openapi.internal.2028-01-01.json.')
             ->assertExitCode(0);
     }
 
@@ -911,23 +986,44 @@ final class ExportOpenApiCommandTest extends TestCase
     }
 
     /**
-     * Enable versioning over the given versions, by default a retired, a
-     * deprecated, a supported and a staged one.
+     * Enable versioning over the given versions, by default a retired one, one
+     * with a deprecation and sunset date and two more.
      *
      * @param  list<array<string, mixed>>  $versions
      * @return void
      */
     private function publishVersions(array $versions = []): void
     {
-        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
-
         $this->getConfig()->set('api-toolkit.versioning.enabled', true);
         $this->getConfig()->set('api-toolkit.versioning.versions', $versions ?: [
             ['date' => '2025-06-01', 'retired' => true],
-            ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01'],
+            ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01', 'guide' => self::GUIDE],
             ['date' => '2027-01-01'],
             ['date' => '2028-01-01'],
         ]);
+    }
+
+    /**
+     * Build a manifest's entry for the document of an audience at a version.
+     *
+     * @param  string  $audience
+     * @param  string  $version
+     * @param  string|null  $deprecatedAt
+     * @param  string|null  $sunsetAt
+     * @param  string|null  $guide
+     * @return array<string, mixed>
+     */
+    private static function manifestDocument(string $audience, string $version, ?string $deprecatedAt = null, ?string $sunsetAt = null, ?string $guide = null): array
+    {
+        return [
+            'audience'      => $audience,
+            'version'       => $version,
+            'path'          => sprintf('openapi.%s.%s.json', $audience, $version),
+            'deprecated_at' => $deprecatedAt,
+            'sunset_at'     => $sunsetAt,
+            'retired'       => false,
+            'guide'         => $guide,
+        ];
     }
 
     /**
