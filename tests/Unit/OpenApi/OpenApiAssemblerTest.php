@@ -1416,6 +1416,7 @@ final class OpenApiAssemblerTest extends TestCase
         yield 'enum' => ['UserStatus'];
         yield 'filter document' => ['UserFilters'];
         yield 'envelope' => ['PaginationMeta'];
+        yield 'error envelope' => ['Error10001'];
         yield 'declared shape' => ['WidgetShape'];
     }
 
@@ -1449,15 +1450,15 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that a file for a resource the document does not reach is accepted
-     * and left unused.
+     * Test that a shared or audience file for a resource the audience's
+     * document does not reach is accepted and left unused.
      *
      * @return void
      */
     public function testUnreachedResourceFileIsAcceptedAndUnused(): void
     {
         $this->registerUserRoutes();
-        $this->useDocsDirectory(['schemas/Tag.md' => 'Labels.']);
+        $this->useDocsDirectory(['schemas/Tag.md' => 'Labels.', 'audiences/public/schemas/Tag.md' => 'Public labels.']);
 
         $schemas = $this->makeAssembler([...self::RESOURCE_MAP, Tag::class => TagResource::class])->assemble()['components']['schemas'];
 

@@ -524,10 +524,7 @@ final class OpenApiAudienceExportTest extends TestCase
      */
     private function export(?string $audience = null): ExportResult
     {
-        /** @var \SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents $exporter */
-        $exporter = $this->makeApplication()->make(ExportOpenApiComponents::class);
-
-        return $exporter->export($audience);
+        return $this->exporter()->export($audience);
     }
 
     /**
