@@ -19,6 +19,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ResourceOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
+use SineMacula\ApiToolkit\OpenApi\Docs\SchemaDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagGroupList;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
@@ -82,6 +83,7 @@ final readonly class OpenApiAssembler
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\TagList  $tags
      * @param  \SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder  $filterBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit  $exampleFiles
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\SchemaDescriptions  $schemaDescriptions
      */
     public function __construct(
 
@@ -132,6 +134,9 @@ final readonly class OpenApiAssembler
 
         /** The audit of the declared response example files. */
         private ExampleFileAudit $exampleFiles = new ExampleFileAudit,
+
+        /** The resolver of the resource schema descriptions. */
+        private SchemaDescriptions $schemaDescriptions = new SchemaDescriptions,
     ) {
         $this->envelopeBuilder = new EnvelopeBuilder;
         $this->reachability    = new ReachableSchemaResolver;
@@ -144,8 +149,8 @@ final readonly class OpenApiAssembler
      * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
      * given API version, if any.
      *
-     * The description, tag and example files of every exported audience are
-     * audited, so a file describing nothing fails every export.
+     * The description, tag, schema and example files of every exported audience
+     * are audited, so a file describing nothing fails every export.
      *
      * @param  string|null  $audience
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
@@ -180,7 +185,7 @@ final readonly class OpenApiAssembler
         }
 
         $document['paths']      = $paths === [] ? (object) [] : $paths;
-        $document['components'] = $this->buildComponents($paths);
+        $document['components'] = $this->buildComponents($paths, $audience, $routes);
 
         $tags = $this->tags->for($audience, $routes);
 
@@ -261,12 +266,16 @@ final readonly class OpenApiAssembler
      * those the paths reach.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $paths
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      */
-    private function buildComponents(array $paths): array
+    private function buildComponents(array $paths, string $audience, DocumentedRoutes $routes): array
     {
         $components = [
-            'schemas'    => $this->buildSchemas($paths),
+            'schemas'    => $this->buildSchemas($paths, $audience, $routes),
             'parameters' => $this->parameterBuilder->build(),
         ];
 
@@ -367,11 +376,15 @@ final readonly class OpenApiAssembler
      * registered.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $paths
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return array<string, array<string, mixed>>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      */
-    private function buildSchemas(array $paths): array
+    private function buildSchemas(array $paths, string $audience, DocumentedRoutes $routes): array
     {
-        $resourceSchemas = $this->schemaBuilder->build();
+        $resourceSchemas = $this->schemaDescriptions->describe($this->schemaBuilder->build(), $audience, $routes);
         $errorSchemas    = $this->responseBuilder->buildEnvelopeSchemas($paths);
         $envelopeSchemas = $this->envelopeBuilder->buildSchemas();
 

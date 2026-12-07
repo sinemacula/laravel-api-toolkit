@@ -8,6 +8,7 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route as RouteFacade;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
@@ -91,6 +92,7 @@ use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\AliasedStatusUserResource;
+use Tests\Fixtures\Resources\CustomNamedResource;
 use Tests\Fixtures\Resources\DocumentResource;
 use Tests\Fixtures\Resources\EnvelopeNamedResource;
 use Tests\Fixtures\Resources\ErrorNamedResource;
@@ -803,6 +805,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testVersionedSchemasArePrunedAfterTheChangeHooks(): void
     {
+        $this->useDocsDirectory(['schemas/Tag.md' => 'Labels.']);
+
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->operation('users.index', static function (array $operation): array {
                 $operation['responses'][200]['content']['application/json']['schema'] = ['$ref' => '#/components/schemas/Tag'];
@@ -818,7 +822,7 @@ final class OpenApiAssemblerTest extends TestCase
         $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
         $current   = $assembler->assemble('public');
 
-        self::assertTrue(isset($older['components']['schemas']['Tag']));
+        self::assertSame('Labels.', $older['components']['schemas']['Tag']['description']);
         self::assertFalse(isset($newer['components']['schemas']['Tag']));
         self::assertFalse(isset($current['components']['schemas']['Tag']));
         self::assertFalse(isset($older['components']['schemas']['User']));
@@ -1354,6 +1358,171 @@ final class OpenApiAssemblerTest extends TestCase
         $this->expectExceptionMessage(sprintf('The example file [%s/audiences/internal/examples/user.json] is named by no #[ResponseExample] in the [internal] audience.', $dir));
 
         $this->makeAssembler()->assemble('public');
+    }
+
+    /**
+     * Test that a schema file describes its resource's component schema alone.
+     *
+     * @return void
+     */
+    public function testSchemaFilesDescribeResourceSchemas(): void
+    {
+        $this->registerUserRoutes();
+
+        $plain = $this->assemble()['components']['schemas'];
+
+        $this->useDocsDirectory(['schemas/User.md' => "Accounts.\n"]);
+
+        $schemas = $this->assemble()['components']['schemas'];
+
+        self::assertIsArray($plain['User']);
+        self::assertSame(['description' => 'Accounts.', ...$plain['User']], $schemas['User']);
+        self::assertSame($plain['Organization'], $schemas['Organization']);
+    }
+
+    /**
+     * Test that a resource's schema file is named by its #[SchemaName], not by
+     * its class.
+     *
+     * @return void
+     */
+    public function testSchemaNameKeysTheSchemaFile(): void
+    {
+        $this->registerUserRoutes();
+        $this->useDocsDirectory(['schemas/CustomName.md' => 'Accounts.']);
+
+        $assembler = $this->makeAssembler([User::class => CustomNamedResource::class]);
+
+        self::assertSame('Accounts.', $assembler->assemble()['components']['schemas']['CustomName']['description']);
+
+        $dir = $this->useDocsDirectory(['schemas/CustomNamed.md' => 'Accounts.']);
+
+        $this->expectException(OrphanedDocumentationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            sprintf('The resource schema description [%s/schemas/CustomNamed.md] matches no resource schema in any audience.', $dir),
+            '/',
+        ) . '$/');
+
+        $assembler->assemble();
+    }
+
+    /**
+     * Provide components a document holds that no resource derives.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function nonResourceSchemaProvider(): iterable
+    {
+        yield 'enum' => ['UserStatus'];
+        yield 'filter document' => ['UserFilters'];
+        yield 'envelope' => ['PaginationMeta'];
+        yield 'declared shape' => ['WidgetShape'];
+    }
+
+    /**
+     * Test that a schema file naming a component no resource derives fails the
+     * export.
+     *
+     * @param  string  $name
+     * @return void
+     */
+    #[DataProvider('nonResourceSchemaProvider')]
+    public function testNonResourceSchemaFileFailsTheExport(string $name): void
+    {
+        $this->registerUserRoutes();
+        $this->router()->get('widget', [PathResponseSchemaController::class, 'widget']);
+
+        $schemas = $this->assemble()['components']['schemas'];
+
+        self::assertIsArray($schemas);
+        self::assertArrayHasKey($name, $schemas);
+
+        $dir = $this->useDocsDirectory(['schemas/' . $name . '.md' => 'Described.']);
+
+        $this->expectException(OrphanedDocumentationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            sprintf('The resource schema description [%s/schemas/%s.md] matches no resource schema in any audience.', $dir, $name),
+            '/',
+        ) . '$/');
+
+        $this->assemble();
+    }
+
+    /**
+     * Test that a file for a resource the document does not reach is accepted
+     * and left unused.
+     *
+     * @return void
+     */
+    public function testUnreachedResourceFileIsAcceptedAndUnused(): void
+    {
+        $this->registerUserRoutes();
+        $this->useDocsDirectory(['schemas/Tag.md' => 'Labels.']);
+
+        $schemas = $this->makeAssembler([...self::RESOURCE_MAP, Tag::class => TagResource::class])->assemble()['components']['schemas'];
+
+        self::assertIsArray($schemas);
+        self::assertArrayNotHasKey('Tag', $schemas);
+        self::assertArrayHasKey('User', $schemas);
+    }
+
+    /**
+     * Test that one audience's export fails on another audience's orphaned
+     * schema file.
+     *
+     * @return void
+     */
+    public function testExportFailsOnAnotherAudiencesOrphanedSchemaFile(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
+
+        $dir = $this->useDocsDirectory(['audiences/internal/schemas/Ghost.md' => 'Ghost.']);
+
+        $this->registerUserRoutes();
+
+        $this->expectException(OrphanedDocumentationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            sprintf('The resource schema description [%s/audiences/internal/schemas/Ghost.md] matches no resource schema in the [internal] audience.', $dir),
+            '/',
+        ) . '$/');
+
+        $this->makeAssembler()->assemble('public');
+    }
+
+    /**
+     * Test that a version's change hooks receive the schema description and may
+     * replace or remove it in the versions before the change.
+     *
+     * @return void
+     */
+    public function testVersionHooksSeeTheSchemaDescription(): void
+    {
+        $this->useDocsDirectory(['schemas/User.md' => 'Accounts.']);
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->schema(UserResource::class, static function (array $schema): array {
+                self::assertSame('Accounts.', $schema['description'] ?? null);
+
+                return [...$schema, 'description' => 'Legacy accounts.'];
+            });
+        });
+
+        $assembler = $this->makeAssembler();
+        $replaced  = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->schema(UserResource::class, static fn (array $schema): array => array_diff_key($schema, ['description' => true]));
+        });
+
+        $removed = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer   = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+
+        self::assertSame('Legacy accounts.', $replaced['components']['schemas']['User']['description']);
+        self::assertIsArray($removed['components']['schemas']['User']);
+        self::assertArrayNotHasKey('description', $removed['components']['schemas']['User']);
+        self::assertSame('Accounts.', $newer['components']['schemas']['User']['description']);
+        self::assertSame('Accounts.', $assembler->assemble('public')['components']['schemas']['User']['description']);
     }
 
     /**
