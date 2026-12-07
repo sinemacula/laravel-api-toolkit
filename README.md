@@ -1605,8 +1605,8 @@ schema, provided the application's change hooks and examples do not read the clo
 version stands against its own clock, each date a UTC day: a version with `retired` true is retired; otherwise before
 `version`, the date it takes effect, it is staged; otherwise from `deprecated_at`, if set, it is deprecated; otherwise
 it is supported. `sunset_at` announces when the version is expected to stop being served; only `retired` stops it. A
-default export run before a staged version's date documents that version, so publish the released one with
-`--api-version`, or every one with `--all-versions`, while clients need it.
+default export run before a staged version's date documents that version; until then, export the released one with
+`--api-version`, or every one with `--all-versions`, to document what clients can select.
 
 **Testing** - `SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a
 feature test's requests.

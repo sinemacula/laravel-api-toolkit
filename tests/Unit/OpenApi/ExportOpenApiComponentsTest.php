@@ -394,6 +394,10 @@ final class ExportOpenApiComponentsTest extends TestCase
 
         self::assertSame('2027-01-01', $document['info']['version']);
         self::assertSame(['name', 'phone'], $document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required']);
+
+        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
+
+        self::assertSame('2027-01-01', $this->export()->document['info']['version']);
     }
 
     /**
