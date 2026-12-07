@@ -41,6 +41,7 @@
         "friendsofphp/php-cs-fixer": "^3.95.19",
         "infection/infection": "^0.33.2",
         "laravel/octane": "^2.0",
+        "league/commonmark": "^2.8.1",
         "mockery/mockery": "^1.6",
         "orchestra/testbench": "^11.0",
         "phpbench/phpbench": "^1.7",

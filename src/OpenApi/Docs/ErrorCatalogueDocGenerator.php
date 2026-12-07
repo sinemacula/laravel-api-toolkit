@@ -97,22 +97,11 @@ final readonly class ErrorCatalogueDocGenerator
         $name = $descriptor->title ?? sprintf('Error %d', $descriptor->code);
 
         return sprintf(
-            '| %s | %d | %d | %s |',
-            $this->escape($name),
-            $descriptor->code,
-            $descriptor->httpStatus,
-            $this->escape($descriptor->detail),
+            '| %s | %s | %s | %s |',
+            Markdown::cell($name),
+            Markdown::codeCell((string) $descriptor->code),
+            Markdown::codeCell((string) $descriptor->httpStatus),
+            Markdown::cell($descriptor->detail),
         );
-    }
-
-    /**
-     * Escape a table cell so a pipe or line break cannot break the table.
-     *
-     * @param  string  $text
-     * @return string
-     */
-    private function escape(string $text): string
-    {
-        return str_replace(['|', "\r\n", "\n", "\r"], ['\|', ' ', ' ', ' '], $text);
     }
 }
