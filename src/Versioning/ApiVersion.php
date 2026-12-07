@@ -5,7 +5,6 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\Versioning;
 
 use Illuminate\Container\Container;
-use SineMacula\ApiToolkit\Versioning\Enums\ApiVersionStatus;
 
 /**
  * A published API version, named by its date, with its lifecycle.
@@ -103,22 +102,6 @@ final readonly class ApiVersion
     public function isSelectable(): bool
     {
         return !$this->retired && !$this->isStaged();
-    }
-
-    /**
-     * Return where the version stands in its lifecycle today, retirement taking
-     * precedence over staging and staging over deprecation.
-     *
-     * @return \SineMacula\ApiToolkit\Versioning\Enums\ApiVersionStatus
-     */
-    public function status(): ApiVersionStatus
-    {
-        return match (true) {
-            $this->retired                                                                    => ApiVersionStatus::RETIRED,
-            $this->isStaged()                                                                 => ApiVersionStatus::STAGED,
-            $this->deprecatedAt !== null && $this->deprecatedAt <= now('UTC')->toDateString() => ApiVersionStatus::DEPRECATED,
-            default                                                                           => ApiVersionStatus::SUPPORTED,
-        };
     }
 
     /**

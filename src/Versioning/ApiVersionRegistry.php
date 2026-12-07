@@ -89,15 +89,25 @@ final readonly class ApiVersionRegistry
     }
 
     /**
-     * Return the newest version a client can select, if any.
+     * List every version not retired, oldest first.
+     *
+     * @return list<\SineMacula\ApiToolkit\Versioning\ApiVersion>
+     */
+    public function unretired(): array
+    {
+        return array_values(array_filter($this->versions, static fn (ApiVersion $version): bool => !$version->retired));
+    }
+
+    /**
+     * Return the newest version not retired, if any.
      *
      * @return \SineMacula\ApiToolkit\Versioning\ApiVersion|null
      */
     public function latest(): ?ApiVersion
     {
-        $selectable = array_filter($this->versions, static fn (ApiVersion $version): bool => $version->isSelectable());
+        $unretired = $this->unretired();
 
-        return $selectable === [] ? null : end($selectable);
+        return $unretired === [] ? null : end($unretired);
     }
 
     /**

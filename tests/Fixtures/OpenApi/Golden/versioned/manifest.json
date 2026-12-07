@@ -7,17 +7,19 @@
             "audience": "public",
             "version": "2026-01-01",
             "path": "openapi.public.2026-01-01.json",
-            "status": "deprecated",
             "deprecated_at": "2027-01-01",
-            "sunset_at": "2027-12-01"
+            "sunset_at": "2027-12-01",
+            "retired": false,
+            "guide": "https://example.com/migrating"
         },
         {
             "audience": "public",
             "version": "2027-01-01",
             "path": "openapi.public.2027-01-01.json",
-            "status": "supported",
             "deprecated_at": null,
-            "sunset_at": null
+            "sunset_at": null,
+            "retired": false,
+            "guide": null
         }
     ]
 }

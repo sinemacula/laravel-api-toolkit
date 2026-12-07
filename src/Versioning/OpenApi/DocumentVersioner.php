@@ -170,9 +170,9 @@ final readonly class DocumentVersioner
 
             $document['x-api-versions'][] = [
                 'version'       => $published->date,
-                'status'        => $published->status()->value,
                 'deprecated_at' => $published->deprecatedAt,
                 'sunset_at'     => $published->sunsetAt,
+                'retired'       => $published->retired,
                 'guide'         => $published->guide,
                 'changes'       => array_values(array_map(
                     static fn (VersionChange $change): array => ['description' => $change->description()],

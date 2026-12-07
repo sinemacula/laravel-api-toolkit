@@ -1569,12 +1569,12 @@ A gate naming an unpublished date throws, and `ApiVersion::current()` throws out
 command or other caller sets one with `ApiVersion::using('2027-03-01', fn () => ...)`, which accepts staged and retired
 versions.
 
-**OpenAPI** - `api-toolkit:export-openapi` exports the newest version clients can select, or the one `--api-version`
-names, staged or not, and `--all-versions` every version not retired. With `--all` or `--all-versions` each document is
+**OpenAPI** - `api-toolkit:export-openapi` exports the newest version not retired, staged or not, or the one
+`--api-version` names, and `--all-versions` every version not retired. With `--all` or `--all-versions` each document is
 written to `openapi.<audience>.<version>.json`, and `--all-versions` adds an `openapi.manifest.json` listing the
-audiences covered and each document's audience, version, path, status and lifecycle dates. A document is built with its
-version in effect and leaves out the operations the version no longer serves. Every newer change's `downgradeOpenApi`
-then runs, newest first, before the schemas no operation reaches are pruned:
+audiences covered and each document's audience, version, path, `deprecated_at`, `sunset_at`, `retired` and `guide`. A
+document is built with its version in effect and leaves out the operations the version no longer serves. Every newer
+change's `downgradeOpenApi` then runs, newest first, before the schemas no operation reaches are pruned:
 
 ```php
 public function downgradeOpenApi(VersionedDocument $document): void
@@ -1597,8 +1597,16 @@ naming the version; a change updates them, or removes them with `removeExamples(
 never see what is documented after them: on each negotiated operation, the `Api-Version` header fixed to the version,
 required unless a pin resolver or fallback stands in, the version and lifecycle response headers, and the `400` and
 `410` refusals; `info.version` as the version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and
-`x-api-versions`, every published version newest first with its status (`staged`, `supported`, `deprecated` or
-`retired`), lifecycle dates, guide and the descriptions of the changes concerning the audience.
+`x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
+descriptions of the changes concerning the audience.
+
+Exports never read the date they run on, so a committed document changes only with the code, configuration or database
+schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
+version stands against its own clock, each date a UTC day: a version with `retired` true is retired; otherwise before
+`version`, the date it takes effect, it is staged; otherwise from `deprecated_at`, if set, it is deprecated; otherwise
+it is supported. `sunset_at` announces when the version is expected to stop being served; only `retired` stops it. A
+default export run before a staged version's date documents that version; until then, export the released one with
+`--api-version`, or every one with `--all-versions`, to document what clients can select.
 
 **Testing** - `SineMacula\ApiToolkit\Testing\Concerns\InteractsWithApiVersions` adds `withApiVersion('2027-03-01')` to a
 feature test's requests.
@@ -1912,6 +1920,8 @@ resources their filters reach through a relation that is not a `MorphTo`:
 ```bash
 php artisan api-toolkit:docs:generate
 ```
+
+With versioning enabled the guides describe the version a bare export writes, the newest not retired.
 
 #### Examples
 

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Console\ExportOpenApiCommand;
 use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
@@ -64,8 +65,6 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
     {
         parent::setUp();
 
-        Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
-
         Config::set('api-toolkit.resources.resource_map', [
             User::class         => FilterableUserResource::class,
             Post::class         => PostResource::class,
@@ -109,16 +108,31 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
     }
 
     /**
-     * Test that each version's export is valid OpenAPI and, with the manifest,
-     * matches its golden file byte for byte.
+     * Provide a date before every configured version date and one after them.
      *
+     * @return iterable<string, array{string}>
+     */
+    public static function todayProvider(): iterable
+    {
+        yield 'before every date' => ['2025-01-01'];
+        yield 'after every date' => ['2028-06-01'];
+    }
+
+    /**
+     * Test that each version's export is valid OpenAPI and, with the manifest,
+     * matches its golden file byte for byte, whatever the date.
+     *
+     * @param  string  $today
      * @return void
      */
-    public function testExportMatchesTheGoldenDocuments(): void
+    #[DataProvider('todayProvider')]
+    public function testExportMatchesTheGoldenDocuments(string $today): void
     {
         if (DB::connection()->getDriverName() !== 'sqlite') {
             self::markTestSkipped('The golden documents record the column types the default engine reports.');
         }
+
+        Carbon::setTestNow(Carbon::parse($today, 'UTC'));
 
         $command = $this->artisan('api-toolkit:export-openapi', ['--all-versions' => true, '--output' => $this->directory . '/openapi.json']);
 

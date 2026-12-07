@@ -12,7 +12,6 @@ use SineMacula\ApiToolkit\OpenApi\Contracts\DocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\OpenApi\ExportResult;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
-use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
  * Artisan command to export the toolkit's OpenAPI 3.1 document.
@@ -39,7 +38,7 @@ final class ExportOpenApiCommand extends Command
                 {--output= : The path to write the OpenAPI document to}
                 {--audience= : The audience to export; defaults to the configured default audience}
                 {--all : Export every configured audience, each to its own output path}
-                {--api-version= : The API version to export; defaults to the newest one clients can select}
+                {--api-version= : The API version to export; defaults to the newest one not retired}
                 {--all-versions : Export every API version not retired, each to its own output path, with a manifest}
                 {--allow-empty : Write the document and exit successfully even when an audience documents no operations}
         EOD;
@@ -190,8 +189,8 @@ final class ExportOpenApiCommand extends Command
 
     /**
      * Resolve the published versions to export: every one not retired, the one
-     * requested, or else the newest clients can select; or report and return
-     * null when there is none.
+     * requested, or else the newest not retired; or report and return null when
+     * there is none.
      *
      * @param  string|null  $requested
      * @param  bool  $all
@@ -200,7 +199,7 @@ final class ExportOpenApiCommand extends Command
     private function resolvePublishedVersions(?string $requested, bool $all): ?array
     {
         $registry   = VersioningSettings::registry();
-        $exportable = array_column(array_filter($registry->all(), static fn (ApiVersion $version): bool => !$version->retired), 'date');
+        $exportable = array_column($registry->unretired(), 'date');
         $latest     = $registry->latest()?->date;
 
         $versions = match (true) {
@@ -243,9 +242,10 @@ final class ExportOpenApiCommand extends Command
                 'audience'      => $audience,
                 'version'       => $version->date,
                 'path'          => basename($path),
-                'status'        => $version->status()->value,
                 'deprecated_at' => $version->deprecatedAt,
                 'sunset_at'     => $version->sunsetAt,
+                'retired'       => $version->retired,
+                'guide'         => $version->guide,
             ];
         }
 
