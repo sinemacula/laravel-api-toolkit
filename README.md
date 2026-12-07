@@ -2087,6 +2087,18 @@ named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the ta
 A tag listed in two groups, or a group named like the default group, is refused at boot and on export. A grouped tag
 that no audience uses fails the export.
 
+#### Schema Descriptions
+
+A resource's component schema takes its `description` from `<docs_path>/schemas/<Schema>.md`, `<Schema>` being its
+component name: the class basename without `Resource`, or its `#[SchemaName]`. `audiences/<name>/schemas/<Schema>.md`
+replaces it for that audience and an empty file blanks it; filenames are escaped as tag filenames are. The description
+is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. Enum and
+`DefinesSchema` components are not described here; a `DefinesSchema` sets its own `description` in `schema()`. A file
+must name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
+unused. Otherwise schema files are checked as operation and tag files are: every export, and
+`api-toolkit:docs:generate`, fails on a file naming no resource schema and on one under the directory of an audience
+that is not configured.
+
 #### Specification Extensions
 
 `api-toolkit.openapi.info_extensions` adds extension fields to every audience's `info`, and an audience's own

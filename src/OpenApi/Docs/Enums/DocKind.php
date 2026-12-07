@@ -18,6 +18,9 @@ enum DocKind: string
     /** Tag descriptions, keyed by tag name */
     case TAG = 'tags';
 
+    /** Resource schema descriptions, keyed by component name */
+    case SCHEMA = 'schemas';
+
     /**
      * Name what a file of the kind describes, for failure messages.
      *
@@ -28,6 +31,7 @@ enum DocKind: string
         return match ($this) {
             self::OPERATION => 'operation',
             self::TAG       => 'tag',
+            self::SCHEMA    => 'resource schema',
         };
     }
 }

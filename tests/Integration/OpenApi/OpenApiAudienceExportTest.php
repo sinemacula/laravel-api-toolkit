@@ -377,6 +377,40 @@ final class OpenApiAudienceExportTest extends TestCase
     }
 
     /**
+     * Test that an audience's schema files replace the shared ones for it
+     * alone, an empty one blanking it, across repeated exports.
+     *
+     * @return void
+     */
+    public function testAudienceOverridesSchemaDescriptions(): void
+    {
+        $this->registerInternalOnlySurface();
+
+        $exporter = $this->exporter();
+        $plain    = $this->schemasOf($exporter->export('internal')->document);
+
+        $this->useDocsDirectory([
+            'schemas/Organization.md'                    => 'Customer organizations.',
+            'schemas/QueryableTag.md'                    => 'Labels.',
+            'audiences/internal/schemas/Organization.md' => 'Every organization.',
+            'audiences/internal/schemas/QueryableTag.md' => '',
+        ]);
+
+        $public   = $exporter->export('public')->document;
+        $internal = $exporter->export('internal')->document;
+        $schemas  = $this->schemasOf($internal);
+
+        self::assertArrayNotHasKey('QueryableTag', $this->schemasOf($public));
+        self::assertSame('Customer organizations.', $this->schemasOf($public)['Organization']['description']);
+        self::assertSame(json_encode(['description' => 'Every organization.', ...$plain['Organization']]), json_encode($schemas['Organization']));
+        self::assertSame(json_encode($plain['QueryableTag']), json_encode($schemas['QueryableTag']));
+        self::assertSame(json_encode($public), json_encode($exporter->export('public')->document));
+
+        $this->assertValidDocument($public);
+        $this->assertValidDocument($internal);
+    }
+
+    /**
      * Test that each audience exports the shared extensions, its own info
      * extensions over them, and the extensions of the tags it uses, as given.
      *
@@ -490,10 +524,17 @@ final class OpenApiAudienceExportTest extends TestCase
      */
     private function export(?string $audience = null): ExportResult
     {
-        /** @var \SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents $exporter */
-        $exporter = $this->makeApplication()->make(ExportOpenApiComponents::class);
+        return $this->exporter()->export($audience);
+    }
 
-        return $exporter->export($audience);
+    /**
+     * Resolve the exporter from the container-resolved graph.
+     *
+     * @return \SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents
+     */
+    private function exporter(): ExportOpenApiComponents
+    {
+        return $this->makeApplication()->make(ExportOpenApiComponents::class);
     }
 
     /**
