@@ -10,9 +10,12 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Support\ClosureIdempotencyContext;
 use Tests\TestCase;
 
 /**
@@ -83,6 +86,133 @@ final class IdempotencyScopeTest extends TestCase
     }
 
     /**
+     * Test that a bound context splits a caller's keys by what they act as, and
+     * an empty context leaves them as unbound.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testBoundContextSplitsTheCallersKeys(): void
+    {
+        $unbound = $this->scope($this->request('key-1', user: $this->user(1)));
+
+        $this->bindContext(static fn (Request $request): array => (array) $request->attributes->get('context'));
+
+        $scope = $this->scope($this->request('key-1', user: $this->user(1), context: ['principal', 1]));
+
+        self::assertSame($unbound, $this->scope($this->request('key-1', user: $this->user(1))));
+        self::assertSame($scope, $this->scope($this->request('key-1', user: $this->user(1), context: ['principal', 1])));
+        self::assertNotSame($scope, $this->scope($this->request('key-1', user: $this->user(1), context: ['principal', 2])));
+        self::assertNotSame(
+            $this->scope($this->request('key-1', user: $this->user(1), context: ['principal', 1, 'tenant', 1])),
+            $this->scope($this->request('key-1', user: $this->user(1), context: ['principal', 1, 'tenant', 2])),
+        );
+        self::assertNotSame($this->scope($this->request('key-1', context: ['principal', 1])), $this->scope($this->request('key-1', context: ['principal', 2])));
+    }
+
+    /**
+     * Test that a context shared by distinct callers never merges their keys.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testContextNeverMergesDistinctCallers(): void
+    {
+        $this->bindContext(static fn (): array => ['principal', 1]);
+
+        $scope = $this->scope($this->request('key-1', user: $this->user(1)));
+
+        self::assertNotSame($scope, $this->scope($this->request('key-1', user: $this->user(2))));
+        self::assertNotSame($scope, $this->scope($this->request('key-1', user: new GenericUser(['id' => 1]))));
+        self::assertNotSame($this->scope($this->request('key-1')), $this->scope($this->request('key-1', '10.0.0.2')));
+    }
+
+    /**
+     * Test that context values are told apart by type as well as value.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testContextValuesAreTypeSensitive(): void
+    {
+        $this->bindContext(static fn (Request $request): array => (array) $request->attributes->get('context'));
+
+        $scopes = array_map(fn (array $context): string => $this->scope($this->request('key-1', context: $context)), [['1'], [1], [null], [], ['1', 1, null]]);
+
+        self::assertSame($scopes, array_unique($scopes));
+    }
+
+    /**
+     * Test that the resolver is consulted on every derivation, so a binding or
+     * request changed since the last one is never missed.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testContextResolverIsConsultedOnEveryCall(): void
+    {
+        assert($this->app !== null);
+
+        $service = $this->app->make(IdempotencyScope::class);
+        $request = $this->request('key-1', context: ['principal', 1]);
+        $other   = $this->request('key-1', context: ['principal', 2]);
+        $key     = IdempotencyKey::fromRequest($request);
+
+        self::assertNotNull($key);
+
+        $unbound = $service->of($request, $key);
+
+        $this->bindContext(static fn (): array => ['principal', 1]);
+
+        $first = $service->of($request, $key);
+
+        $this->bindContext(static fn (Request $request): array => (array) $request->attributes->get('context'));
+
+        self::assertNotSame($unbound, $first);
+        self::assertSame($first, $service->of($request, $key));
+        self::assertNotSame($first, $service->of($other, $key));
+    }
+
+    /**
+     * Provide contexts other than a list of strings, integers or nulls.
+     *
+     * @return iterable<string, array{array<array-key, mixed>}>
+     */
+    public static function invalidContextProvider(): iterable
+    {
+        yield 'keyed' => [['principal' => 'p']];
+        yield 'sparse' => [[1 => 'p']];
+        yield 'nested' => [[['p']]];
+        yield 'object' => [[new \stdClass]];
+        yield 'float' => [[1.5]];
+        yield 'bool' => [[true]];
+    }
+
+    /**
+     * Test that a context other than a list of strings, integers or nulls is
+     * refused rather than hashed.
+     *
+     * @param  array<array-key, mixed>  $context
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    #[DataProvider('invalidContextProvider')]
+    public function testContextOtherThanAListOfScalarsIsRefused(array $context): void
+    {
+        $this->bindContext(static fn (): array => $context);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('The [ResolvesIdempotencyContext] resolver must return a list of strings, integers or nulls.');
+
+        $this->scope($this->request('key-1'));
+    }
+
+    /**
      * Derive the scope of the request's key.
      *
      * @param  \Illuminate\Http\Request  $request
@@ -96,26 +226,41 @@ final class IdempotencyScopeTest extends TestCase
 
         self::assertNotNull($key);
 
-        return IdempotencyScope::of($request, $key);
+        assert($this->app !== null);
+
+        return $this->app->make(IdempotencyScope::class)->of($request, $key);
     }
 
     /**
-     * Build a write sending the key from the given IP, user and session, and
-     * the session cookie naming the given id.
+     * Bind the context resolver answering with the given closure.
+     *
+     * @param  \Closure(\Illuminate\Http\Request): array<array-key, mixed>  $resolve
+     * @return void
+     */
+    private function bindContext(\Closure $resolve): void
+    {
+        $this->app?->instance(ResolvesIdempotencyContext::class, new ClosureIdempotencyContext($resolve));
+    }
+
+    /**
+     * Build a write sending the key from the given IP, user and session, the
+     * session cookie naming the given id, and the context it acts in.
      *
      * @param  string  $key
      * @param  string  $ip
      * @param  \Illuminate\Contracts\Auth\Authenticatable|null  $user
      * @param  \Illuminate\Session\Store|null  $session
      * @param  string|null  $cookie
+     * @param  array<array-key, mixed>  $context
      * @return \Illuminate\Http\Request
      */
-    private function request(string $key, string $ip = '10.0.0.1', ?Authenticatable $user = null, ?Store $session = null, ?string $cookie = null): Request
+    private function request(string $key, string $ip = '10.0.0.1', ?Authenticatable $user = null, ?Store $session = null, ?string $cookie = null, array $context = []): Request
     {
         $cookies = $cookie === null ? [] : [self::SESSION => $cookie];
         $request = Request::create('/documents', 'POST', cookies: $cookies, server: ['REMOTE_ADDR' => $ip, 'HTTP_IDEMPOTENCY_KEY' => $key]);
 
         $request->setUserResolver(static fn (): ?Authenticatable => $user);
+        $request->attributes->set('context', $context);
 
         if ($session !== null) {
             $request->setLaravelSession($session);

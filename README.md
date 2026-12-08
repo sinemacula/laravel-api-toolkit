@@ -1358,11 +1358,12 @@ Route::post('payments', [PaymentController::class, 'store'])->middleware('idempo
 
 A key is 1 to 255 printable ASCII characters, taken verbatim. Any other value, or two `Idempotency-Key` fields, is a
 `400` (code `10118`). A key belongs to its caller: the authenticated user, else the session the guest's cookie names,
-else their IP. The first request with a key runs, and its response is kept for `api-toolkit.idempotency.ttl` seconds, a
-day by default. A retry with the same key and the same request (method, host, path, query, media type, `If-Match`,
-negotiated API version and body) gets the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by
-default) and body, with `Idempotent-Replayed: true`, and the action does not run. The key with another request is a
-`422` (code `10120`), on any endpoint, and a retry while the first request still runs is a `409` (code `10119`).
+else their IP, and what that caller acts as when the application binds `ResolvesIdempotencyContext`. The first request
+with a key runs, and its response is kept for `api-toolkit.idempotency.ttl` seconds, a day by default. A retry with the
+same key and the same request (method, host, path, query, media type, `If-Match`, negotiated API version and body) gets
+the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by default) and body, with
+`Idempotent-Replayed: true`, and the action does not run. The key with another request is a `422` (code `10120`), on any
+endpoint, and a retry while the first request still runs is a `409` (code `10119`).
 
 Only a success or a client error is kept. A `5xx`, a `401`, `403`, `419` or `429`, a failed validation and a held
 service lock keep nothing, so a retry with the same key runs again. A streamed or file response is never kept, nor is
@@ -1375,6 +1376,38 @@ admission checks of your own before it. A request holds its key for `lock_timeou
 above the slowest action, or a retry can run it again. `store` names the cache store, the default one when null. It must
 support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
 eventually consistent, a retry can miss a response just kept and run again.
+
+When one sign-in can act as several principals or in several tenants, bind `ResolvesIdempotencyContext` so a key sent as
+one is never replayed to another. It runs after the route's authentication and returns a list of strings, integers or
+nulls naming what the request acts as, read from the context the action runs under, never from unverified input, and
+complete enough to tell every principal and tenant apart; anything else is a server fault. Its values only split a
+caller's keys, never join two callers'. Middleware selecting the principal or tenant must run before `idempotent`. Here
+the application's own middleware has stored them on the request:
+
+```php
+use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
+
+final class ActingContext implements ResolvesIdempotencyContext
+{
+    public function resolve(Request $request): array
+    {
+        $principal = $request->attributes->get('principal');
+        $tenant    = $request->attributes->get('tenant');
+
+        if (!$principal instanceof Model) {
+            return [];
+        }
+
+        return [$principal->getMorphClass(), $principal->getKey(), $tenant?->getMorphClass(), $tenant?->getKey()];
+    }
+}
+
+// In a service provider
+$this->app->bind(ResolvesIdempotencyContext::class, ActingContext::class);
+```
+
+An application resolving the principal through a service of its own injects that service instead, and reads it on every
+call rather than keeping a principal in the resolver.
 
 ### API Versioning
 
