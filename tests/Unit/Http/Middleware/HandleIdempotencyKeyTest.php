@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
+use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore;
@@ -29,6 +30,7 @@ use SineMacula\ApiToolkit\Http\Idempotency\StoredResponse;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Support\ClosureIdempotencyContext;
 use Tests\Fixtures\Support\FaultyCacheStore;
 use Tests\TestCase;
 
@@ -48,6 +50,9 @@ final class HandleIdempotencyKeyTest extends TestCase
 
     /** @var int The number of times the action has run */
     private int $runs = 0;
+
+    /** @var int The number of times the context has been resolved */
+    private int $resolutions = 0;
 
     /**
      * Set up short lifetimes and the headers replayed beside Content-Type.
@@ -333,6 +338,102 @@ final class HandleIdempotencyKeyTest extends TestCase
         $this->handle(self::request(server: ['REMOTE_ADDR' => '10.0.0.2']));
 
         self::assertSame(4, $this->runs);
+    }
+
+    /**
+     * Test that the same key sent by the same user acting as another principal
+     * runs the action again, and each principal's retry replays its own run.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testSameKeyActingAsAnotherPrincipalRunsAgain(): void
+    {
+        assert($this->app !== null);
+
+        $middleware = $this->app->make(HandleIdempotencyKey::class);
+
+        $this->bindContext(static fn (Request $request): array => [$request->attributes->get('principal')]);
+
+        $middleware->handle(self::actingAsPrincipal('first'), $this->created(...));
+        $middleware->handle(self::actingAsPrincipal('second'), $this->created(...));
+
+        $retry = $middleware->handle(self::actingAsPrincipal('first'), $this->created(...));
+
+        self::assertSame(2, $this->runs);
+        self::assertSame('{"run":1}', $retry->getContent());
+        self::assertSame('true', $retry->headers->get('Idempotent-Replayed'));
+    }
+
+    /**
+     * Test that a context resolver that throws fails the request before its key
+     * is held or the action runs, leaving the key free for the next attempt.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testContextResolverFailureHoldsNothing(): void
+    {
+        $this->bindContext(static fn (): never => throw new \RuntimeException('Unresolved.'));
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The resolver failure was swallowed.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Unresolved.', $exception->getMessage());
+        }
+
+        $this->bindContext(static fn (): array => ['principal']);
+
+        self::assertSame(0, $this->runs);
+        self::assertNull((new IdempotencyStore)->find($this->scopeOf(self::request())));
+        self::assertTrue($this->lock(self::request())->get());
+
+        $this->lock(self::request())->forceRelease();
+
+        $this->handle(self::request());
+
+        self::assertSame('true', $this->handle(self::request())->headers->get('Idempotent-Replayed'));
+        self::assertSame(1, $this->runs);
+    }
+
+    /**
+     * Test that requests the middleware passes never resolve the context, and a
+     * later occurrence does not resolve it again.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testPassingRequestsNeverResolveTheContext(): void
+    {
+        $this->bindContext(function (): array {
+            $this->resolutions++;
+
+            return [];
+        });
+
+        $this->handle(self::request('GET'));
+        $this->handle(self::precognitive());
+        $this->handle(self::request(key: null));
+
+        self::assertSame(0, $this->resolutions);
+
+        $this->handle(self::request(), fn (Request $request): SymfonyResponse => $this->handle($request));
+
+        self::assertSame(1, $this->resolutions);
     }
 
     /**
@@ -744,7 +845,9 @@ final class HandleIdempotencyKeyTest extends TestCase
 
         self::assertNotNull($key);
 
-        return IdempotencyScope::of($request, $key);
+        assert($this->app !== null);
+
+        return $this->app->make(IdempotencyScope::class)->of($request, $key);
     }
 
     /**
@@ -774,6 +877,32 @@ final class HandleIdempotencyKeyTest extends TestCase
         Config::set('api-toolkit.idempotency.store', 'faulty');
 
         Exceptions::fake();
+    }
+
+    /**
+     * Bind the context resolver answering with the given closure.
+     *
+     * @param  \Closure(\Illuminate\Http\Request): array<array-key, mixed>  $resolve
+     * @return void
+     */
+    private function bindContext(\Closure $resolve): void
+    {
+        $this->app?->instance(ResolvesIdempotencyContext::class, new ClosureIdempotencyContext($resolve));
+    }
+
+    /**
+     * Build the reference write from one user acting as the given principal.
+     *
+     * @param  string  $principal
+     * @return \Illuminate\Http\Request
+     */
+    private static function actingAsPrincipal(string $principal): Request
+    {
+        $request = self::request(user: (new User)->forceFill(['id' => 1]));
+
+        $request->attributes->set('principal', $principal);
+
+        return $request;
     }
 
     /**

@@ -46,6 +46,7 @@ final readonly class HandleIdempotencyKey
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver  $middleware
      * @param  \SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore  $store
+     * @param  \SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope  $scope
      */
     public function __construct(
 
@@ -54,6 +55,9 @@ final readonly class HandleIdempotencyKey
 
         /** The store keeping the responses and the locks on their keys. */
         private IdempotencyStore $store,
+
+        /** The scope keeping each caller's keys apart. */
+        private IdempotencyScope $scope,
     ) {}
 
     /**
@@ -65,6 +69,7 @@ final readonly class HandleIdempotencyKey
      * @return \Symfony\Component\HttpFoundation\Response
      *
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
@@ -79,7 +84,7 @@ final readonly class HandleIdempotencyKey
             return $next($request);
         }
 
-        $scope       = IdempotencyScope::of($request, $key);
+        $scope       = $this->scope->of($request, $key);
         $fingerprint = RequestFingerprint::of($request);
         $lock        = $this->store->lock($scope);
 

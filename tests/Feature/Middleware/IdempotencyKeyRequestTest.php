@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore;
@@ -19,7 +20,10 @@ use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Fixtures\Input\StorePayload;
+use Tests\Fixtures\Middleware\BindCurrentTenant;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Support\ClosureIdempotencyContext;
+use Tests\Fixtures\Support\CurrentTenant;
 use Tests\TestCase;
 
 /**
@@ -72,6 +76,8 @@ final class IdempotencyKeyRequestTest extends TestCase
         Route::post('/limited', $create)->middleware(['idempotent', 'throttle:1,1']);
         Route::post('/gated', $create)->middleware(['idempotent', 'can:create-document']);
         Route::post('/accounts', $create)->middleware(['idempotent', 'auth:header']);
+        Route::post('/workspaces', fn (): JsonResponse => new JsonResponse(['run' => ++$this->runs, 'tenant' => app(CurrentTenant::class)->organizationId], 201))
+            ->middleware(['auth:header', BindCurrentTenant::class, 'idempotent']);
     }
 
     /**
@@ -162,7 +168,7 @@ final class IdempotencyKeyRequestTest extends TestCase
         $key     = IdempotencyKey::fromRequest($request);
 
         self::assertNotNull($key);
-        self::assertTrue((new IdempotencyStore)->lock(IdempotencyScope::of($request, $key))->get());
+        self::assertTrue((new IdempotencyStore)->lock($this->scopeOf($request, $key))->get());
 
         $this->send('/documents', 'key-1')
             ->assertStatus(409)
@@ -243,6 +249,79 @@ final class IdempotencyKeyRequestTest extends TestCase
         $this->send('/accounts', 'key-1', headers: ['X-User' => '1'])->assertCreated()->assertJsonPath('run', 1);
         $this->send('/accounts', 'key-1', headers: ['X-User' => '2'])->assertCreated()->assertJsonPath('run', 2);
         $this->send('/accounts', 'key-1', headers: ['X-User' => '1'])->assertHeader('Idempotent-Replayed', 'true')->assertJsonPath('run', 1);
+    }
+
+    /**
+     * Test that the key is scoped to the tenant the route acts in, selected by
+     * middleware declared before it, so one user's retry in another tenant runs
+     * there rather than replaying the first tenant's response.
+     *
+     * @return void
+     */
+    public function testKeyIsScopedToTheTenantTheRouteActsIn(): void
+    {
+        $this->bindTenantContext();
+
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '1'])->assertCreated()->assertJsonPath('run', 1)->assertJsonPath('tenant', 1);
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '2'])->assertCreated()->assertJsonPath('run', 2)->assertJsonPath('tenant', 2);
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '1'])
+            ->assertHeader('Idempotent-Replayed', 'true')
+            ->assertJsonPath('run', 1)
+            ->assertJsonPath('tenant', 1);
+    }
+
+    /**
+     * Test that a key held by a request still running in one tenant is refused
+     * there but not in another.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testLockHeldInOneTenantDoesNotRefuseAnother(): void
+    {
+        $this->bindTenantContext();
+
+        $request = Request::create('/workspaces', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => 'key-1']);
+        $key     = IdempotencyKey::fromRequest($request);
+
+        self::assertNotNull($key);
+
+        $request->setUserResolver(static fn (): User => (new User)->forceFill(['id' => 1]));
+        app()->instance(CurrentTenant::class, new CurrentTenant(1));
+
+        $lock = (new IdempotencyStore)->lock($this->scopeOf($request, $key));
+
+        self::assertTrue($lock->get());
+
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '1'])->assertStatus(409)->assertJsonPath('error.code', 10119);
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '2'])->assertCreated()->assertJsonPath('tenant', 2);
+
+        $lock->release();
+
+        $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '1'])->assertCreated()->assertJsonPath('tenant', 1);
+    }
+
+    /**
+     * Bind the context resolver naming the tenant the request acts in.
+     *
+     * @return void
+     */
+    private function bindTenantContext(): void
+    {
+        app()->instance(ResolvesIdempotencyContext::class, new ClosureIdempotencyContext(static fn (): array => [app(CurrentTenant::class)->organizationId]));
+    }
+
+    /**
+     * Derive the scope of the request's key.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey  $key
+     * @return string
+     */
+    private function scopeOf(Request $request, IdempotencyKey $key): string
+    {
+        return app(IdempotencyScope::class)->of($request, $key);
     }
 
     /**
