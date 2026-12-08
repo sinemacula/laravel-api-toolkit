@@ -119,7 +119,6 @@ final class ApiRepositoryIntegrationTest extends TestCase
         /** @var \Tests\Fixtures\Models\User $user */
         $user = User::where('name', 'Alice')->first();
 
-        /** @var \Tests\Fixtures\Models\User|null $result */
         $result = $this->repository->scopeById($user->id)->first(); // @phpstan-ignore staticMethod.dynamicCall
 
         self::assertNotNull($result);
@@ -157,7 +156,6 @@ final class ApiRepositoryIntegrationTest extends TestCase
 
         Log::create(['level' => 'info', 'message' => 'Other']);
 
-        /** @var \Tests\Fixtures\Models\Log|null $result */
         $result = app(LogRepository::class)->scopeById($target->id)->first(); // @phpstan-ignore staticMethod.dynamicCall
 
         self::assertSame('Target', $result?->message);

@@ -57,7 +57,6 @@ final class CacheInvalidationRoundTripTest extends TestCase
 
         Route::middleware(ParseApiQuery::class)->get('/cached-users', function (CacheableUserRepository $repository): ApiResourceCollection {
 
-            /** @var \Illuminate\Support\Collection<int, \Tests\Fixtures\Models\User> $users */
             $users = $repository->usingResource(FilterableUserResource::class)->withApiCriteria()->get(); // @phpstan-ignore staticMethod.dynamicCall
 
             $paginator = new LengthAwarePaginator($users, $users->count(), max($users->count(), 1));

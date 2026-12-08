@@ -768,7 +768,7 @@ class UserRepository extends ApiRepository
 ```
 
 The `@extends` binding types `findForUpdate()`, `persist()`, `paginate()` and reads forwarded to the query builder, such
-as `find()`, by the model.
+as `find()`, to `User`.
 
 `withApiCriteria()` applies the request's filters, sorts, eager loads and limit, and narrows the select to the
 requested fields. It returns a copy and leaves the repository it was called on untouched, so run the read through the

@@ -31,6 +31,17 @@ final class ApiRepositoryTypes
     }
 
     /**
+     * Assert that a write takes the repository's model.
+     *
+     * @param  \Tests\Fixtures\Repositories\DocumentRepository  $documents
+     * @return void
+     */
+    public function persist(DocumentRepository $documents): void
+    {
+        assertType('Closure(Tests\Fixtures\Models\Document, array<string, mixed>|Illuminate\Support\Collection<string, mixed>): bool', $documents->persist(...));
+    }
+
+    /**
      * Assert that a page holds the repository's model in either pagination
      * mode.
      *

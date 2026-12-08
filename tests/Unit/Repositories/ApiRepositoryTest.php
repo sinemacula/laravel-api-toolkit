@@ -454,10 +454,7 @@ final class ApiRepositoryTest extends TestCase
      * Provide the pagination modes a page size is bounded in, with the page
      * each serves.
      *
-     * @return iterable<string, array{
-     *     array<string, string>,
-     *     class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>
-     * }>
+     * @return iterable<string, array{array<string, string>, class-string}>
      */
     public static function paginationModeProvider(): iterable
     {
@@ -470,7 +467,7 @@ final class ApiRepositoryTest extends TestCase
      * ceiling.
      *
      * @param  array<string, string>  $mode
-     * @param  class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>  $pageClass
+     * @param  class-string  $pageClass
      * @return void
      *
      * @throws \Throwable
@@ -494,7 +491,7 @@ final class ApiRepositoryTest extends TestCase
      * it is refused, naming that ceiling.
      *
      * @param  array<string, string>  $mode
-     * @param  class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>  $pageClass
+     * @param  class-string  $pageClass
      * @return void
      *
      * @throws \Throwable
@@ -1106,7 +1103,7 @@ final class ApiRepositoryTest extends TestCase
         $result = $this->repository->get(); // @phpstan-ignore staticMethod.dynamicCall
 
         self::assertCount(1, $result);
-        self::assertSame('Alice', $result->first()?->name); // @phpstan-ignore property.notFound
+        self::assertSame('Alice', $result->first()?->name);
     }
 
     /**
