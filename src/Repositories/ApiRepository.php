@@ -31,6 +31,8 @@ use SineMacula\Repositories\Repository;
  *
  * @extends \SineMacula\Repositories\Repository<TModel>
  *
+ * @mixin \Illuminate\Database\Eloquent\Builder<TModel>
+ *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
@@ -127,7 +129,7 @@ abstract class ApiRepository extends Repository
      * between tied rows. A failure resets the composition, as a forwarded call
      * does.
      *
-     * @return mixed
+     * @return \Illuminate\Pagination\LengthAwarePaginator<int, TModel>|\SineMacula\ApiToolkit\Repositories\Pagination\RawCursorPaginator<int, TModel>
      *
      * @throws \Throwable
      */
@@ -144,7 +146,7 @@ abstract class ApiRepository extends Repository
                 $this->offsetPaginator->guard($page, $limit);
             }
 
-            /** @var \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model> $query */
+            /** @var \Illuminate\Database\Eloquent\Builder<TModel> $query */
             $query = $this->prepareQueryBuilder();
             $query = $this->pageOrder->complete($query);
 
@@ -159,6 +161,7 @@ abstract class ApiRepository extends Repository
 
             $results->appends(VersionedRequest::clientQuery(Request::instance()));
 
+            /** @var \Illuminate\Pagination\LengthAwarePaginator<int, TModel>|\SineMacula\ApiToolkit\Repositories\Pagination\RawCursorPaginator<int, TModel> */
             return $this->resetAndReturn($results);
         } catch (\Throwable $exception) {
 
@@ -175,7 +178,7 @@ abstract class ApiRepository extends Repository
      * the same transaction on the model's connection. A cacheable repository
      * then invalidates its table, even when the write fails.
      *
-     * @param  \Illuminate\Database\Eloquent\Model  $model
+     * @param  TModel  $model
      * @param  array<string, mixed>|\Illuminate\Support\Collection<string, mixed>  $attributes
      * @return bool
      *
@@ -203,7 +206,7 @@ abstract class ApiRepository extends Repository
      *
      * @param  int|string  $id
      * @param  \SineMacula\ApiToolkit\Http\Concurrency\IfMatch|null  $ifMatch
-     * @return \Illuminate\Database\Eloquent\Model
+     * @return TModel
      *
      * @throws \LogicException
      * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
@@ -216,7 +219,7 @@ abstract class ApiRepository extends Repository
             throw new \LogicException(sprintf(self::CRITERIA_MESSAGE, static::class));
         }
 
-        /** @var \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model> $query */
+        /** @var \Illuminate\Database\Eloquent\Builder<TModel> $query */
         $query      = $this->query();
         $connection = $query->getModel()->getConnection();
 

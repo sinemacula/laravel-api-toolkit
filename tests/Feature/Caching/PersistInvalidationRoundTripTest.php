@@ -178,7 +178,6 @@ final class PersistInvalidationRoundTripTest extends TestCase
      */
     private static function collection(CacheablePostRepository|CacheableUserRepository $repository, string $resource): ApiResourceCollection
     {
-        /** @var \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model> $rows */
         $rows = $repository->usingResource($resource)->withApiCriteria()->get(); // @phpstan-ignore staticMethod.dynamicCall
 
         return new ApiResourceCollection(new LengthAwarePaginator($rows, $rows->count(), max($rows->count(), 1)), $resource);

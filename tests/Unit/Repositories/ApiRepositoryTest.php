@@ -6,7 +6,6 @@ namespace Tests\Unit\Repositories;
 
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Contracts\Pagination\CursorPaginator;
-use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -25,6 +24,7 @@ use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
 use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
 use SineMacula\ApiToolkit\Repositories\ApiRepository;
 use SineMacula\ApiToolkit\Repositories\Criteria\ApiCriteria;
+use SineMacula\ApiToolkit\Repositories\Pagination\RawCursorPaginator;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\Http\Enums\HttpMethod;
 use SineMacula\Repositories\Contracts\CriteriaInterface;
@@ -451,14 +451,18 @@ final class ApiRepositoryTest extends TestCase
     }
 
     /**
-     * Provide the pagination modes a page size is bounded in.
+     * Provide the pagination modes a page size is bounded in, with the page
+     * each serves.
      *
-     * @return iterable<string, array{array<string, string>}>
+     * @return iterable<string, array{
+     *     array<string, string>,
+     *     class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>
+     * }>
      */
     public static function paginationModeProvider(): iterable
     {
-        yield 'offset' => [[]];
-        yield 'cursor' => [['pagination' => 'cursor']];
+        yield 'offset' => [[], LengthAwarePaginator::class];
+        yield 'cursor' => [['pagination' => 'cursor'], RawCursorPaginator::class];
     }
 
     /**
@@ -466,12 +470,13 @@ final class ApiRepositoryTest extends TestCase
      * ceiling.
      *
      * @param  array<string, string>  $mode
+     * @param  class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>  $pageClass
      * @return void
      *
      * @throws \Throwable
      */
     #[DataProvider('paginationModeProvider')]
-    public function testPaginateServesAnUnsizedPageAtTheResourceCeiling(array $mode): void
+    public function testPaginateServesAnUnsizedPageAtTheResourceCeiling(array $mode, string $pageClass): void
     {
         $this->seedThreeUsers();
 
@@ -479,7 +484,7 @@ final class ApiRepositoryTest extends TestCase
 
         $page = $this->repository->usingResource(CappedPageUserResource::class)->paginate();
 
-        self::assertTrue($page instanceof Paginator || $page instanceof CursorPaginator);
+        self::assertInstanceOf($pageClass, $page);
         self::assertSame(2, $page->perPage());
         self::assertCount(2, $page->items());
     }
@@ -489,12 +494,13 @@ final class ApiRepositoryTest extends TestCase
      * it is refused, naming that ceiling.
      *
      * @param  array<string, string>  $mode
+     * @param  class-string<\Illuminate\Contracts\Pagination\CursorPaginator<int, mixed>|\Illuminate\Contracts\Pagination\Paginator<int, mixed>>  $pageClass
      * @return void
      *
      * @throws \Throwable
      */
     #[DataProvider('paginationModeProvider')]
-    public function testPaginateHoldsThePageSizeToTheResourceCeiling(array $mode): void
+    public function testPaginateHoldsThePageSizeToTheResourceCeiling(array $mode, string $pageClass): void
     {
         $this->seedThreeUsers();
 
@@ -504,7 +510,7 @@ final class ApiRepositoryTest extends TestCase
 
         $page = $repository->paginate();
 
-        self::assertInstanceOf(\Countable::class, $page);
+        self::assertInstanceOf($pageClass, $page);
         self::assertCount(2, $page);
 
         $this->parseRequest(new Request(['limit' => '3', ...$mode]));
