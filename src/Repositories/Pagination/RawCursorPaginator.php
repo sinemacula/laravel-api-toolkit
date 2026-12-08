@@ -29,8 +29,10 @@ final class RawCursorPaginator extends CursorPaginator
     /**
      * Take over the given page as it stands.
      *
-     * @param  \Illuminate\Pagination\CursorPaginator<int, mixed>  $page
-     * @return self<int, mixed>
+     * @template TValueOf
+     *
+     * @param  \Illuminate\Pagination\CursorPaginator<int, TValueOf>  $page
+     * @return self<int, TValueOf>
      */
     public static function of(CursorPaginator $page): self
     {

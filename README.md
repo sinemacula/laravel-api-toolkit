@@ -757,6 +757,7 @@ Extend `ApiRepository` for a repository wired to the query parser, eager-load pl
 ```php
 use SineMacula\ApiToolkit\Repositories\ApiRepository;
 
+/** @extends ApiRepository<User> */
 class UserRepository extends ApiRepository
 {
     public function model(): string
@@ -765,6 +766,9 @@ class UserRepository extends ApiRepository
     }
 }
 ```
+
+The `@extends` binding types `findForUpdate()`, `persist()`, `paginate()` and reads forwarded to the query builder, such
+as `find()`, to `User`.
 
 `withApiCriteria()` applies the request's filters, sorts, eager loads and limit, and narrows the select to the
 requested fields. It returns a copy and leaves the repository it was called on untouched, so run the read through the
@@ -1007,10 +1011,12 @@ collections and nested resources carry none. A write reads its row with `findFor
 writes it, passing the request's `If-Match`:
 
 ```php
-// handle() of a service
+// handle() of a Service<UpdateOrderPayload, Order>, where $this->orders is an ApiRepository<Order>
 $order = $this->orders->findForUpdate($this->input->id, IfMatch::fromContext($this->context()));
 
 $this->orders->persist($order, $this->input->attributes);
+
+return $order;
 ```
 
 `findForUpdate()` reads the row afresh under `lockForUpdate()`. A missing or scoped-out row is a `404` before the

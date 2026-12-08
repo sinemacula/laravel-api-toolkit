@@ -150,7 +150,7 @@ final class ReferenceCacheGlobalScopeTest extends TestCase
      */
     private function namesAs(string $tenant): array
     {
-        return $this->repositoryAs($tenant)->get()->pluck('name')->all(); // @phpstan-ignore staticMethod.dynamicCall, method.nonObject
+        return $this->repositoryAs($tenant)->get()->pluck('name')->all(); // @phpstan-ignore staticMethod.dynamicCall
     }
 
     /**

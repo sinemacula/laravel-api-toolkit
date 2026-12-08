@@ -49,8 +49,6 @@ final class RetitleDocumentService extends Service
 
         $document = $documents->findForUpdate($id, IfMatch::fromContext($this->context()));
 
-        assert($document instanceof Document);
-
         $documents->persist($document, ['title' => $this->input->get('title')]);
 
         return $document;

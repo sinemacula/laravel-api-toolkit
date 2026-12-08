@@ -140,7 +140,7 @@ final class CacheableGlobalScopeTest extends TestCase
     {
         app()->instance(CurrentTenant::class, new CurrentTenant($this->tenants[$tenant]));
 
-        return app(CacheableTenantUserRepository::class)->get()->pluck('name')->all(); // @phpstan-ignore staticMethod.dynamicCall, method.nonObject
+        return app(CacheableTenantUserRepository::class)->get()->pluck('name')->all(); // @phpstan-ignore staticMethod.dynamicCall
     }
 
     /**
