@@ -145,6 +145,20 @@ final readonly class SuccessResponseBuilder
     }
 
     /**
+     * Determine whether the action declares a status answered with no body.
+     *
+     * @param  class-string|null  $controllerClass
+     * @param  string  $action
+     * @return bool
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException
+     */
+    public function hasNoContent(?string $controllerClass, string $action): bool
+    {
+        return $this->responseStatus->resolve($controllerClass, $action)?->hasNoContent() === true;
+    }
+
+    /**
      * Build the success body of an action outside the resource contract, with
      * the total-count header of a declared collection.
      *

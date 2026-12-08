@@ -71,6 +71,7 @@ use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathHeaderCollisionController;
 use Tests\Fixtures\OpenApi\PathHeaderedUserController;
 use Tests\Fixtures\OpenApi\PathInvokableController;
+use Tests\Fixtures\OpenApi\PathNoContentUserController;
 use Tests\Fixtures\OpenApi\PathOperationController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathReflectionGapController;
@@ -1967,7 +1968,8 @@ final class PathBuilderTest extends TestCase
     {
         $this->router()->put('users/{user}', [PathStatusUserController::class, 'update']);
 
-        $responses = $this->build()['/users/{user}']['put']['responses'];
+        $operation = $this->build()['/users/{user}']['put'];
+        $responses = $operation['responses'];
 
         self::assertIsArray($responses);
         self::assertSame([204, 403, 404, 422, 500], array_keys($responses));
@@ -1975,6 +1977,65 @@ final class PathBuilderTest extends TestCase
             'description' => 'No Content.',
             'headers'     => ['X-Request-Id' => ['schema' => ['type' => 'string']]],
         ], $responses[204]);
+        self::assertSame([], $this->referencedParameterNames($operation));
+    }
+
+    /**
+     * Test that resource actions declaring a no-content status list none of the
+     * resource's query parameters, nor the failures only those raise.
+     *
+     * @return void
+     */
+    public function testResourceActionsDeclaringNoContentListNoQueryParameter(): void
+    {
+        $this->registerRestRoutes();
+
+        $router = $this->router();
+
+        $router->get('quiet-users', [PathNoContentUserController::class, 'index']);
+        $router->get('quiet-users/{user}', [PathNoContentUserController::class, 'show']);
+        $router->post('quiet-users', [PathNoContentUserController::class, 'store']);
+
+        $paths = $this->build();
+
+        self::assertSame(
+            ['Fields', 'Aggregates', 'filters', 'order', 'Limit', 'Page', 'Cursor', 'Pagination'],
+            $this->referencedParameterNames($paths['/users']['get']),
+        );
+        self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($paths['/users/{user}']['get']));
+        self::assertSame([], $this->referencedParameterNames($paths['/quiet-users']['get']));
+        self::assertSame([204, 403, 500], $this->statusesOf($paths, '/quiet-users', 'get'));
+        self::assertSame([], $this->referencedParameterNames($paths['/quiet-users/{user}']['get']));
+        self::assertSame([205, 403, 404, 500], $this->statusesOf($paths, '/quiet-users/{user}', 'get'));
+        self::assertSame([], $this->referencedParameterNames($paths['/quiet-users']['post']));
+        self::assertSame(['Error10106'], $this->examplesOf($paths, '/quiet-users', 'post', 422));
+    }
+
+    /**
+     * Test that a write declaring a no-content status keeps its If-Match
+     * precondition and Idempotency-Key, and lists no query parameter.
+     *
+     * @return void
+     */
+    public function testNoContentWriteKeepsItsPreconditionAndIdempotency(): void
+    {
+        $this->router()->patch('documents/{document}', [PathDocumentDeclarationsController::class, 'update'])
+            ->middleware([RequireIfMatch::class, HandleIdempotencyKey::class]);
+
+        $paths = $this->build();
+
+        self::assertSame([$this->ifMatchParameter(true), $this->idempotencyKeyParameter(false)], $this->headerParametersOf($paths, '/documents/{document}', 'patch'));
+        self::assertContains(428, $this->statusesOf($paths, '/documents/{document}', 'patch'));
+        self::assertSame([
+            'description' => 'No Content.',
+            'headers'     => [
+                'Idempotent-Replayed' => [
+                    'description' => 'True when the response is the one kept for an earlier request with the same Idempotency-Key, replayed without running again.',
+                    'schema'      => ['type' => 'string', 'enum' => ['true']],
+                ],
+            ],
+        ], $this->responseOf($paths, '/documents/{document}', 'patch', 204));
+        self::assertSame([], $this->referencedParameterNames($paths['/documents/{document}']['patch']));
     }
 
     /**
@@ -2121,6 +2182,7 @@ final class PathBuilderTest extends TestCase
         $this->router()->get('users/{user}', [PathStatusUserController::class, 'show']);
         $this->router()->post('users', [PathStatusUserController::class, 'store']);
         $this->router()->get('bare', [PathResponseStatusController::class, 'bare']);
+        $this->router()->delete('quiet-users/{user}', [PathNoContentUserController::class, 'destroy']);
 
         $paths    = $this->build();
         $header   = ['X-Request-Id' => ['schema' => ['type' => 'string']]];
@@ -2141,6 +2203,7 @@ final class PathBuilderTest extends TestCase
             'headers'     => $header,
             'content'     => ['application/json' => ['schema' => $this->undocumentedEnvelope()]],
         ], $paths['/bare']['get']['responses'][200]);
+        self::assertSame(['description' => 'The resource was deleted.'], $this->responseOf($paths, '/quiet-users/{user}', 'delete', 204));
     }
 
     /**

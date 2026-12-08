@@ -1855,6 +1855,10 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertSame(['description', 'headers'], array_keys($paths['/status-users/{user}']['put']['responses']['204']));
         self::assertIsArray($paths['/status-users/{user}']['put']['responses']);
         self::assertArrayNotHasKey('200', $paths['/status-users/{user}']['put']['responses']);
+        self::assertSame(
+            [['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]],
+            $paths['/status-users/{user}']['put']['parameters'],
+        );
         self::assertIsArray($paths['/sessions']['delete']['responses']['204']);
         self::assertSame(['description', 'headers'], array_keys($paths['/sessions']['delete']['responses']['204']));
         self::assertIsArray($paths['/sessions']['delete']['responses']);

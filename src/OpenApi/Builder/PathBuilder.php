@@ -20,10 +20,11 @@ use SineMacula\Http\Enums\HttpHeader;
 /**
  * Builds the OpenAPI paths object from an audience's documented routes.
  *
- * A resource action keeps the full resource contract; any other route still
- * documents an operation with an undocumented body. A verb that replaces,
- * modifies or deletes documents its If-Match precondition, one that sends a
- * body its JSON body refusals, and either its Idempotency-Key.
+ * A resource action keeps the full resource contract, less its query parameters
+ * where it answers with no content; any other route still documents an
+ * operation with an undocumented body. A verb that replaces, modifies or
+ * deletes documents its If-Match precondition, one that sends a body its JSON
+ * body refusals, and either its Idempotency-Key.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -311,12 +312,7 @@ final readonly class PathBuilder
             : $this->requestBody->resolve($controllerClass, $action) ?? [];
         $bodyExceptions = $requestBody !== [] || ($resource !== null && in_array($action, ['store', 'update'], true)) ? [ValidationException::class] : [];
 
-        [$queryParameters, $queryExceptions] = $contract === null
-            ? [[], []]
-            : [
-                $this->queryParameters->referencesFor($action, $resource['model'], $resource['resource']),
-                $this->queryParameters->exceptionsFor($action, $resource['model'], $resource['resource']),
-            ];
+        [$queryParameters, $queryExceptions] = $contract === null ? [[], []] : $this->queryInputs($route, $resource);
 
         $inputExceptions = [
             ...$bodyExceptions,
@@ -331,6 +327,26 @@ final readonly class PathBuilder
         $headerParameters = [...($conditional ? $this->ifMatchParameters($responses) : []), ...$this->idempotency->parameters($route->route, $idempotent)];
 
         return $this->assembleOperation($responses, $route, $requestBody, $queryParameters, $headerParameters);
+    }
+
+    /**
+     * List the query parameters a resource action documents and the exceptions
+     * only they raise, none where it answers with no content.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
+     * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}  $resource
+     * @return array{list<array<string, mixed>>, list<class-string<\Throwable>>}
+     */
+    private function queryInputs(DocumentedRoute $route, array $resource): array
+    {
+        if ($this->successResponse->hasNoContent($route->controllerClass, $route->action)) {
+            return [[], []];
+        }
+
+        return [
+            $this->queryParameters->referencesFor($route->action, $resource['model'], $resource['resource']),
+            $this->queryParameters->exceptionsFor($route->action, $resource['model'], $resource['resource']),
+        ];
     }
 
     /**
