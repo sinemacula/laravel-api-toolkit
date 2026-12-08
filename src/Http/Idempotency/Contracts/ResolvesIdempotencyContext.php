@@ -10,10 +10,10 @@ use Illuminate\Http\Request;
  * Resolves what a caller acts as beyond who authenticated, such as a principal
  * or an active tenant, so a key sent as one is never replayed to another.
  *
- * It runs after the route's authentication, so it reads the trusted context the
- * action runs under, never unverified input, and names it completely: the same
- * values for every request acting the same way, and different values for any
- * other. Middleware selecting that context must run before the idempotency
+ * It runs after the route's authentication. It must read the trusted context
+ * the action runs under, never unverified input, and name it completely: the
+ * same values for every request acting the same way, and different values for
+ * any other. Middleware selecting that context must run before the idempotency
  * middleware.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>

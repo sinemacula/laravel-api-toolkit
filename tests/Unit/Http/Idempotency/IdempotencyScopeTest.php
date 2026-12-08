@@ -189,7 +189,7 @@ final class IdempotencyScopeTest extends TestCase
         yield 'nested' => [[['p']]];
         yield 'object' => [[new \stdClass]];
         yield 'float' => [[1.5]];
-        yield 'bool' => [[true]];
+        yield 'bool' => [[false]];
     }
 
     /**

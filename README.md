@@ -1379,12 +1379,13 @@ eventually consistent, a retry can miss a response just kept and run again.
 
 When one sign-in can act as several principals or in several tenants, bind `ResolvesIdempotencyContext` so a key sent as
 one is never replayed to another. It runs after the route's authentication and returns a list of strings, integers or
-nulls naming what the request acts as, read from the context the action runs under, never from unverified input, and
-complete enough to tell every principal and tenant apart; anything else is a server fault. Its values only split a
+nulls naming what the request acts as; any other value is a server fault. Read the values from the context the action
+runs under, never from unverified input, complete enough to tell every principal and tenant apart. They only split a
 caller's keys, never join two callers'. Middleware selecting the principal or tenant must run before `idempotent`. Here
-the application's own middleware has stored them on the request:
+the application's own middleware has stored each on the request as a model, or null when there is none:
 
 ```php
+use Illuminate\Http\Request;
 use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 
 final class ActingContext implements ResolvesIdempotencyContext
@@ -1394,11 +1395,7 @@ final class ActingContext implements ResolvesIdempotencyContext
         $principal = $request->attributes->get('principal');
         $tenant    = $request->attributes->get('tenant');
 
-        if (!$principal instanceof Model) {
-            return [];
-        }
-
-        return [$principal->getMorphClass(), $principal->getKey(), $tenant?->getMorphClass(), $tenant?->getKey()];
+        return [$principal?->getMorphClass(), $principal?->getKey(), $tenant?->getMorphClass(), $tenant?->getKey()];
     }
 }
 
