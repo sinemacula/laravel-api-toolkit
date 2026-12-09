@@ -88,18 +88,18 @@ rejected with a 422 on that parameter.
 **Sparse fieldsets** - request only the fields you need for a resource type:
 
 ```http
-GET /users?fields[users]=id,name,email
+GET /users?fields[user]=id,name,email
 ```
 
 ```php
 use SineMacula\ApiToolkit\Facades\ApiQuery;
 
-$fields = ApiQuery::getFields('users'); // ['id', 'name', 'email']
+$fields = ApiQuery::getFields('user'); // ['id', 'name', 'email']
 ```
 
 A type is the lower-cased `RESOURCE_TYPE` of a resource that is mapped or lives under `resources.paths`. Names are
 checked against the type they are keyed by, whatever the endpoint: an unknown type or an undeclared name is rejected
-with a 422 on `fields.{type}` naming each. `?fields=name`, with no type, is rejected too, and `?fields[users]=` returns
+with a 422 on `fields.{type}` naming each. `?fields=name`, with no type, is rejected too, and `?fields[user]=` returns
 the fixed fields only.
 
 **Filtering** - pass a URL-encoded JSON object of operator tokens:
@@ -394,19 +394,19 @@ every default of that type, as `?fields` replaces `$default`. A type's aggregate
 or embedded, and render under its `aggregates` field when its field selection includes it:
 
 ```http
-GET /users?fields[users]=name,aggregates&aggregates[users]=posts_count,orders_sum_total,last_order_at
+GET /users?fields[user]=name,aggregates&aggregates[user]=posts_count,orders_sum_total,last_order_at
 ```
 
 ```php
-ApiQuery::getAggregates('users');      // ['posts_count', 'orders_sum_total', 'last_order_at']
+ApiQuery::getAggregates('user'); // ['posts_count', 'orders_sum_total', 'last_order_at']
 ```
 
-An aggregate key the type does not declare is rejected with a 422 on `aggregates.{type}`, and `?aggregates[users]=`
+An aggregate key the type does not declare is rejected with a 422 on `aggregates.{type}`, and `?aggregates[user]=`
 selects none. A resource embedded through a `MorphTo` relation or a `PolymorphicResource` loads no aggregates.
 
 ```json
 {
-    "_type": "users",
+    "_type": "user",
     "name": "Ada",
     "aggregates": {"posts_count": 3, "orders_sum_total": 120.5, "last_order_at": "2026-01-01T10:00:00.000000Z"}
 }
@@ -1415,8 +1415,8 @@ call rather than keeping a principal in the resolver.
 
 ### API Versioning
 
-Versions are dates. The application implements the newest version, and each breaking change is a `VersionChange` class
-listed under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
+Versions are dates. The application implements the newest version, and each change is a `VersionChange` class listed
+under the version that introduces it in `api-toolkit.versioning.versions`, oldest first:
 
 ```php
 'versioning' => [
@@ -1468,9 +1468,19 @@ version and every newer one no longer serve; those answer `404`:
 ```php
 final class RemoveLegacyExport extends VersionChange
 {
-    public function description(): string
+    public function title(): string
     {
-        return 'The legacy export is removed; use the exports endpoint.';
+        return 'The legacy export is removed.';
+    }
+
+    public function description(): ?string
+    {
+        return 'Exports are created through the exports endpoint.';
+    }
+
+    public function migration(): ?ChangeMigration
+    {
+        return new ChangeMigration('`GET /users/export`', '`POST /exports`');
     }
 
     public function removesOperations(): array
@@ -1480,13 +1490,20 @@ final class RemoveLegacyExport extends VersionChange
 }
 ```
 
+A change's note has a `title()`, a `kind()` (`ChangeKind::BREAKING` unless it returns `NEW`, `CHANGED`, `FIXED` or
+`DEPRECATED`), and optionally a Markdown `description()` and a `migration()` showing a call before and after the change.
+`endpoints()` names the operations the note lists, by route name or `Controller@action`, by default those `operations()`
+and `removesOperations()` name; each is documented as `METHOD /path`, the route's current path, for the audience's own
+routes only, and a name matching no route is dropped. A change without hooks only documents itself, such as a new
+endpoint or a fix.
+
 **Request upgrades** - a change lists the operations whose requests it upgrades, by route name or `Controller@action`,
 or `VersionChange::EVERY_OPERATION`:
 
 ```php
 final class RenameUserFullName extends VersionChange
 {
-    public function description(): string
+    public function title(): string
     {
         return 'The user full_name field is renamed to name.';
     }
@@ -1635,7 +1652,9 @@ never see what is documented after them: on each negotiated operation, the `Api-
 required unless a pin resolver or fallback stands in, the version and lifecycle response headers, and the `400` and
 `410` refusals; `info.version` as the version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and
 `x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
-descriptions of the changes concerning the audience.
+notes of its changes concerning the audience: those naming nothing, or one of the audience's operations, endpoints or
+resources. Each note carries its `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an
+unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
