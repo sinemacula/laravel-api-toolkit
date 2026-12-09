@@ -149,8 +149,9 @@ final readonly class OpenApiAssembler
      * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
      * given API version, if any.
      *
-     * The description, tag, schema and example files of every exported audience
-     * are audited, so a file describing nothing fails every export.
+     * The description, tag, tag group, schema and example files of every
+     * exported audience are audited, so a file describing nothing fails every
+     * export.
      *
      * @param  string|null  $audience
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version

@@ -467,8 +467,8 @@ final class TagGroupListTest extends TestCase
     }
 
     /**
-     * Test that a file for a group the audience's document does not show is
-     * accepted and unused.
+     * Test that a file for a group an audience's document does not show is
+     * accepted and unused, whether shared or the audience's own.
      *
      * @return void
      */
@@ -476,11 +476,16 @@ final class TagGroupListTest extends TestCase
     {
         config()->set('api-toolkit.openapi.tag_groups', ['Staff' => ['Role'], 'Billing' => ['Order']]);
 
-        $this->useDocsDirectory(['tag-groups/Staff.md' => 'Staff.', 'tag-groups/Other.md' => 'Everything else.']);
+        $this->useDocsDirectory([
+            'tag-groups/Staff.md'                     => 'Staff.',
+            'tag-groups/Other.md'                     => 'Everything else.',
+            'audiences/public/tag-groups/Staff.md'    => 'Staff.',
+            'audiences/partner/tag-groups/Billing.md' => 'Invoices.',
+        ]);
 
         self::assertSame(
             [['name' => 'Billing', 'tags' => ['Order']]],
-            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order'], 'internal' => ['Role']])),
+            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order'], 'internal' => ['Role'], 'partner' => []])),
         );
     }
 
