@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Versioning;
 
+use SineMacula\ApiToolkit\Versioning\Enums\ChangeKind;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
@@ -11,10 +12,10 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use SineMacula\ApiToolkit\Versioning\Resources\ResourceNode;
 
 /**
- * One breaking change, listed under the API version that introduces it.
+ * One change, listed under the API version that introduces it.
  *
  * The application implements the newest version; a change keeps the older
- * versions working.
+ * versions working. A change without hooks only documents itself.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -25,11 +26,52 @@ abstract class VersionChange
     public const string EVERY_OPERATION = '*';
 
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
-    abstract public function description(): string;
+    abstract public function title(): string;
+
+    /**
+     * Return the kind of change.
+     *
+     * @return \SineMacula\ApiToolkit\Versioning\Enums\ChangeKind
+     */
+    public function kind(): ChangeKind
+    {
+        return ChangeKind::BREAKING;
+    }
+
+    /**
+     * Describe the change in Markdown, if the title needs more.
+     *
+     * @return string|null
+     */
+    public function description(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * List the operations, by route name or Controller@action, the change's
+     * note names, by default those of operations() and removesOperations().
+     *
+     * @return list<string>
+     */
+    public function endpoints(): array
+    {
+        return array_values(array_unique(array_diff([...$this->operations(), ...$this->removesOperations()], [self::EVERY_OPERATION])));
+    }
+
+    /**
+     * Show how a call looked before the change and looks after it, if at all.
+     *
+     * @return \SineMacula\ApiToolkit\Versioning\ChangeMigration|null
+     */
+    public function migration(): ?ChangeMigration
+    {
+        return null;
+    }
 
     /**
      * List the operations, by route name or Controller@action, whose requests

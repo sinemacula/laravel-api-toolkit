@@ -939,12 +939,12 @@ final class ResolveApiVersionTest extends TestCase
             ) {}
 
             /**
-             * Describe the change for the clients it breaks.
+             * Summarise the change in one line.
              *
              * @return string
              */
             #[\Override]
-            public function description(): string
+            public function title(): string
             {
                 return 'Records the upgrades a request goes through.';
             }

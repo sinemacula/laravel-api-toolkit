@@ -207,7 +207,7 @@ final readonly class OpenApiAssembler
             $operations = (new DocumentedRoutes([$audience => $served], $routes->operationIdsEnabled))->operations($audience);
 
             $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
-            $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes->in($audience));
+            $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
         $document['paths'] = self::orderPaths($document['paths']);

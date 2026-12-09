@@ -17,12 +17,12 @@ use SineMacula\ApiToolkit\Versioning\VersionChange;
 final class DecodeMetaString extends VersionChange
 {
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'The meta field is an object rather than a JSON string.';
     }
