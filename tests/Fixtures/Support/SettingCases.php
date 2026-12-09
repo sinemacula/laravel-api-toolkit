@@ -784,6 +784,16 @@ final class SettingCases
             self::refused('idempotency.replayed_headers.1', 'a header name other than Set-Cookie', '\'set-cookie\''),
         ];
 
+        yield 'idempotency encrypt' => [
+            HttpSettings::class,
+            'idempotency.encrypt',
+            HttpSettings::shouldEncryptIdempotentResponses(...),
+            'on',
+            true,
+            'encrypted',
+            self::refused('idempotency.encrypt', self::BOOLEAN, '\'encrypted\''),
+        ];
+
         yield 'maintenance exceptions' => [
             HttpSettings::class,
             'maintenance_mode.except',

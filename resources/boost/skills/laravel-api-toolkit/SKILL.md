@@ -173,8 +173,8 @@ Choose the narrowest row that is true of the column. README "Schema-Driven ApiRe
   README "Controllers and Authorization".
 - Make a write safe to retry with `->middleware('idempotent')`, or `idempotent:required` to refuse one without an
   `Idempotency-Key`. It runs after auth, throttling, bindings and `can:`; declare admission checks of your own before
-  it. When one sign-in can act as several principals or tenants, bind `ResolvesIdempotencyContext`. README
-  "Middleware".
+  it. When one sign-in can act as several principals or tenants, bind `ResolvesIdempotencyContext`. Set
+  `api-toolkit.idempotency.encrypt` when a response carries a secret shown once. README "Middleware".
 
 ## Errors and OpenAPI
 
