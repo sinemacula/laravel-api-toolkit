@@ -91,6 +91,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
             '01-introduction.md'           => "# Introduction\n\nEvery request is authenticated with a bearer token.\n",
             'operations/articles.store.md' => "Creates an article by the caller.\n",
             'tags/TaggedArticle.md'        => "Articles and the tags they carry.\n",
+            'tag-groups/Content.md'        => "What readers publish.\n",
         ]);
 
         Route::middleware([ParseApiQuery::class, 'auth:api', SubstituteBindings::class])->group(static function (): void {
