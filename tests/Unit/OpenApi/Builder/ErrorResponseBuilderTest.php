@@ -179,7 +179,7 @@ final class ErrorResponseBuilderTest extends TestCase
         $this->router()->middlewareGroup('facts', ['auth', 'throttle:60,1']);
 
         $grouped     = $this->router()->get('grouped', [PathPlainController::class, 'report'])->middleware('facts');
-        $unthrottled = $this->router()->get('unthrottled', [PathPlainController::class, 'index'])->middleware('facts')->withoutMiddleware('throttle');
+        $unthrottled = $this->router()->get('unthrottled', [PathPlainController::class, 'index'])->middleware('facts')->withoutMiddleware('throttle:60,1');
 
         self::assertSame([401, 429, 500], array_keys($this->build($grouped)));
         self::assertSame([401, 500], array_keys($this->build($unthrottled)));
@@ -491,10 +491,12 @@ final class ErrorResponseBuilderTest extends TestCase
      */
     public function testMiddlewareThrowsFollowTheResolvedMiddleware(): void
     {
-        $this->router()->middlewareGroup('billing', [RequireSubscription::class . ':pro']);
+        $subscription = RequireSubscription::class . ':pro';
+
+        $this->router()->middlewareGroup('billing', [$subscription]);
 
         $grouped  = $this->build($this->router()->get('reports', [PathPlainController::class, 'report'])->middleware('billing'));
-        $excluded = $this->build($this->router()->get('free', [PathPlainController::class, 'index'])->middleware('billing')->withoutMiddleware(RequireSubscription::class));
+        $excluded = $this->build($this->router()->get('free', [PathPlainController::class, 'index'])->middleware('billing')->withoutMiddleware($subscription));
 
         self::assertSame($this->response('Payment required.', ['Error20003'], self::PAYMENT_HEADERS), $grouped[402]);
         self::assertSame([500], array_keys($excluded));
