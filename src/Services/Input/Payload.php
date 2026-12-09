@@ -45,7 +45,7 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
     /**
      * Validate the source against rules() and return a hydrated instance.
      *
-     * Enum parameters are cast from a backed value or a lowercase case name,
+     * Enum parameters are cast from a backed value or a pure enum's wire name,
      * checked by the validator so an unmatched value fails with the rest. Int,
      * float and bool parameters are cast from the strings their rules accept. A
      * precognitive request validates only the fields it names. A key required
