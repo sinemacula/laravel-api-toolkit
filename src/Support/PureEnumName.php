@@ -4,17 +4,24 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Support;
 
+use SineMacula\ApiToolkit\Config\HttpSettings;
+use SineMacula\ApiToolkit\Enums\LetterCase;
+
 /**
- * Owns the wire form of a pure (unbacked) enum case: its lowercase case name.
+ * Owns the wire form of a pure (unbacked) enum case: its case name in snake
+ * case, in the configured letter case.
  *
- * Matched exactly, so PLATFORM and Platform are refused. Case names that
- * collide once lowercased fail loud.
+ * Matched exactly, so only that spelling is accepted. Case names that collide
+ * once converted fail loud.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
 final readonly class PureEnumName
 {
+    /** @var string The boundaries between words, keeping a run of capitals whole */
+    private const string WORD_BOUNDARY = '/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/';
+
     /**
      * Return the wire name of the given enum case.
      *
@@ -25,9 +32,11 @@ final readonly class PureEnumName
      */
     public static function of(\UnitEnum $case): string
     {
-        self::cases($case::class);
+        $letterCase = HttpSettings::pureEnumCase();
 
-        return strtolower($case->name);
+        self::cases($case::class, $letterCase);
+
+        return self::convert($case->name, $letterCase);
     }
 
     /**
@@ -42,7 +51,7 @@ final readonly class PureEnumName
      */
     public static function tryFrom(string $enum, string $value): ?\UnitEnum
     {
-        return self::cases($enum)[$value] ?? null;
+        return self::cases($enum, HttpSettings::pureEnumCase())[$value] ?? null;
     }
 
     /**
@@ -50,17 +59,18 @@ final readonly class PureEnumName
      * a wire name.
      *
      * @param  class-string<\UnitEnum>  $enum
+     * @param  \SineMacula\ApiToolkit\Enums\LetterCase  $letterCase
      * @return array<string, \UnitEnum>
      *
      * @throws \LogicException
      */
-    private static function cases(string $enum): array
+    private static function cases(string $enum, LetterCase $letterCase): array
     {
         $cases = [];
 
         foreach ($enum::cases() as $case) {
 
-            $name = strtolower($case->name);
+            $name = self::convert($case->name, $letterCase);
 
             if (isset($cases[$name])) {
                 throw new \LogicException(sprintf('The cases %s and %s of %s share the wire name "%s"', $cases[$name]->name, $case->name, $enum, $name));
@@ -70,5 +80,17 @@ final readonly class PureEnumName
         }
 
         return $cases;
+    }
+
+    /**
+     * Convert a case name to snake case in the given letter case.
+     *
+     * @param  string  $name
+     * @param  \SineMacula\ApiToolkit\Enums\LetterCase  $letterCase
+     * @return string
+     */
+    private static function convert(string $name, LetterCase $letterCase): string
+    {
+        return $letterCase->apply(preg_replace(self::WORD_BOUNDARY, '_', $name) ?? $name);
     }
 }

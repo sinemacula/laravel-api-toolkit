@@ -78,6 +78,7 @@ final class PublicSurfaceSnapshotTest extends TestCase
         'api-toolkit.deferred_writes.pool_limit',
         'api-toolkit.deferred_writes.rethrow_at_boundary',
         'api-toolkit.deferred_writes.transactional',
+        'api-toolkit.enums.pure_case',
         'api-toolkit.exceptions.include_debug_info',
         'api-toolkit.exceptions.map',
         'api-toolkit.exceptions.render_strategy',

@@ -508,6 +508,19 @@ final class RuleNormaliserTest extends TestCase
     }
 
     /**
+     * Test that a narrowed PureEnum lists upper case names when pure enum
+     * values are configured in upper case.
+     *
+     * @return void
+     */
+    public function testNarrowedPureEnumListsUpperCaseNamesUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        self::assertSame(['string', 'enum-values:["MOBILE_APP","DESKTOP"]'], (new RuleNormaliser)->normalise((new PureEnum(Platform::class))->except(Platform::WEB)));
+    }
+
+    /**
      * Test that a PureEnum naming every case references the component.
      *
      * @return void

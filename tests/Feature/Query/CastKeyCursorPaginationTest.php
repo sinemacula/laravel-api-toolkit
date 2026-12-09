@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
 use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
@@ -125,13 +126,28 @@ final class CastKeyCursorPaginationTest extends TestCase
     }
 
     /**
-     * Test that a pure enum key pages its tied rows once each way, its cursor
-     * carrying the stored case name.
+     * Provide each letter case of pure enum values.
      *
+     * @return iterable<string, array{string}>
+     */
+    public static function letterCaseProvider(): iterable
+    {
+        yield 'lower' => ['lower'];
+        yield 'upper' => ['upper'];
+    }
+
+    /**
+     * Test that a pure enum key pages its tied rows once each way, its cursor
+     * carrying the stored case name whatever the wire's letter case.
+     *
+     * @param  string  $letterCase
      * @return void
      */
-    public function testPureEnumKeyPagesEachRowOnceBothWays(): void
+    #[DataProvider('letterCaseProvider')]
+    public function testPureEnumKeyPagesEachRowOnceBothWays(string $letterCase): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $platforms = [
             'r1' => Platform::WEB,
             'r2' => Platform::DESKTOP,

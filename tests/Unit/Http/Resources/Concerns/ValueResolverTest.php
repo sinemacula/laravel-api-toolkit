@@ -614,13 +614,30 @@ final class ValueResolverTest extends TestCase
     }
 
     /**
-     * Test that a property holding a pure enum case resolves to its lowercase
-     * case name, the form the API accepts it in.
+     * Provide each letter case of pure enum values with the wire name it gives
+     * the mobile app platform.
      *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function pureEnumWireNameProvider(): iterable
+    {
+        yield 'lower' => ['lower', 'mobile_app'];
+        yield 'upper' => ['upper', 'MOBILE_APP'];
+    }
+
+    /**
+     * Test that a property holding a pure enum case resolves to its wire name,
+     * the form the API accepts it in.
+     *
+     * @param  string  $letterCase
+     * @param  string  $expected
      * @return void
      */
-    public function testResolveFieldValueReturnsPureEnumAsLowercaseName(): void
+    #[DataProvider('pureEnumWireNameProvider')]
+    public function testResolveFieldValueReturnsPureEnumAsItsWireName(string $letterCase, string $expected): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $model = new class {
             /** @var \Tests\Fixtures\Enums\Platform */
             public Platform $platform = Platform::MOBILE_APP;
@@ -628,7 +645,7 @@ final class ValueResolverTest extends TestCase
 
         $result = $this->resolver->resolveFieldValue('platform', $this->makeFieldDefinition(), new JsonResource($model), null);
 
-        self::assertSame('mobile_app', $result);
+        self::assertSame($expected, $result);
     }
 
     /**
@@ -650,13 +667,18 @@ final class ValueResolverTest extends TestCase
     }
 
     /**
-     * Test that a pure enum case returned by a transformer resolves to its
-     * lowercase case name, while the transformer itself receives the case.
+     * Test that a pure enum case returned by a transformer resolves to its wire
+     * name, while the transformer itself receives the case.
      *
+     * @param  string  $letterCase
+     * @param  string  $expected
      * @return void
      */
-    public function testResolveFieldValueReturnsTransformedPureEnumAsLowercaseName(): void
+    #[DataProvider('pureEnumWireNameProvider')]
+    public function testResolveFieldValueReturnsTransformedPureEnumAsItsWireName(string $letterCase, string $expected): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $model = new class {
             /** @var \Tests\Fixtures\Enums\Platform */
             public Platform $platform = Platform::WEB;
@@ -667,14 +689,14 @@ final class ValueResolverTest extends TestCase
                 static function ($resource, $value): Platform {
                     self::assertSame(Platform::WEB, $value);
 
-                    return Platform::DESKTOP;
+                    return Platform::MOBILE_APP;
                 },
             ],
         );
 
         $result = $this->resolver->resolveFieldValue('platform', $definition, new JsonResource($model), null);
 
-        self::assertSame('desktop', $result);
+        self::assertSame($expected, $result);
     }
 
     /**
