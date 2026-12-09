@@ -27,7 +27,7 @@ final readonly class DateAccessor
         public string $attribute,
 
         /** Whether the time of day is dropped */
-        private bool $dateOnly,
+        public bool $dateOnly,
     ) {}
 
     /**
@@ -42,10 +42,19 @@ final readonly class DateAccessor
     {
         $value = data_get($resource, $this->attribute);
 
-        if ($value === null) {
-            return null;
-        }
+        return $value === null ? null : $this->render($value);
+    }
 
+    /**
+     * Render a date or date string as this accessor renders the attribute.
+     *
+     * @param  mixed  $value
+     * @return string
+     *
+     * @throws \Carbon\Exceptions\InvalidFormatException
+     */
+    public function render(mixed $value): string
+    {
         $date = Carbon::make($value) ?? throw new InvalidFormatException(sprintf('The "%s" attribute holds no date', $this->attribute));
 
         return $this->dateOnly ? $date->toDateString() : $date->toIso8601String();

@@ -6,6 +6,7 @@ namespace Tests\Unit\OpenApi\Builder;
 
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use SineMacula\ApiToolkit\Enums\AggregateFunction;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Enums\SearchStrategy;
@@ -36,6 +37,7 @@ use Tests\Fixtures\Models\Profile;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Resources\AuthoredPostResource;
+use Tests\Fixtures\Resources\DatedUserResource;
 use Tests\Fixtures\Resources\DeclaredOpenApiUserResource;
 use Tests\Fixtures\Resources\ExampledUserResource;
 use Tests\Fixtures\Resources\FixedFieldsUserResource;
@@ -781,6 +783,46 @@ final class ResourceSchemaBuilderTest extends TestCase
 
         self::assertSame(['x-undocumented' => true, 'examples' => ['Ada Lovelace']], $properties['name']);
         self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time', 'examples' => ['2025-01-01T00:00:00Z']], $properties['created_at']);
+    }
+
+    /**
+     * Test that a date helper field declaring no example is exampled as it
+     * renders the example date, in the application timezone.
+     *
+     * @param  string  $timezone
+     * @param  string  $timestamp
+     * @return void
+     */
+    #[TestWith(['UTC', '2025-01-01T00:00:00+00:00'])]
+    #[TestWith(['Europe/Paris', '2025-01-01T00:00:00+01:00'])]
+    public function testDateHelperFieldIsExampledAsItRenders(string $timezone, string $timestamp): void
+    {
+        $default = date_default_timezone_get();
+
+        date_default_timezone_set($timezone);
+
+        try {
+            $properties = $this->makeBuilder([User::class => DatedUserResource::class])->build()['DatedUser']['properties'];
+        } finally {
+            date_default_timezone_set($default);
+        }
+
+        self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time', 'examples' => [$timestamp]], $properties['created_at']);
+        self::assertSame(['type' => ['string', 'null'], 'format' => 'date', 'examples' => ['2025-01-01']], $properties['updated_on']);
+    }
+
+    /**
+     * Test that a date helper field is not exampled once it transforms the date
+     * or declares another format.
+     *
+     * @return void
+     */
+    public function testTransformedOrReformattedDateHelperFieldIsNotExampled(): void
+    {
+        $properties = $this->makeBuilder([User::class => DatedUserResource::class])->build()['DatedUser']['properties'];
+
+        self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time'], $properties['created_label']);
+        self::assertSame(['type' => ['string', 'null'], 'format' => 'date'], $properties['updated_day']);
     }
 
     /**
