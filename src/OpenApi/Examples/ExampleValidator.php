@@ -8,11 +8,12 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 use SineMacula\ApiToolkit\OpenApi\Schema\SchemaKeywords;
 
 /**
- * Validates the examples of a document's operation bodies and schemas against
- * the schema beside each.
+ * Validates the examples of a document's operation bodies, parameters and
+ * schemas against the schema beside each.
  *
  * A media example is checked against its media type's schema, a referenced one
- * through its reference, and a schema's own examples against that schema.
+ * through its reference, a parameter's examples against its schema, and a
+ * schema's own examples against that schema.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -38,14 +39,11 @@ final readonly class ExampleValidator
     public function validate(array $document, SchemaDocument $schemas, string $audience): void
     {
         foreach (Body::in($document) as $body) {
-            foreach ($this->mediaExamples($schemas, $body->media) as $name => [$kind, $value]) {
+            $this->validateMedia($schemas, $body->media, $body->schemaPointer(), $body->target, $audience);
+        }
 
-                $mismatch = $schemas->mismatch($value, $body->schemaPointer());
-
-                if ($mismatch !== null) {
-                    throw new ExampleMismatchException(sprintf(self::MISMATCH_MESSAGE, $kind, $name, $body->target, $audience, $mismatch));
-                }
-            }
+        foreach (Parameter::in($document) as $parameter) {
+            $this->validateMedia($schemas, $parameter->parameter, $parameter->schemaPointer(), $parameter->target, $audience);
         }
 
         foreach ($this->schemaExamples($document, '') as [$pointer, $name, $value]) {
@@ -59,7 +57,33 @@ final readonly class ExampleValidator
     }
 
     /**
-     * List a media type's examples by name, each with its kind and value.
+     * Validate the examples a media type or parameter carries against the
+     * schema beside them.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
+     * @param  array<array-key, mixed>  $media
+     * @param  string  $pointer
+     * @param  string  $target
+     * @param  string  $audience
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
+     */
+    private function validateMedia(SchemaDocument $schemas, array $media, string $pointer, string $target, string $audience): void
+    {
+        foreach ($this->mediaExamples($schemas, $media) as $name => [$kind, $value]) {
+
+            $mismatch = $schemas->mismatch($value, $pointer);
+
+            if ($mismatch !== null) {
+                throw new ExampleMismatchException(sprintf(self::MISMATCH_MESSAGE, $kind, $name, $target, $audience, $mismatch));
+            }
+        }
+    }
+
+    /**
+     * List the examples of a media type or parameter by name, each with its
+     * kind and value.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
      * @param  array<array-key, mixed>  $media
