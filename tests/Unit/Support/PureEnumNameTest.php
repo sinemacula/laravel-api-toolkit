@@ -41,12 +41,14 @@ final class PureEnumNameTest extends TestCase
         yield 'lower leading acronym' => ['lower', AccountEvent::HTTPError, 'http_error'];
         yield 'lower digits' => ['lower', AccountEvent::Tls13Handshake, 'tls13_handshake'];
         yield 'lower camel' => ['lower', AccountEvent::emailChanged, 'email_changed'];
+        yield 'lower upper snake with digits' => ['lower', AccountEvent::B2B_SIGNUP, 'b2b_signup'];
         yield 'upper single word' => ['upper', Platform::WEB, 'WEB'];
         yield 'upper upper snake' => ['upper', Platform::MOBILE_APP, 'MOBILE_APP'];
         yield 'upper pascal' => ['upper', AccountEvent::PasswordReset, 'PASSWORD_RESET'];
         yield 'upper leading acronym' => ['upper', AccountEvent::HTTPError, 'HTTP_ERROR'];
         yield 'upper digits' => ['upper', AccountEvent::Tls13Handshake, 'TLS13_HANDSHAKE'];
         yield 'upper camel' => ['upper', AccountEvent::emailChanged, 'EMAIL_CHANGED'];
+        yield 'upper upper snake with digits' => ['upper', AccountEvent::B2B_SIGNUP, 'B2B_SIGNUP'];
     }
 
     /**

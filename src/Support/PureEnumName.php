@@ -19,8 +19,8 @@ use SineMacula\ApiToolkit\Enums\LetterCase;
  */
 final readonly class PureEnumName
 {
-    /** @var string The boundaries between words, keeping a run of capitals whole */
-    private const string WORD_BOUNDARY = '/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/';
+    /** @var string The boundaries between words, keeping a run of capitals and digits whole */
+    private const string WORD_BOUNDARY = '/(?<=[a-z])(?=[A-Z])|(?<=[A-Z0-9])(?=[A-Z][a-z])/';
 
     /**
      * Return the wire name of the given enum case.
