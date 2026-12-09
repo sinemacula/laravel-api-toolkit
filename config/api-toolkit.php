@@ -177,11 +177,11 @@ return [
     | filename order, into every audience's info.description. It is where the
     | `api-toolkit-docs` publish tag and `api-toolkit:docs:generate` write to;
     | while it does not exist no description is added. Its `operations/`,
-    | `tags/` and `schemas/` subdirectories, and their `audiences/<name>/`
-    | counterparts, describe operations, tags and resource schemas and never
-    | join info.description. Its `examples/` subdirectory, and
-    | `audiences/<name>/examples/`, hold the JSON files #[ResponseExample]
-    | names.
+    | `tags/`, `tag-groups/` and `schemas/` subdirectories, and their
+    | `audiences/<name>/` counterparts, describe operations, tags, tag groups
+    | and resource schemas and never join info.description. Its `examples/`
+    | subdirectory, and `audiences/<name>/examples/`, hold the JSON files
+    | #[ResponseExample] names.
     */
 
     'openapi' => [

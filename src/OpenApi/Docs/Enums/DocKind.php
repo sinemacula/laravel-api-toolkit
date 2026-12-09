@@ -21,6 +21,9 @@ enum DocKind: string
     /** Resource schema descriptions, keyed by component name */
     case SCHEMA = 'schemas';
 
+    /** Tag group descriptions, keyed by group name */
+    case TAG_GROUP = 'tag-groups';
+
     /**
      * Name what a file of the kind describes, for failure messages.
      *
@@ -32,6 +35,7 @@ enum DocKind: string
             self::OPERATION => 'operation',
             self::TAG       => 'tag',
             self::SCHEMA    => 'resource schema',
+            self::TAG_GROUP => 'tag group',
         };
     }
 }
