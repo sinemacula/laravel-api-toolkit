@@ -167,7 +167,7 @@ final class RequestBodyParameterTest extends TestCase
 
         $response->assertUnprocessable();
 
-        self::assertSame(['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[users]=posts_count.']], $response->json('error.meta'));
+        self::assertSame(['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[user]=posts_count.']], $response->json('error.meta'));
     }
 
     /**

@@ -51,7 +51,7 @@ class ApiQueryParser
 
     /**
      * Returns the fields selected for the given resource type.
-     *  - e.g. ?fields[users]=first_name,last_name.
+     *  - e.g. ?fields[user]=first_name,last_name.
      *
      * @param  string  $resource
      * @return array<int, string>|null
@@ -63,7 +63,7 @@ class ApiQueryParser
 
     /**
      * Returns the relation aggregate keys selected for the given resource type.
-     *  - e.g. ?aggregates[users]=posts_count,orders_sum_total.
+     *  - e.g. ?aggregates[user]=posts_count,orders_sum_total.
      *
      * @param  string  $resource
      * @return array<int, string>|null

@@ -88,18 +88,18 @@ rejected with a 422 on that parameter.
 **Sparse fieldsets** - request only the fields you need for a resource type:
 
 ```http
-GET /users?fields[users]=id,name,email
+GET /users?fields[user]=id,name,email
 ```
 
 ```php
 use SineMacula\ApiToolkit\Facades\ApiQuery;
 
-$fields = ApiQuery::getFields('users'); // ['id', 'name', 'email']
+$fields = ApiQuery::getFields('user'); // ['id', 'name', 'email']
 ```
 
 A type is the lower-cased `RESOURCE_TYPE` of a resource that is mapped or lives under `resources.paths`. Names are
 checked against the type they are keyed by, whatever the endpoint: an unknown type or an undeclared name is rejected
-with a 422 on `fields.{type}` naming each. `?fields=name`, with no type, is rejected too, and `?fields[users]=` returns
+with a 422 on `fields.{type}` naming each. `?fields=name`, with no type, is rejected too, and `?fields[user]=` returns
 the fixed fields only.
 
 **Filtering** - pass a URL-encoded JSON object of operator tokens:
@@ -394,14 +394,14 @@ every default of that type, as `?fields` replaces `$default`. A type's aggregate
 or embedded, and render under its `aggregates` field when its field selection includes it:
 
 ```http
-GET /users?fields[users]=name,aggregates&aggregates[users]=posts_count,orders_sum_total,last_order_at
+GET /users?fields[user]=name,aggregates&aggregates[user]=posts_count,orders_sum_total,last_order_at
 ```
 
 ```php
-ApiQuery::getAggregates('users');      // ['posts_count', 'orders_sum_total', 'last_order_at']
+ApiQuery::getAggregates('user'); // ['posts_count', 'orders_sum_total', 'last_order_at']
 ```
 
-An aggregate key the type does not declare is rejected with a 422 on `aggregates.{type}`, and `?aggregates[users]=`
+An aggregate key the type does not declare is rejected with a 422 on `aggregates.{type}`, and `?aggregates[user]=`
 selects none. A resource embedded through a `MorphTo` relation or a `PolymorphicResource` loads no aggregates.
 
 ```json
