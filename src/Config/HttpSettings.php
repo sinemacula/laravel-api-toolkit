@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Config;
 
+use SineMacula\ApiToolkit\Enums\LetterCase;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
@@ -47,6 +48,16 @@ final class HttpSettings
     public static function exceptionMap(): array
     {
         return ToolkitConfig::readMap('exceptions.map');
+    }
+
+    /**
+     * Return the letter case pure enum values take on the wire.
+     *
+     * @return \SineMacula\ApiToolkit\Enums\LetterCase
+     */
+    public static function pureEnumCase(): LetterCase
+    {
+        return ToolkitConfig::readEnum('enums.pure_case', LetterCase::class);
     }
 
     /**

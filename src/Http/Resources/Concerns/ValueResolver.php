@@ -65,7 +65,7 @@ final class ValueResolver
     /**
      * Resolve a single field's value from the schema definition.
      *
-     * A pure enum has no backing value, so it resolves to its lowercase name.
+     * A pure enum has no backing value, so it resolves to its wire name.
      *
      * @param  string  $field
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $definition

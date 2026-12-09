@@ -27,7 +27,7 @@ final class DevicePayload extends Payload
         /** The device name */
         public readonly string $name,
 
-        /** The platform, sent by its lowercase case name */
+        /** The platform, sent by its wire name */
         public readonly Platform $platform,
     ) {}
 

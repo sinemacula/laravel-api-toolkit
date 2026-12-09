@@ -5,7 +5,9 @@ declare(strict_types = 1);
 namespace Tests\Unit\Http\Resources\Concerns;
 
 use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\RendersPivotColumns;
 use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Enums\UserStatus;
@@ -25,14 +27,31 @@ use Tests\TestCase;
 final class RendersPivotColumnsTest extends TestCase
 {
     /**
+     * Provide each letter case of pure enum values with the wire name it gives
+     * the pivot's platform.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function letterCaseProvider(): iterable
+    {
+        yield 'lower' => ['lower', 'mobile_app'];
+        yield 'upper' => ['upper', 'MOBILE_APP'];
+    }
+
+    /**
      * Test that the payload reads each present column through the pivot's
      * casts, a null included, omits an absent one and reduces a pure enum to
-     * its name.
+     * its wire name.
      *
+     * @param  string  $letterCase
+     * @param  string  $platform
      * @return void
      */
-    public function testPayloadReadsEachPresentColumnThroughThePivotsCasts(): void
+    #[DataProvider('letterCaseProvider')]
+    public function testPayloadReadsEachPresentColumnThroughThePivotsCasts(string $letterCase, string $platform): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $pivot = new class extends Pivot {
             /**
              * Get the attributes that should be cast.
@@ -50,7 +69,7 @@ final class RendersPivotColumnsTest extends TestCase
         $resource = new PivotPayloadResource($tag);
 
         self::assertSame($resource, $resource->withPivot('membership', ['platform', 'status', 'note', 'joined_at']));
-        self::assertSame(['pivot' => ['platform' => 'mobile_app', 'status' => UserStatus::ACTIVE, 'note' => null]], $resource->payload());
+        self::assertSame(['pivot' => ['platform' => $platform, 'status' => UserStatus::ACTIVE, 'note' => null]], $resource->payload());
     }
 
     /**

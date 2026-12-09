@@ -4,8 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Builder;
 
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException;
 use Tests\Fixtures\Enums\Alternate\Tier as AlternateTier;
@@ -16,6 +16,7 @@ use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Enums\Ranking\Tier as RankingTier;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
+use Tests\TestCase;
 
 /**
  * Tests for the EnumSchemaBuilder.
@@ -80,7 +81,37 @@ final class EnumSchemaBuilderTest extends TestCase
     }
 
     /**
-     * Test that pure enum cases colliding once lowercased fail loud.
+     * Test that a pure enum component lists its upper snake case names when
+     * pure enum values are configured in upper case.
+     *
+     * @return void
+     */
+    public function testPureEnumComponentListsUpperCaseNamesUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        $schemas = (new EnumSchemaBuilder)->build([Platform::class]);
+
+        self::assertSame(['Platform' => ['type' => 'string', 'enum' => ['WEB', 'MOBILE_APP', 'DESKTOP']]], $schemas);
+    }
+
+    /**
+     * Test that a backed enum component keeps its values whatever the letter
+     * case of pure enum values.
+     *
+     * @return void
+     */
+    public function testBackedEnumIsUnaffectedByThePureEnumCase(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        $schemas = (new EnumSchemaBuilder)->build([UserStatus::class]);
+
+        self::assertSame(['UserStatus' => ['type' => 'string', 'enum' => ['active', 'inactive', 'banned']]], $schemas);
+    }
+
+    /**
+     * Test that pure enum cases sharing a wire name fail loud.
      *
      * @return void
      */

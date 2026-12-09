@@ -10,7 +10,7 @@ use Illuminate\Support\Arr;
 use SineMacula\ApiToolkit\Support\PureEnumName;
 
 /**
- * Validates a value against the lowercase case names of a pure enum.
+ * Validates a value against the wire names of a pure enum's cases.
  *
  * Laravel's enum rule needs tryFrom(), which only backed enums have.
  *
