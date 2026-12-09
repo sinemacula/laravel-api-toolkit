@@ -8,8 +8,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagGroupList;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException;
 use Tests\Concerns\BuildsDocumentedRoutes;
+use Tests\Concerns\WritesDocsDirectories;
 use Tests\TestCase;
 
 /**
@@ -23,7 +25,20 @@ use Tests\TestCase;
 #[CoversClass(TagGroupList::class)]
 final class TagGroupListTest extends TestCase
 {
-    use BuildsDocumentedRoutes;
+    use BuildsDocumentedRoutes, WritesDocsDirectories;
+
+    /**
+     * Point the docs directory somewhere empty.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->useDocsDirectory();
+    }
 
     /**
      * Test that nothing is exported while no group is configured.
@@ -299,6 +314,191 @@ final class TagGroupListTest extends TestCase
         config()->set('api-toolkit.openapi.tag_groups', ['Billing' => ['Order']]);
 
         self::assertNull((new TagGroupList)->for('partner', self::taggedRoutes(['public' => ['Order'], 'partner' => []])));
+    }
+
+    /**
+     * Test that a group's description is read from its file, and a group
+     * without one is exported without a description.
+     *
+     * @return void
+     */
+    public function testGroupDescriptionIsReadFromItsFile(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Billing' => ['Order'], 'Catalogue' => ['Product']]);
+
+        $this->useDocsDirectory(['tag-groups/Billing.md' => "Invoices and payments.\n"]);
+
+        self::assertSame(
+            [['name' => 'Billing', 'description' => 'Invoices and payments.', 'tags' => ['Order']], ['name' => 'Catalogue', 'tags' => ['Product']]],
+            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order', 'Product']])),
+        );
+    }
+
+    /**
+     * Test that an audience's file replaces the shared description for that
+     * audience, and an empty one blanks it.
+     *
+     * @return void
+     */
+    public function testAudienceFileReplacesTheSharedDescription(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Billing' => ['Order']]);
+
+        $this->useDocsDirectory([
+            'tag-groups/Billing.md'                    => 'Invoices.',
+            'audiences/internal/tag-groups/Billing.md' => 'Invoices and refunds.',
+            'audiences/partner/tag-groups/Billing.md'  => '',
+        ]);
+
+        $routes = self::taggedRoutes(['public' => ['Order'], 'internal' => ['Order'], 'partner' => ['Order']]);
+
+        self::assertSame([['name' => 'Billing', 'description' => 'Invoices.', 'tags' => ['Order']]], (new TagGroupList)->for('public', $routes));
+        self::assertSame([['name' => 'Billing', 'description' => 'Invoices and refunds.', 'tags' => ['Order']]], (new TagGroupList)->for('internal', $routes));
+        self::assertSame([['name' => 'Billing', 'tags' => ['Order']]], (new TagGroupList)->for('partner', $routes));
+    }
+
+    /**
+     * Test that the trailing group is described by the file named after the
+     * default group, renamed or not.
+     *
+     * @return void
+     */
+    public function testDefaultGroupIsDescribedByItsName(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Billing' => ['Order']]);
+
+        $routes = self::taggedRoutes(['public' => ['Order', 'User']]);
+
+        $this->useDocsDirectory(['tag-groups/Other.md' => 'Everything else.']);
+
+        self::assertSame(
+            [['name' => 'Billing', 'tags' => ['Order']], ['name' => 'Other', 'description' => 'Everything else.', 'tags' => ['User']]],
+            (new TagGroupList)->for('public', $routes),
+        );
+
+        config()->set('api-toolkit.openapi.default_tag_group', 'Misc');
+
+        $this->useDocsDirectory(['tag-groups/Misc.md' => 'Odds and ends.']);
+
+        self::assertSame(
+            [['name' => 'Billing', 'tags' => ['Order']], ['name' => 'Misc', 'description' => 'Odds and ends.', 'tags' => ['User']]],
+            (new TagGroupList)->for('public', $routes),
+        );
+
+        $dir = $this->useDocsDirectory(['tag-groups/Other.md' => 'Everything else.']);
+
+        $this->expectOrphan(sprintf('The tag group description [%s/tag-groups/Other.md] matches no tag group in any audience.', $dir));
+
+        (new TagGroupList)->for('public', $routes);
+    }
+
+    /**
+     * Test that a group name is escaped into its filename as a tag name is.
+     *
+     * @return void
+     */
+    public function testEscapedGroupNameReadsItsEscapedFile(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Billing/Refunds' => ['Refund'], '2024' => ['Order']]);
+
+        $this->useDocsDirectory(['tag-groups/Billing%2FRefunds.md' => 'Money back.', 'tag-groups/2024.md' => 'This year.']);
+
+        self::assertSame(
+            [['name' => 'Billing/Refunds', 'description' => 'Money back.', 'tags' => ['Refund']], ['name' => '2024', 'description' => 'This year.', 'tags' => ['Order']]],
+            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order', 'Refund']])),
+        );
+    }
+
+    /**
+     * Provide files naming no configured group, relative to the docs directory,
+     * with the message each fails with.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function orphanedFiles(): iterable
+    {
+        yield 'a shared file' => [
+            'tag-groups/Ghost.md',
+            'The tag group description [%s/tag-groups/Ghost.md] matches no tag group in any audience.',
+        ];
+        yield 'another audience\'s file' => [
+            'audiences/internal/tag-groups/Ghost.md',
+            'The tag group description [%s/audiences/internal/tag-groups/Ghost.md] matches no tag group in the [internal] audience.',
+        ];
+        yield 'a file of an audience that is not configured' => [
+            'audiences/partner/tag-groups/Billing.md',
+            'The tag group description [%s/audiences/partner/tag-groups/Billing.md] belongs to the [partner] audience, which is not configured.',
+        ];
+    }
+
+    /**
+     * Test that a file naming no configured group fails the export, whichever
+     * audience's directory holds it.
+     *
+     * @param  string  $file
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('orphanedFiles')]
+    public function testFileNamingNoConfiguredGroupFailsTheExport(string $file, string $message): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Billing' => ['Order']]);
+
+        $dir = $this->useDocsDirectory([$file => 'Described.']);
+
+        $this->expectOrphan(sprintf($message, $dir));
+
+        (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order'], 'internal' => ['Order']]));
+    }
+
+    /**
+     * Test that a group file fails the export while no group is configured, the
+     * default group's included.
+     *
+     * @return void
+     */
+    public function testGroupFileFailsWhileNoGroupIsConfigured(): void
+    {
+        $dir = $this->useDocsDirectory(['tag-groups/Other.md' => 'Everything else.']);
+
+        $this->expectOrphan(sprintf('The tag group description [%s/tag-groups/Other.md] matches no tag group in any audience.', $dir));
+
+        (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order']]));
+    }
+
+    /**
+     * Test that a file for a group an audience's document does not show is
+     * accepted and unused, whether shared or the audience's own.
+     *
+     * @return void
+     */
+    public function testFileForAGroupTheAudienceDoesNotShowIsAccepted(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Staff' => ['Role'], 'Billing' => ['Order']]);
+
+        $this->useDocsDirectory([
+            'tag-groups/Staff.md'                     => 'Staff.',
+            'tag-groups/Other.md'                     => 'Everything else.',
+            'audiences/public/tag-groups/Staff.md'    => 'Staff.',
+            'audiences/partner/tag-groups/Billing.md' => 'Invoices.',
+        ]);
+
+        self::assertSame(
+            [['name' => 'Billing', 'tags' => ['Order']]],
+            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order'], 'internal' => ['Role'], 'partner' => []])),
+        );
+    }
+
+    /**
+     * Expect the export to fail on a description file matching no group.
+     *
+     * @param  string  $message
+     * @return void
+     */
+    private function expectOrphan(string $message): void
+    {
+        $this->expectException(OrphanedDocumentationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote($message, '/') . '$/');
     }
 
     /**

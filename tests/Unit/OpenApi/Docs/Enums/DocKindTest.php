@@ -32,5 +32,7 @@ final class DocKindTest extends TestCase
         self::assertSame('tag', DocKind::TAG->noun());
         self::assertSame('schemas', DocKind::SCHEMA->value);
         self::assertSame('resource schema', DocKind::SCHEMA->noun());
+        self::assertSame('tag-groups', DocKind::TAG_GROUP->value);
+        self::assertSame('tag group', DocKind::TAG_GROUP->noun());
     }
 }
