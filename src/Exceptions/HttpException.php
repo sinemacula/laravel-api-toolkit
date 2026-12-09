@@ -75,4 +75,15 @@ final class HttpException extends ApiException
     {
         return $this->status;
     }
+
+    /**
+     * Get the title of the runtime status, whatever the code's own title.
+     *
+     * @return string
+     */
+    #[\Override]
+    public function getCustomTitle(): string
+    {
+        return $this->getDefaultTitle();
+    }
 }

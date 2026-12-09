@@ -16,6 +16,7 @@ use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\ApiExceptionHandler;
@@ -186,18 +187,53 @@ final class ExceptionTaxonomyTest extends TestCase
     }
 
     /**
-     * Test that posting to a GET-only route renders a 405 not-allowed envelope.
+     * Test that posting to a GET-only route renders a 405 method-not-allowed
+     * envelope.
      *
      * @return void
      */
-    public function testMethodNotAllowedIsRenderedAsNotAllowed(): void
+    public function testMethodNotAllowedIsRenderedAsMethodNotAllowed(): void
     {
         $response = $this->postJson('/get-only');
 
         $response->assertStatus(405);
         $response->assertJsonPath('error.status', 405);
         $response->assertJsonPath('error.code', 10104);
-        $response->assertJsonPath('error.title', 'Not Allowed');
+        $response->assertJsonPath('error.title', 'Method Not Allowed');
+    }
+
+    /**
+     * Provide failures rendered as the generic HTTP error, with the status and
+     * title each renders.
+     *
+     * @return iterable<string, array{\Closure(): never, int, string}>
+     */
+    public static function genericHttpErrorProvider(): iterable
+    {
+        yield 'abort(409)' => [static fn (): never => abort(409), 409, 'Conflict'];
+        yield 'validation with status 429' => [static fn (): never => throw ValidationException::withMessages(['email' => 'Slow down'])->status(429), 429, 'Too Many Requests'];
+        yield 'denial with status 409' => [static fn (): never => throw (new AuthorizationException(self::DENIAL))->withStatus(409), 409, 'Conflict'];
+    }
+
+    /**
+     * Test that a generic HTTP error is titled by its status rather than by the
+     * catalogue title of its code.
+     *
+     * @param  \Closure(): never  $action
+     * @param  int  $status
+     * @param  string  $title
+     * @return void
+     */
+    #[DataProvider('genericHttpErrorProvider')]
+    public function testGenericHttpErrorIsTitledByItsStatus(\Closure $action, int $status, string $title): void
+    {
+        Route::get('/generic', $action);
+
+        $response = $this->getJson('/generic');
+
+        $response->assertStatus($status);
+        $response->assertJsonPath('error.code', 10113);
+        $response->assertJsonPath('error.title', $title);
     }
 
     /**

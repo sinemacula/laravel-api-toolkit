@@ -1138,6 +1138,11 @@ Every error the toolkit renders shares one envelope:
 }
 ```
 
+`title` is the code's title translation, or the status title when the code has no title key. A standard status no
+other code covers, such as `abort(409)`, renders as the generic `HTTP_ERROR` (`10113`) titled by that status
+(`Conflict`, overridable under `exceptions.http`); the code's own title, `HTTP Error`, names it in the error catalogue
+and example summaries.
+
 `detail` is always present, empty when the code has no detail translation, and `title` is left out when none resolves.
 `meta` is the exception's own meta, always an object, and is left out when empty. With
 `api-toolkit.exceptions.include_debug_info` on (null follows `app.debug`), an error with an underlying exception adds
