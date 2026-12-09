@@ -204,27 +204,32 @@ final class AttributeSetterTest extends TestCase
     }
 
     /**
-     * Provide values a pure-enum attribute accepts, with the case each stores.
+     * Provide values a pure-enum attribute accepts under a letter case, with
+     * the case each stores.
      *
-     * @return iterable<string, array{mixed, \Tests\Fixtures\Enums\Platform|null}>
+     * @return iterable<string, array{string, mixed, \Tests\Fixtures\Enums\Platform|null}>
      */
     public static function pureEnumValueProvider(): iterable
     {
-        yield 'wire name' => ['mobile_app', Platform::MOBILE_APP];
-        yield 'enum case' => [Platform::DESKTOP, Platform::DESKTOP];
-        yield 'null' => [null, null];
+        yield 'wire name' => ['lower', 'mobile_app', Platform::MOBILE_APP];
+        yield 'upper case wire name' => ['upper', 'MOBILE_APP', Platform::MOBILE_APP];
+        yield 'enum case' => ['lower', Platform::DESKTOP, Platform::DESKTOP];
+        yield 'null' => ['lower', null, null];
     }
 
     /**
      * Test that persist writes a pure-enum attribute from wire name or case.
      *
+     * @param  string  $letterCase
      * @param  mixed  $value
      * @param  \Tests\Fixtures\Enums\Platform|null  $expected
      * @return void
      */
     #[DataProvider('pureEnumValueProvider')]
-    public function testPersistWritesAPureEnumFromItsWireNameOrCase(mixed $value, ?Platform $expected): void
+    public function testPersistWritesAPureEnumFromItsWireNameOrCase(string $letterCase, mixed $value, ?Platform $expected): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $device = Device::create(['name' => 'Phone', 'platform' => Platform::WEB]);
 
         self::assertTrue($this->attributeSetter->persist($device, ['platform' => $value, 'status' => 'inactive']));
@@ -238,25 +243,30 @@ final class AttributeSetterTest extends TestCase
     }
 
     /**
-     * Provide strings that name no case of the pure enum in wire form.
+     * Provide strings that name no case of the pure enum in wire form under a
+     * letter case.
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
     public static function unmatchedPureEnumNameProvider(): iterable
     {
-        yield 'declared name' => ['MOBILE_APP'];
-        yield 'unknown' => ['console'];
+        yield 'declared name' => ['lower', 'MOBILE_APP'];
+        yield 'lower case name under upper' => ['upper', 'mobile_app'];
+        yield 'unknown' => ['lower', 'console'];
     }
 
     /**
      * Test that persist refuses a string naming no case of a pure enum.
      *
+     * @param  string  $letterCase
      * @param  string  $value
      * @return void
      */
     #[DataProvider('unmatchedPureEnumNameProvider')]
-    public function testPersistRefusesAStringNamingNoPureEnumCase(string $value): void
+    public function testPersistRefusesAStringNamingNoPureEnumCase(string $letterCase, string $value): void
     {
+        Config::set('api-toolkit.enums.pure_case', $letterCase);
+
         $device = Device::create(['name' => 'Phone', 'platform' => Platform::WEB]);
 
         try {

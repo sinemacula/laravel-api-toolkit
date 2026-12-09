@@ -76,8 +76,8 @@ trait DerivesTabularSchema
      * Build the value-resolving column for the field, before guards.
      *
      * A plain field reads the attribute directly, with a pure enum written as
-     * the lowercase name a response carries, since the exporter has no cell for
-     * an enum without a value.
+     * the wire name a response carries, since the exporter has no cell for an
+     * enum without a value.
      *
      * @param  string  $key
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $definition

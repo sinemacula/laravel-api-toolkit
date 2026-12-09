@@ -206,13 +206,34 @@ final class ErrorExampleBuilderTest extends TestCase
     public function testUntitledExampleIsSummarisedByItsDetail(): void
     {
         $builder = $this->builder([
-            new ErrorDescriptor(code: 10113, httpStatus: 500, title: null, detail: 'A generic error occurred.'),
+            new ErrorDescriptor(code: 20001, httpStatus: 500, title: null, detail: 'The widget failed.'),
+        ]);
+
+        self::assertSame(
+            ['Error20001' => [
+                'summary' => 'The widget failed.',
+                'value'   => ['error' => ['status' => 500, 'code' => 20001, 'detail' => 'The widget failed.']],
+            ]],
+            $builder->build($this->paths(['Error20001' => ['$ref' => '#/components/examples/Error20001']])),
+        );
+    }
+
+    /**
+     * Test that the generic HTTP error example is summarised by its catalogue
+     * title but carries no title, since a rendered one follows its status.
+     *
+     * @return void
+     */
+    public function testGenericHttpErrorExampleCarriesNoTitle(): void
+    {
+        $builder = $this->builder([
+            new ErrorDescriptor(code: 10113, httpStatus: 500, title: 'HTTP Error', detail: 'The request could not be completed'),
         ]);
 
         self::assertSame(
             ['Error10113' => [
-                'summary' => 'A generic error occurred.',
-                'value'   => ['error' => ['status' => 500, 'code' => 10113, 'detail' => 'A generic error occurred.']],
+                'summary' => 'HTTP Error',
+                'value'   => ['error' => ['status' => 500, 'code' => 10113, 'detail' => 'The request could not be completed']],
             ]],
             $builder->build($this->paths(['Error10113' => ['$ref' => '#/components/examples/Error10113']])),
         );

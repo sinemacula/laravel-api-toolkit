@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Exceptions;
 
+use Illuminate\Support\Facades\Lang;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
@@ -65,6 +66,25 @@ final class HttpExceptionTest extends TestCase
         $exception = new HttpException(HttpStatus::GONE);
 
         self::assertSame('Gone', $exception->getCustomTitle());
+    }
+
+    /**
+     * Test that the title follows the runtime status, translated per status,
+     * whatever title the code itself is given.
+     *
+     * @return void
+     */
+    public function testCustomTitleFollowsTheStatusOverTheCodeTitle(): void
+    {
+        Lang::addLines(['exceptions.10113.title' => 'Request Failed'], 'en', 'api-toolkit');
+
+        $exception = new HttpException(HttpStatus::CONFLICT);
+
+        self::assertSame('Conflict', $exception->getCustomTitle());
+
+        Lang::addLines(['exceptions.http.409' => 'Conflit'], 'en', 'api-toolkit');
+
+        self::assertSame('Conflit', $exception->getCustomTitle());
     }
 
     /**

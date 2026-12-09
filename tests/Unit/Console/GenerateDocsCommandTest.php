@@ -117,6 +117,8 @@ final class GenerateDocsCommandTest extends TestCase
         self::assertStringContainsString("\n# Error Catalogue\n", $contents);
         self::assertStringContainsString("| Name | Code | HTTP | Description |\n| --- | --- | --- | --- |\n", $contents);
         self::assertStringContainsString('| Unknown Error | `10001` | `500` |', $contents);
+        self::assertStringContainsString('| Method Not Allowed | `10104` | `405` |', $contents);
+        self::assertStringContainsString('| HTTP Error | `10113` | `500` |', $contents);
     }
 
     /**
