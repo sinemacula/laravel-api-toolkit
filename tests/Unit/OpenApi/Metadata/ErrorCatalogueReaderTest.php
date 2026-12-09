@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Metadata;
 
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -168,6 +169,19 @@ final class ErrorCatalogueReaderTest extends TestCase
     public function testMethodNotAllowedAndGenericHttpErrorCodesCarryTheirTitles(ErrorCode $errorCode, string $title): void
     {
         self::assertSame($title, $this->findDescriptor($this->reader()->read(), $errorCode->getCode())?->title);
+    }
+
+    /**
+     * Test that a code has a null title when no locale translates it.
+     *
+     * @return void
+     */
+    public function testCodeHasNullTitleWhenNoLocaleTranslatesIt(): void
+    {
+        Lang::setLocale('xx');
+        Lang::setFallback('xx');
+
+        self::assertNull($this->findDescriptor($this->reader()->read(), ErrorCode::NOT_FOUND->getCode())?->title);
     }
 
     /**
