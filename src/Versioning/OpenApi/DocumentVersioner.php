@@ -14,6 +14,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\NegotiatedRoutes;
@@ -135,16 +136,19 @@ final readonly class DocumentVersioner
 
     /**
      * Describe the version in the document's info, and list every published
-     * version with the changes it introduced that concern the audience.
+     * version with the notes of the changes it introduced that concern the
+     * audience.
      *
      * A change concerns the audience when it names no operation or resource, an
-     * operation the audience documents, or a resource the document holds.
+     * operation the audience documents, or a resource the document holds. Its
+     * endpoints are those of the audience's operations it names, served or not.
      *
      * @param  array<array-key, mixed>  $document
-     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
+     * @param  string  $audience
      * @return array<array-key, mixed>
      */
-    public function describe(array $document, array $routes): array
+    public function describe(array $document, DocumentedRoutes $routes, string $audience): array
     {
         $info = is_array($document['info'] ?? null) ? $document['info'] : [];
 
@@ -159,7 +163,8 @@ final readonly class DocumentVersioner
         }
 
         $schemas = is_array($document['components']['schemas'] ?? null) ? array_keys($document['components']['schemas']) : [];
-        $names   = [VersionChange::EVERY_OPERATION, ...array_merge(...array_map(self::names(...), $routes))];
+        $names   = [VersionChange::EVERY_OPERATION, ...array_merge(...array_map(self::names(...), $routes->in($audience)))];
+        $index   = $this->index($routes->operations($audience));
 
         $document['info']           = $info;
         $document['x-api-versions'] = [];
@@ -175,7 +180,7 @@ final readonly class DocumentVersioner
                 'retired'       => $published->retired,
                 'guide'         => $published->guide,
                 'changes'       => array_values(array_map(
-                    static fn (VersionChange $change): array => ['description' => $change->description()],
+                    static fn (VersionChange $change): array => self::note($change, $index),
                     array_filter($changes, static fn (VersionChange $change): bool => self::concerns($change, $names, $schemas)),
                 )),
             ];
@@ -352,6 +357,34 @@ final readonly class DocumentVersioner
     }
 
     /**
+     * Build a change's note, its endpoints read from the index.
+     *
+     * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
+     * @param  array<string, list<array{string, string}>>  $index
+     * @return array<string, mixed>
+     */
+    private static function note(VersionChange $change, array $index): array
+    {
+        $endpoints = [];
+
+        foreach ($change->endpoints() as $name) {
+            foreach ($index[$name] ?? [] as [$path, $verb]) {
+                $endpoints[] = strtoupper($verb) . ' ' . $path;
+            }
+        }
+
+        $migration = $change->migration();
+
+        return [
+            'kind'        => $change->kind()->value,
+            'title'       => $change->title(),
+            'description' => $change->description(),
+            'endpoints'   => array_values(array_unique($endpoints)),
+            'migration'   => $migration === null ? null : ['before' => $migration->before, 'after' => $migration->after],
+        ];
+    }
+
+    /**
      * Determine whether a change concerns the audience.
      *
      * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
@@ -361,7 +394,7 @@ final readonly class DocumentVersioner
      */
     private static function concerns(VersionChange $change, array $names, array $schemas): bool
     {
-        $operations = [...$change->operations(), ...$change->removesOperations()];
+        $operations = [...$change->operations(), ...$change->removesOperations(), ...$change->endpoints()];
         $resources  = array_map(SchemaComponentName::fromResource(...), $change->schemas());
 
         return ($operations === [] && $resources === [])

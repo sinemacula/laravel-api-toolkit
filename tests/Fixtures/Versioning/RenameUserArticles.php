@@ -17,12 +17,12 @@ use SineMacula\ApiToolkit\Versioning\VersionChange;
 final class RenameUserArticles extends VersionChange
 {
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'The user articles relation is renamed to posts.';
     }
