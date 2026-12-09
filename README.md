@@ -1039,10 +1039,10 @@ These writes do not advance the version: `Model::query()->update()`, `upsert()`,
 them with `markVersionChanged()` and a save. On SQLite `lockForUpdate()` compiles to nothing, and the database write
 lock turns a race into a busy error.
 
-The export documents the `ETag` on the show, store and update responses of a versioned resource, a required `If-Match`
-on the `PUT`, `PATCH` and `DELETE` operations behind `RequireIfMatch`, and an optional one where such an operation
-documents a `412`. Behind `idempotent` it documents the `Idempotency-Key` parameter, required behind
-`idempotent:required`, and `Idempotent-Replayed` on the success responses.
+The export documents the `ETag` on the show, store and update responses of a versioned resource when the action keeps
+its resource response, a required `If-Match` on the `PUT`, `PATCH` and `DELETE` operations behind `RequireIfMatch`, and
+an optional one where such an operation documents a `412`. Behind `idempotent` it documents the `Idempotency-Key`
+parameter, required behind `idempotent:required`, and `Idempotent-Replayed` on the success responses.
 
 ### Filter-Operator Registry
 
@@ -1930,10 +1930,11 @@ final class QuotaExceededException extends ApiException
 ```
 
 The success status is derived from the action name: `201` for `store`, `204` with no body for `destroy`, and `200`
-otherwise. Declare `#[ResponseStatus]` on an action that answers otherwise. It accepts success statuses only. `204`
-and `205` have no body, so declaring a `#[ResponseSchema]` beside either fails the export. Any other status keeps the
-body the action would otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the
-undocumented envelope. Declared headers attach to the declared status:
+otherwise. Declare `#[ResponseStatus]` on an action that answers otherwise. It accepts success statuses only. `204` and
+`205` have no body, so declaring a `#[ResponseSchema]` beside either fails the export, and a resource action declaring
+either omits the resource's generated `ETag` and query parameters. Any other status keeps the body the action would
+otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope.
+Declared headers attach to the declared status:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseStatus;

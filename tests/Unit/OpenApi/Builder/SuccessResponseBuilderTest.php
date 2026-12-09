@@ -116,6 +116,23 @@ final class SuccessResponseBuilderTest extends TestCase
     }
 
     /**
+     * Test that an action has no content only when it declares 204 or 205.
+     *
+     * @return void
+     */
+    public function testHasNoContentFollowsTheDeclaredStatus(): void
+    {
+        $builder = $this->builder();
+
+        self::assertTrue($builder->hasNoContent(PathStatusUserController::class, 'update'));
+        self::assertTrue($builder->hasNoContent(PathResponseStatusController::class, 'reset'));
+        self::assertFalse($builder->hasNoContent(PathStatusUserController::class, 'index'));
+        self::assertFalse($builder->hasNoContent(PathStatusUserController::class, 'show'));
+        self::assertFalse($builder->hasNoContent(PathStatusUserController::class, 'store'));
+        self::assertFalse($builder->hasNoContent(null, 'update'));
+    }
+
+    /**
      * Test that a response is untouched without a declared status or header.
      *
      * @return void
