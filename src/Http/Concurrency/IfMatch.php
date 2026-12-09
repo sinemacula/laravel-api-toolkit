@@ -21,8 +21,8 @@ use SineMacula\Http\Enums\HttpHeader;
  */
 final readonly class IfMatch
 {
-    /** The pattern of a well-formed list of entity tags */
-    private const string TAG_LIST = '/\A[ \t,]*(?:(?:W\/)?"[\x21\x23-\x7E\x80-\xFF]*"[ \t]*(?:,[ \t,]*|\z))+\z/';
+    /** The pattern of a well-formed field, "*" or a list of entity tags, read alike as bytes and as Unicode */
+    public const string FIELD_PATTERN = '^(?:[ \t]*\*[ \t]*|[ \t,]*(?:W/)?"[^\x00-\x20"\x7F]*"(?:[ \t]*,[ \t,]*(?:W/)?"[^\x00-\x20"\x7F]*")*[ \t]*(?:,[ \t,]*)?)$';
 
     /** The pattern of one entity tag, capturing its opaque tag */
     private const string TAG = '/(?:W\/)?"([^"]*)"/';
@@ -106,12 +106,12 @@ final readonly class IfMatch
      */
     private static function parse(string $value): self
     {
-        if (trim($value, " \t") === '*') {
-            return new self(true, []);
+        if (preg_match('%' . self::FIELD_PATTERN . '%D', $value) !== 1) {
+            return new self(false, []);
         }
 
-        if (preg_match(self::TAG_LIST, $value) !== 1) {
-            return new self(false, []);
+        if (trim($value, " \t") === '*') {
+            return new self(true, []);
         }
 
         preg_match_all(self::TAG, $value, $matches);

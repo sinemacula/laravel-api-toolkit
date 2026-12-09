@@ -10,10 +10,12 @@ use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
+use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 use Tests\Concerns\CreatesDocumentTables;
+use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Fixtures\Actors\ActorUser;
 use Tests\Fixtures\Controllers\ArticleController;
@@ -51,7 +53,7 @@ use Tests\TestCase;
 #[CoversClass(PathBuilder::class)]
 final class OpenApiResponseParityTest extends TestCase
 {
-    use CreatesDocumentTables, ValidatesOpenApiDocuments;
+    use CreatesDocumentTables, RegistersApiExceptionHandler, ValidatesOpenApiDocuments;
 
     /** @var array<class-string, class-string> The resource documented and rendered for each model */
     private const array RESOURCES = [
@@ -86,6 +88,7 @@ final class OpenApiResponseParityTest extends TestCase
         Route::middleware([ParseApiQuery::class, SubstituteBindings::class])->group(static function (): void {
             Route::apiResource('users', ParityUserController::class)->only(['index', 'show']);
             Route::get('documents/{document}', [ParityDocumentController::class, 'show']);
+            Route::put('documents/{document}', [ParityDocumentController::class, 'update'])->middleware([RequireIfMatch::class, 'idempotent:required']);
             Route::get('feed', [ParityShapeController::class, 'feed']);
             Route::get('feed/paged', [ParityShapeController::class, 'pagedFeed']);
             Route::get('reports/sales', [ParityShapeController::class, 'sales']);
@@ -231,6 +234,43 @@ final class OpenApiResponseParityTest extends TestCase
         foreach ($carried as $name) {
             $this->assertHeaderMatches($document, $documented[$name], $pointer . '/headers/' . $this->escape($name), (string) $response->headers->get($name));
         }
+    }
+
+    /**
+     * Test that a conditional write documents the entity tag it answers as a
+     * valid If-Match field, accepts that tag beside the documented key, and
+     * refuses it once stale.
+     *
+     * @return void
+     */
+    public function testConditionalWriteReadsTheDocumentedHeaderParameters(): void
+    {
+        $this->registerApiExceptionHandler();
+
+        $document = $this->exportedDocument();
+        $pointer  = '/paths/' . $this->escape('/documents/{document}') . '/put/parameters';
+
+        /** @var list<array<string, mixed>> $parameters */
+        $parameters = $document['paths']['/documents/{document}']['put']['parameters'];
+        $names      = array_map(static fn (array $parameter): mixed => $parameter['name'] ?? null, $parameters);
+        $ifMatch    = array_search('If-Match', $names, true);
+        $key        = array_search('Idempotency-Key', $names, true);
+        $uri        = strtr('/documents/{document}', $this->keys);
+        $current    = (string) $this->getJson($uri)->assertOk()->headers->get('ETag');
+
+        self::assertIsInt($ifMatch);
+        self::assertIsInt($key);
+        self::assertTrue($this->validateAgainstExported($document, $pointer . '/' . $ifMatch . '/schema', $current)->isValid());
+
+        $this->putJson($uri, ['title' => 'Revised'], ['If-Match' => $current, 'Idempotency-Key' => $parameters[$key]['example']])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Revised');
+
+        $this->putJson($uri, ['title' => 'Overwritten'], ['If-Match' => $current, 'Idempotency-Key' => 'retry-2'])
+            ->assertStatus(412)
+            ->assertJsonPath('error.code', 10114);
+
+        self::assertSame('Revised', Document::query()->findOrFail($this->keys['{document}'])->title);
     }
 
     /**
