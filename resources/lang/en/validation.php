@@ -10,13 +10,13 @@ return [
     ],
 
     'fields' => [
-        'not_keyed'    => 'The fields parameter must be keyed by resource type, e.g. fields[users]=name.',
+        'not_keyed'    => 'The fields parameter must be keyed by resource type, e.g. fields[user]=name.',
         'unknown_type' => 'The ":type" resource type is not known.',
         'undeclared'   => 'The ":name" field is not declared on the ":type" resource type.',
     ],
 
     'aggregates' => [
-        'not_keyed'    => 'The aggregates parameter must be keyed by resource type, e.g. aggregates[users]=posts_count.',
+        'not_keyed'    => 'The aggregates parameter must be keyed by resource type, e.g. aggregates[user]=posts_count.',
         'unknown_type' => 'The ":type" resource type is not known.',
         'undeclared'   => 'The ":name" aggregate is not declared on the ":type" resource type.',
     ],
