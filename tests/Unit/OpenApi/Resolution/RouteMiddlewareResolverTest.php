@@ -249,7 +249,7 @@ final class RouteMiddlewareResolverTest extends TestCase
     {
         $this->router()->middlewareGroup('secured', ['auth:api', 'throttle:api']);
 
-        $route = $this->route('secured')->withoutMiddleware('throttle');
+        $route = $this->route('secured')->withoutMiddleware('throttle:api');
 
         self::assertFalse($this->resolver()->throttles($route));
         self::assertTrue($this->resolver()->authenticates($route));
@@ -336,8 +336,8 @@ final class RouteMiddlewareResolverTest extends TestCase
         $this->router()->aliasMiddleware('subscribed', RequireSubscription::class);
 
         $byAlias  = $this->route('subscribed', EnforceQuota::class)->withoutMiddleware('subscribed');
-        $byClass  = $this->route('subscribed:pro', EnforceQuota::class)->withoutMiddleware(RequireSubscription::class);
-        $byParent = $this->route(ThrottleRequestsWithRedis::class . ':api', EnforceQuota::class)->withoutMiddleware(ThrottleRequests::class);
+        $byClass  = $this->route('subscribed:pro', EnforceQuota::class)->withoutMiddleware(RequireSubscription::class . ':pro');
+        $byParent = $this->route(ThrottleRequestsWithRedis::class, EnforceQuota::class)->withoutMiddleware(ThrottleRequests::class);
 
         self::assertSame([EnforceQuota::class], $this->resolver()->classes($byAlias));
         self::assertSame([EnforceQuota::class], $this->resolver()->classes($byClass));
