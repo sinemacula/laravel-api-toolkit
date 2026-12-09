@@ -2159,6 +2159,11 @@ named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the ta
 A tag listed in two groups, or a group named like the default group, is refused at boot and on export. A grouped tag
 that no audience uses fails the export.
 
+A group's description is read from `<docs_path>/tag-groups/<Group>.md`, with the same per-audience override, filename
+escaping and empty-file blanking as tag files; the trailing group reads the file named after `default_tag_group`. A file
+naming neither a configured group nor the default group fails the export, as does any `tag-groups/` file while no group
+is configured; a file for a group an audience's document does not show is accepted and unused.
+
 #### Schema Descriptions
 
 A resource's component schema takes its `description` from `<docs_path>/schemas/<Schema>.md`, `<Schema>` being its
