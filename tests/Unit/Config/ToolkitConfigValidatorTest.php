@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Config;
 
+use Illuminate\Contracts\Encryption\EncryptException;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -31,6 +33,9 @@ use Tests\TestCase;
 final class ToolkitConfigValidatorTest extends TestCase
 {
     use AssertsRefusedSettings, UsesEncryptionKeys;
+
+    /** The refusal of encryption the application cannot perform */
+    private const string ENCRYPTION_REFUSED = 'The api-toolkit.idempotency.encrypt setting must be false while the application has no valid encryption key; [true] given.';
 
     /**
      * Provide every setting with a value it refuses and the message the refusal
@@ -363,7 +368,26 @@ final class ToolkitConfigValidatorTest extends TestCase
 
         $this->forgetEncrypter();
 
-        $this->assertValidationFails('The api-toolkit.idempotency.encrypt setting must be false while the application has no valid encryption key; [true] given.');
+        $this->assertValidationFails(self::ENCRYPTION_REFUSED);
+    }
+
+    /**
+     * Test that encrypting idempotent responses is refused when the
+     * application's encrypter cannot encrypt.
+     *
+     * @return void
+     */
+    public function testEncryptionIsRefusedWhenTheEncrypterFails(): void
+    {
+        $encrypter = \Mockery::mock(StringEncrypter::class);
+
+        $encrypter->shouldReceive('encryptString')->andThrow(new EncryptException('Could not encrypt the data.'));
+
+        $this->app?->instance('encrypter', $encrypter);
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $this->assertValidationFails(self::ENCRYPTION_REFUSED);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Http\Idempotency;
 
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Encryption\MissingAppKeyException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -209,14 +210,29 @@ final class IdempotencyStoreTest extends TestCase
     }
 
     /**
+     * Provide the application keys an encrypted entry is read under, and the
+     * failure that leaves it unread.
+     *
+     * @return iterable<string, array{string, class-string<\RuntimeException>}>
+     */
+    public static function unusableKeyProvider(): iterable
+    {
+        yield 'a key since rotated' => [self::encryptionKey('b'), DecryptException::class];
+        yield 'no key' => ['', MissingAppKeyException::class];
+    }
+
+    /**
      * Test that an entry no key decrypts throws, carrying the decryption
      * failure.
      *
+     * @param  string  $key
+     * @param  class-string<\RuntimeException>  $failure
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
      */
-    public function testEntryNoKeyDecryptsThrows(): void
+    #[DataProvider('unusableKeyProvider')]
+    public function testEntryNoKeyDecryptsThrows(string $key, string $failure): void
     {
         Config::set('api-toolkit.idempotency.encrypt', true);
 
@@ -224,7 +240,9 @@ final class IdempotencyStoreTest extends TestCase
 
         $store->publish('scope', $this->response('first'));
 
-        $this->useEncryptionKey('b');
+        Config::set('app.key', $key);
+
+        $this->forgetEncrypter();
 
         try {
             $store->find('scope');
@@ -232,7 +250,7 @@ final class IdempotencyStoreTest extends TestCase
             self::fail('The undecryptable entry was read.');
         } catch (IdempotencyStoreException $exception) {
             self::assertSame(self::UNREADABLE, $exception->getMessage());
-            self::assertInstanceOf(DecryptException::class, $exception->getPrevious());
+            self::assertInstanceOf($failure, $exception->getPrevious());
         }
     }
 
@@ -271,6 +289,9 @@ final class IdempotencyStoreTest extends TestCase
         yield 'a serialised string' => [static fn (): string => Crypt::encryptString(serialize('content'))];
         yield 'a serialised object' => [static fn (): string => Crypt::encryptString(serialize(new \ArrayObject))];
         yield 'an array missing a value' => [static fn (): string => Crypt::encryptString(serialize(['fingerprint' => 'f', 'status' => 201, 'headers' => []]))];
+        yield 'an array in another order' => [
+            static fn (): string => Crypt::encryptString(serialize(['status' => 201, 'fingerprint' => 'f', 'headers' => [], 'content' => ''])),
+        ];
         yield 'an array with a value of another type' => [
             static fn (): string => Crypt::encryptString(serialize(['fingerprint' => 'f', 'status' => '201', 'headers' => [], 'content' => ''])),
         ];

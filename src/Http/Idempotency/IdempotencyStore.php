@@ -9,7 +9,6 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Support\Facades\Cache;
 use SineMacula\ApiToolkit\Config\HttpSettings;
@@ -112,7 +111,7 @@ final readonly class IdempotencyStore
     {
         try {
             $entry = unserialize($this->encrypter()->decryptString($entry), ['allowed_classes' => false]);
-        } catch (DecryptException|\ErrorException $exception) { // @phpstan-ignore catch.neverThrown
+        } catch (\ErrorException|\RuntimeException $exception) { // @phpstan-ignore catch.neverThrown
             // The error handler throws for a plaintext that is not serialised.
             throw new IdempotencyStoreException(self::UNREADABLE, previous: $exception);
         }
