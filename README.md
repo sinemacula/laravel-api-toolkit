@@ -1310,9 +1310,10 @@ Two markers take an action out of the toolkit's gating:
   gate the route declares itself still runs.
 
 An action that declares none of these, and is not in `except`, fails closed: the request is refused before the action
-runs with a `LogicException`, reported and rendered as a `500`. So is a resource action whose gate is removed with
-`withoutMiddleware('can')`. The guard checks that a gate is declared, not that it is the right one, and only Laravel's
-`Authorize` middleware counts: mark an action behind authorization middleware of your own `#[CustomAuthorization]`.
+runs with a `LogicException`, reported and rendered as a `500`. So is an update action whose gate is removed with
+`withoutMiddleware('can:update,order')`. The guard checks that a gate is declared, not that it is the right one, and
+only Laravel's `Authorize` middleware counts: mark an action behind authorization middleware of your own
+`#[CustomAuthorization]`.
 
 The controller authorizes but does not authenticate: a guest reaches the gate, and a policy that does not accept guests
 denies it with a `403`. Put the routes behind `auth` to answer `401` first.

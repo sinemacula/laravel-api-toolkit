@@ -255,7 +255,7 @@ final class SecuritySchemeResolverTest extends TestCase
      */
     public function testExcludedGuardLeavesRoutePublic(): void
     {
-        self::assertSame([], $this->resolver()->securityFor($this->route('auth:api')->withoutMiddleware('auth')));
+        self::assertSame([], $this->resolver()->securityFor($this->route('auth:api')->withoutMiddleware('auth:api')));
     }
 
     /**

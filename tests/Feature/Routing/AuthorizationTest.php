@@ -50,6 +50,10 @@ final class AuthorizationTest extends TestCase
     private const string UNDECLARED_PUBLISH = 'The [' . CustomActionController::class . '@publish] action declares no authorization: '
         . 'gate it with #[Authorize], or mark it #[CustomAuthorization] or #[SkipAuthorization]';
 
+    /** The message refusing the mapped action whose route removes its gate */
+    private const string UNDECLARED_UPDATE = 'The [' . CustomActionController::class . '@update] action declares no authorization: '
+        . 'gate it with #[Authorize], or mark it #[CustomAuthorization] or #[SkipAuthorization]';
+
     /**
      * Set up each test with the policy registered and the controller routed.
      *
@@ -276,15 +280,19 @@ final class AuthorizationTest extends TestCase
      */
     public function testMappedActionWithoutItsGateIsRefused(): void
     {
+        Exceptions::fake();
+
         Route::put('members/{user}', [CustomActionController::class, 'update'])
             ->middleware(SubstituteBindings::class)
-            ->withoutMiddleware('can');
+            ->withoutMiddleware('can:update,user');
 
         $user = $this->user();
 
         $this->actingAs($this->actor())->putJson('/members/' . $user->id, [])->assertStatus(500);
 
         self::assertSame('Bob', $user->fresh()?->name);
+
+        Exceptions::assertReported(static fn (\LogicException $exception): bool => $exception->getMessage() === self::UNDECLARED_UPDATE);
     }
 
     /**
