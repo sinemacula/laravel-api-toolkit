@@ -406,7 +406,7 @@ selects none. A resource embedded through a `MorphTo` relation or a `Polymorphic
 
 ```json
 {
-    "_type": "users",
+    "_type": "user",
     "name": "Ada",
     "aggregates": {"posts_count": 3, "orders_sum_total": 120.5, "last_order_at": "2026-01-01T10:00:00.000000Z"}
 }
