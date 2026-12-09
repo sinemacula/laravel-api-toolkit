@@ -813,16 +813,17 @@ final class ResourceSchemaBuilderTest extends TestCase
 
     /**
      * Test that a date helper field is not exampled once it transforms the date
-     * or declares another format.
+     * or declares another format or an enum.
      *
      * @return void
      */
-    public function testTransformedOrReformattedDateHelperFieldIsNotExampled(): void
+    public function testTransformedOrRedeclaredDateHelperFieldIsNotExampled(): void
     {
         $properties = $this->makeBuilder([User::class => DatedUserResource::class])->build()['DatedUser']['properties'];
 
         self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time'], $properties['created_label']);
         self::assertSame(['type' => ['string', 'null'], 'format' => 'date'], $properties['updated_day']);
+        self::assertSame(['type' => ['string', 'null'], 'format' => 'date-time', 'enum' => ['2026-01-01T00:00:00+00:00']], $properties['released_at']);
     }
 
     /**

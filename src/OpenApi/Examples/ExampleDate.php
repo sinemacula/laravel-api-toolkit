@@ -9,8 +9,8 @@ use Illuminate\Support\DateFactory;
 use Opis\JsonSchema\Formats\DateTimeFormats;
 
 /**
- * Builds the date every date example is rendered from: 1 January 2025 at
- * midnight in the application timezone, created and encoded the way the
+ * Builds the date a response's date examples are rendered from: 1 January 2025
+ * at midnight in the application timezone, created and encoded the way the
  * application creates and encodes dates.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>

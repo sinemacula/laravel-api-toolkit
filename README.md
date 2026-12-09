@@ -2052,7 +2052,7 @@ example is rendered in its own format. A resource schema's example is held to th
 undocumented field gets none and is warned about, and one with no valid value fails the export, even when the resource
 is only ever nested.
 
-A date or date-time example is the value a response sends for midnight on 1 January 2025 in the application timezone. A
+A response's date or date-time example is the value sent for midnight on 1 January 2025 in the application timezone. A
 date cast read straight from the model shows it as the application encodes dates to JSON, `2025-01-01T00:00:00.000000Z`
 in UTC unless `Date::serializeUsing()` changes it, and in ISO 8601 should that encoding not be an RFC 3339 date-time. A
 `Field::timestamp()` or `Field::date()` field shows it as the field renders it. A model's `serializeDate()` plays no

@@ -209,8 +209,8 @@ final readonly class ResourceSchemaBuilder
      *
      * A declared shape wins, and a transformer changes the value, so an
      * undeclared one is undocumented. A date helper's declared shape carries
-     * the example the helper renders, unless the field transforms the date,
-     * declares its own example or declares another format.
+     * the example the helper renders, unless the field transforms the date or
+     * declares another format or an enum.
      *
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $field
      * @return array<string, mixed>|null
@@ -226,7 +226,7 @@ final readonly class ResourceSchemaBuilder
         $schema   = $declared->toArray();
         $accessor = $field->accessor;
 
-        if (!$accessor instanceof DateAccessor || $field->transformers !== [] || isset($schema['examples'])) {
+        if (!$accessor instanceof DateAccessor || $field->transformers !== [] || isset($schema['enum'])) {
             return $schema;
         }
 
