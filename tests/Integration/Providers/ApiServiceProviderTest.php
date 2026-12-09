@@ -756,6 +756,23 @@ final class ApiServiceProviderTest extends TestCase
     }
 
     /**
+     * Test that a request boot with no resources to validate leaves the
+     * validator unresolved.
+     *
+     * @return void
+     */
+    public function testValidateSchemasSkipsAnApplicationWithoutResources(): void
+    {
+        $this->getConfig()->set('api-toolkit.resources.validate_schemas', true);
+        $this->getConfig()->set('api-toolkit.resources.paths', []);
+        $this->getConfig()->set('api-toolkit.resources.resource_map', []);
+
+        $this->serve();
+
+        self::assertFalse($this->getApplication()->resolved(SchemaValidator::class));
+    }
+
+    /**
      * Test that a table that is not migrated does not fail boot, since boot
      * passes over a catalogue it cannot read.
      *
