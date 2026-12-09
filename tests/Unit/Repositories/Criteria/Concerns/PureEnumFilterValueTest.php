@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Repositories\Criteria\Concerns;
 
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Repositories\Criteria\Concerns\PureEnumFilterValue;
@@ -75,6 +76,20 @@ final class PureEnumFilterValueTest extends TestCase
     public function testListMakesOnlyTheUnmatchedItemsUnmatchable(): void
     {
         self::assertSame(['DESKTOP', '', '', ''], PureEnumFilterValue::resolve(new Device, 'platform', ['desktop', 'DESKTOP', 'console', ['web']]));
+    }
+
+    /**
+     * Test that the upper case wire names resolve to the stored case names, and
+     * the lower case ones to none, when pure enum values are configured in
+     * upper case.
+     *
+     * @return void
+     */
+    public function testUpperCaseWireNamesResolveUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        self::assertSame(['MOBILE_APP', ''], PureEnumFilterValue::resolve(new Device, 'platform', ['MOBILE_APP', 'mobile_app']));
     }
 
     /**

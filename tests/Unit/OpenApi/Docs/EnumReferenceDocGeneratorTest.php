@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Docs;
 
+use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Docs\EnumReferenceDocGenerator;
 use SineMacula\ApiToolkit\OpenApi\Docs\Module;
@@ -79,6 +80,22 @@ final class EnumReferenceDocGeneratorTest extends TestCase
 
         self::assertStringContainsString('| PDF | `pdf` |', $markdown);
         self::assertStringContainsString('| HTML | `html` |', $markdown);
+    }
+
+    /**
+     * Test that a pure enum renders each case's upper case wire name when pure
+     * enum values are configured in upper case.
+     *
+     * @return void
+     */
+    public function testPureEnumRendersUpperCaseNameAsValueUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        $markdown = $this->combinedGenerator()->generate([DocumentFormat::class]);
+
+        self::assertStringContainsString('| PDF | `PDF` |', $markdown);
+        self::assertStringContainsString('| HTML | `HTML` |', $markdown);
     }
 
     /**

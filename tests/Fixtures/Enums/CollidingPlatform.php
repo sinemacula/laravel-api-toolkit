@@ -5,9 +5,9 @@ declare(strict_types = 1);
 namespace Tests\Fixtures\Enums;
 
 /**
- * Fixture pure enum whose case names collide once lowercased.
+ * Fixture pure enum whose case names differ only in letter case.
  *
- * Proves an enum with no unambiguous lowercase wire form fails loud.
+ * Proves an enum with no unambiguous wire form fails loud.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

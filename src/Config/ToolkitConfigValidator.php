@@ -75,6 +75,7 @@ final class ToolkitConfigValidator
             ResourceSettings::sensitiveColumns(...),
             ResourceSettings::shouldNarrowColumns(...),
             ResourceSettings::relationLimit(...),
+            HttpSettings::pureEnumCase(...),
             ...self::openApiReadChecks(),
             HttpSettings::parserAlias(...),
             HttpSettings::shouldRegisterParserMiddleware(...),

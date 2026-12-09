@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Services\Input\Rules;
 
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -117,6 +118,20 @@ final class EnumTest extends TestCase
         self::assertSame(Platform::MOBILE_APP, Enum::resolve(Platform::class, 'mobile_app'));
         self::assertNull(Enum::resolve(Platform::class, 'MOBILE_APP'));
         self::assertNull(Enum::resolve(Platform::class, 1));
+    }
+
+    /**
+     * Test that a pure enum resolves only from an upper case wire name when
+     * pure enum values are configured in upper case.
+     *
+     * @return void
+     */
+    public function testResolvesAPureEnumFromItsUpperCaseNameUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        self::assertSame(Platform::MOBILE_APP, Enum::resolve(Platform::class, 'MOBILE_APP'));
+        self::assertNull(Enum::resolve(Platform::class, 'mobile_app'));
     }
 
     /**
