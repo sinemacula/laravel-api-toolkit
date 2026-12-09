@@ -5,7 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Docs;
 
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
-use SineMacula\ApiToolkit\Support\PureEnumName;
+use SineMacula\ApiToolkit\OpenApi\Schema\EnumDocumentation;
 
 /**
  * Renders the referenced enums as an auto-generated Markdown section.
@@ -99,25 +99,10 @@ final readonly class EnumReferenceDocGenerator
             '| --- | --- |',
         ];
 
-        foreach ((new \ReflectionEnum($enum))->getCases() as $case) {
-            $lines[] = $this->caseRow($case);
+        foreach (EnumDocumentation::cases($enum) as $case) {
+            $lines[] = sprintf('| %s | %s |', Markdown::cell($case['name']), Markdown::codeCell((string) $case['value']));
         }
 
         return $lines;
-    }
-
-    /**
-     * Render one enum case as a table row.
-     *
-     * @param  \ReflectionEnumUnitCase  $case
-     * @return string
-     */
-    private function caseRow(\ReflectionEnumUnitCase $case): string
-    {
-        $value = $case instanceof \ReflectionEnumBackedCase
-            ? (string) $case->getBackingValue()
-            : PureEnumName::of($case->getValue());
-
-        return sprintf('| %s | %s |', Markdown::cell($case->getName()), Markdown::codeCell($value));
     }
 }

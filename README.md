@@ -1841,6 +1841,26 @@ a string-backed enum bound to a route parameter, becomes one named component lis
 backing values of a backed enum, or the wire names of a pure enum's cases. Fields reference the component, except a
 field narrowed by `only()` or `except()`, which lists its accepted values inline (an empty list when it accepts none).
 
+The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
+`#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
+adds the case's entry to `x-enumDescriptions`, which maps each described value to its Markdown description for
+documentation renderers to table beside the values. Neither attribute accepts a blank string:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\Description;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Title;
+
+#[Title('Second factor')]
+#[Description('How a user proves they own the account when signing in.')]
+enum VerificationMethod: string
+{
+    #[Description('A one-time code sent by **text message**.')]
+    case SMS = 'sms';
+
+    case EMAIL = 'email';
+}
+```
+
 A request field's presence rules shape its object's schema:
 
 - A `confirmed` field documents its confirmation field (`<field>_confirmation`, or the one `confirmed:` names), required
@@ -1977,9 +1997,10 @@ public function export(): JsonResponse {}
 `api-toolkit:docs:generate` writes the generated reference sections into the Markdown docs directory
 (`api-toolkit.openapi.docs_path`) that is assembled into the document's description: the error catalogue, the enum
 reference, and the query surface reference, which tables each resource's queryable columns alongside the request
-bounds, and names the resource governing each traversable relation. The surface reference is written per audience,
-under `audiences/<audience>/`, so it only reaches documents that already carry the resource's schema, and the
-resources their filters reach through a relation that is not a `MorphTo`:
+bounds, and names the resource governing each traversable relation. The enum and surface references are written per
+audience, under `audiences/<audience>/`: the enum reference lists the enums the audience's document carries, and the
+surface reference only reaches documents that already carry the resource's schema, and the resources their filters
+reach through a relation that is not a `MorphTo`:
 
 ```bash
 php artisan api-toolkit:docs:generate
@@ -2171,9 +2192,9 @@ is configured; a file for a group an audience's document does not show is accept
 A resource's component schema takes its `description` from `<docs_path>/schemas/<Schema>.md`, `<Schema>` being its
 component name: the class basename without `Resource`, or its `#[SchemaName]`. `audiences/<name>/schemas/<Schema>.md`
 replaces it for that audience and an empty file blanks it; filenames are escaped as tag filenames are. The description
-is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. Enum and
-`DefinesSchema` components are not described here; a `DefinesSchema` sets its own `description` in `schema()`. A file
-must name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
+is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. An enum is described
+by `#[Description]` on its class and cases, and a `DefinesSchema` sets its own `description` in `schema()`. A file must
+name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
 unused. Otherwise schema files are checked as operation and tag files are: every export, and
 `api-toolkit:docs:generate`, fails on a file naming no resource schema and on one under the directory of an audience
 that is not configured.

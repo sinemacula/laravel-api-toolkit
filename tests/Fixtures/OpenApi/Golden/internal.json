@@ -4068,6 +4068,7 @@
                 "additionalProperties": false
             },
             "UserStatus": {
+                "title": "User status",
                 "type": "string",
                 "enum": [
                     "active",

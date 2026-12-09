@@ -5,14 +5,17 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Docs;
 
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
+use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 
 /**
- * Collects every enum class the API references across all audiences.
+ * Collects the enum classes each audience's document carries.
  *
  * The registry fills only while a document is assembled and resets per
- * audience, so each audience is exported in turn.
+ * audience, so each audience is exported in turn. It also holds the enums of
+ * schemas the document later prunes, so an enum is kept only where its
+ * component survived into the document.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -39,26 +42,41 @@ final readonly class ReferencedEnumCollector
     ) {}
 
     /**
-     * Collect the distinct enum classes referenced across every audience.
+     * Collect the enum classes each configured audience's document carries,
+     * keyed by audience.
      *
-     * @return list<class-string<\UnitEnum>>
+     * @return array<string, list<class-string<\UnitEnum>>>
      */
     public function collect(): array
     {
         $names = $this->audiences->names();
         $names = $names === [] ? [$this->audiences->defaultAudience()] : $names;
 
-        $enums = [];
+        $collected = [];
 
         foreach ($names as $audience) {
-
-            $this->exporter->export($audience);
-
-            foreach ($this->registry->classes() as $class) {
-                $enums[$class] = true;
-            }
+            $collected[$audience] = $this->carriedBy($audience);
         }
 
-        return array_keys($enums);
+        return $collected;
+    }
+
+    /**
+     * List the enum classes whose component the audience's document keeps.
+     *
+     * @param  string  $audience
+     * @return list<class-string<\UnitEnum>>
+     */
+    private function carriedBy(string $audience): array
+    {
+        /** @var array<string, mixed> $schemas */
+        $schemas = $this->exporter->export($audience)->document['components']['schemas'] ?? [];
+        $enums   = [];
+
+        foreach ($this->registry->classes() as $enum) {
+            $enums[SchemaComponentName::fromClass($enum)] = $enum;
+        }
+
+        return array_values(array_intersect_key($enums, $schemas));
     }
 }

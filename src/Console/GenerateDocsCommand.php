@@ -17,8 +17,8 @@ use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
 /**
  * Artisan command to generate the reference documentation sections.
  *
- * The query surface reference discloses as much as a resource's schema, so it
- * is written per audience; the other sections are shared.
+ * The enum and query surface references disclose what an audience's document
+ * carries, so they are written per audience; the error catalogue is shared.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -28,7 +28,7 @@ final class GenerateDocsCommand extends Command
     /** @var string The generated error catalogue filename */
     private const string ERROR_FILE = '40-error-catalogue.md';
 
-    /** @var string The generated enum reference filename */
+    /** @var string The generated enum reference filename, written per audience */
     private const string ENUM_FILE = '50-enum-reference.md';
 
     /** @var string The generated query surface reference filename, written per audience */
@@ -71,7 +71,7 @@ final class GenerateDocsCommand extends Command
 
         $files = [
             $directory . '/' . self::ERROR_FILE => $errors->generate($catalogue->getErrorCatalogue()),
-            $directory . '/' . self::ENUM_FILE  => $enums->generate($collector->collect()),
+            ...$this->enumReferences($docs, $enums, $collector),
             ...$this->surfaceReferences($docs, $catalogue, $surface, $surfaces),
         ];
 
@@ -82,6 +82,25 @@ final class GenerateDocsCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Generate one enum reference per audience, keyed by its path.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory  $docs
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\EnumReferenceDocGenerator  $enums
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector  $collector
+     * @return array<string, string>
+     */
+    private function enumReferences(DocsDirectory $docs, EnumReferenceDocGenerator $enums, ReferencedEnumCollector $collector): array
+    {
+        $references = [];
+
+        foreach ($collector->collect() as $audience => $carried) {
+            $references[$docs->audienceRoot($audience) . '/' . self::ENUM_FILE] = $enums->generate($carried);
+        }
+
+        return $references;
     }
 
     /**
