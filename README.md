@@ -1391,6 +1391,12 @@ above the slowest action, or a retry can run it again. `store` names the cache s
 support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
 eventually consistent, a retry can miss a response just kept and run again.
 
+Set `encrypt` when a response carries a value shown once, such as a new API key: each kept entry, its status, headers,
+body and request fingerprint, is encrypted with the application's encrypter. A retry decrypts it with `app.key` or any
+of `app.previous_keys`, so keep a rotated key there for at least `ttl` after the last process using it stops; an entry
+no key decrypts answers its retries with a `500` rather than run the action again. Entries kept before the setting
+changed stay readable. With `encrypt` on and no valid application key, the configuration is refused at boot.
+
 When one sign-in can act as several principals or in several tenants, bind `ResolvesIdempotencyContext` so a key sent as
 one is never replayed to another. It runs after the route's authentication and returns a list of strings, integers or
 nulls naming what the request acts as; any other value is a server fault. Read the values from the context the action
