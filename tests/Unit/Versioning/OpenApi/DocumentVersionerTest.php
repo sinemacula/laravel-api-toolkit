@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathForm;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
@@ -258,8 +259,8 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Test that the info names the version and its lifecycle, and every
-     * published version is listed newest first with its lifecycle and the
-     * changes it introduced, whatever the date.
+     * published version is listed newest first with its lifecycle and the notes
+     * of the changes it introduced, whatever the date.
      *
      * @return void
      */
@@ -270,7 +271,7 @@ final class DocumentVersionerTest extends TestCase
             $this->documented('/reports/legacy', static fn (): string => 'legacy', 'reports.legacy'),
         ];
         $unversioned = ['info' => ['title' => 'Example API', 'version' => '1.0.0'], 'components' => ['schemas' => []]];
-        $describe    = fn (): array => $this->versioner('2026-01-01')->describe($unversioned, $routes);
+        $describe    = fn (): array => $this->versioner('2026-01-01')->describe($unversioned, new DocumentedRoutes(['public' => $routes], false), 'public');
 
         Carbon::setTestNow(Carbon::parse('2025-01-01', 'UTC'));
 
@@ -284,15 +285,27 @@ final class DocumentVersionerTest extends TestCase
         ], $document['info']);
         self::assertSame([
             ['version' => '2028-01-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => null, 'changes' => [
-                ['description' => 'The user name field is renamed to full_name.'],
+                ['kind' => 'breaking', 'title' => 'The user name field is renamed to full_name.', 'description' => null, 'endpoints' => [], 'migration' => null],
             ]],
             ['version' => '2027-01-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => 'https://example.com/2027', 'changes' => [
-                ['description' => 'The user full_name field is renamed to name wherever a user is rendered.'],
-                ['description' => 'The user full_name field is renamed to name.'],
+                [
+                    'kind'        => 'changed',
+                    'title'       => 'The user full_name field is renamed to name wherever a user is rendered.',
+                    'description' => null,
+                    'endpoints'   => ['GET /users'],
+                    'migration'   => null,
+                ],
+                ['kind' => 'breaking', 'title' => 'The user full_name field is renamed to name.', 'description' => null, 'endpoints' => ['GET /users'], 'migration' => null],
             ]],
             ['version' => '2026-06-01', 'deprecated_at' => null, 'sunset_at' => null, 'retired' => false, 'guide' => null, 'changes' => [
-                ['description' => 'The legacy report operations are removed.'],
-                ['description' => 'A change scripted by the test.'],
+                [
+                    'kind'        => 'breaking',
+                    'title'       => 'The legacy report operations are removed.',
+                    'description' => 'Reports are read through the `/reports` endpoint.',
+                    'endpoints'   => ['GET /reports/legacy'],
+                    'migration'   => ['before' => '`GET /reports/legacy`', 'after' => '`GET /reports`'],
+                ],
+                ['kind' => 'breaking', 'title' => 'A change scripted by the test.', 'description' => null, 'endpoints' => [], 'migration' => null],
             ]],
             [
                 'version'       => '2026-01-01',
@@ -308,12 +321,72 @@ final class DocumentVersionerTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2029-01-01', 'UTC'));
 
         self::assertSame($document, $describe());
-        self::assertSame(['version' => '2027-01-01'], $this->versioner('2027-01-01')->describe([], [])['info']);
+        self::assertSame(['version' => '2027-01-01'], $this->versioner('2027-01-01')->describe([], new DocumentedRoutes([], false), 'public')['info']);
+    }
+
+    /**
+     * Test that a change's endpoints are the paths and verbs of the audience's
+     * operations it names, once each and whether or not the version serves
+     * them, leaving out names the audience does not document.
+     *
+     * @return void
+     */
+    public function testEndpointsAreTheAudienceRoutesTheChangeNames(): void
+    {
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(endpointNames: [
+            'users.update',
+            'users.update',
+            'posts.show',
+            TestingController::class . '@legacy',
+            'admin.users',
+            'users.missing',
+        ]));
+
+        $show   = (new Route(['GET'], '/posts/{post?}', static fn (): string => 'post'))->name('posts.show');
+        $update = (new Route(['PUT', 'PATCH'], '/users/{user}', static fn (): string => 'updated'))->name('users.update');
+        $notes  = $this->notes([
+            'public' => [
+                self::form($update, '/users/{user}', ['put', 'patch']),
+                self::form($show, '/posts/{post}'),
+                self::form($show, '/posts', full: false),
+                $this->documented('/reports/archive', [TestingController::class, 'legacy']),
+            ],
+            'admin' => [$this->documented('/admin/users', static fn (): string => 'users', 'admin.users')],
+        ])[2];
+
+        self::assertSame(['GET /reports/archive'], $notes[0]['endpoints']);
+        self::assertSame(['PUT /users/{user}', 'PATCH /users/{user}', 'GET /posts/{post}', 'GET /posts', 'GET /reports/archive'], $notes[1]['endpoints']);
+    }
+
+    /**
+     * Test that a path and verb an optional parameter's shorter form shares
+     * with another route is an endpoint of the route owning it alone.
+     *
+     * @return void
+     */
+    public function testShadowedFormIsNotAnEndpointOfItsRoute(): void
+    {
+        $show   = (new Route(['GET'], '/posts/{post?}', static fn (): string => 'post'))->name('posts.show');
+        $routes = ['public' => [
+            self::form($show, '/posts/{post}'),
+            self::form($show, '/posts', full: false),
+            $this->documented('/posts', static fn (): string => 'posts', 'posts.index'),
+        ]];
+
+        $endpoints = function (string $name) use ($routes): mixed {
+            $this->app?->instance(ScriptedChange::class, new ScriptedChange(endpointNames: [$name]));
+
+            return $this->notes($routes)[2][0]['endpoints'];
+        };
+
+        self::assertSame(['GET /posts/{post}'], $endpoints('posts.show'));
+        self::assertSame(['GET /posts'], $endpoints('posts.index'));
     }
 
     /**
      * Test that a version lists only the changes concerning the audience: those
-     * naming nothing, an operation it documents, or a resource it holds.
+     * naming nothing, an operation or endpoint it documents, or a resource it
+     * holds.
      *
      * @return void
      */
@@ -331,25 +404,48 @@ final class DocumentVersionerTest extends TestCase
         self::assertSame([$staged, ['The user full_name field is renamed to name.'], $scripts, [], []], $this->listedChanges([$index], []));
         self::assertSame([$staged, [$rendered], $scripts, [], []], $this->listedChanges([], ['FilterableUser' => []]));
         self::assertSame([$staged, [], ['The legacy report operations are removed.', ...$scripts], [], []], $this->listedChanges([$archive], ['Post' => []]));
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(endpointNames: ['users.missing', 'users.index']));
+
+        self::assertSame($scripts, $this->listedChanges([$index], [])[2]);
+        self::assertSame([], $this->listedChanges([], [])[2]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(['users.index'], endpointNames: []));
+
+        self::assertSame($scripts, $this->listedChanges([$index], [])[2]);
+        self::assertSame([], $this->listedChanges([], [])[2]);
     }
 
     /**
-     * List the descriptions of the changes each published version lists, newest
-     * first, for an audience documenting the routes and schemas.
+     * List the titles of the changes each published version lists, newest
+     * first, for the public audience documenting the routes and schemas.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
      * @param  array<string, mixed>  $schemas
-     * @return list<array<array-key, string>>
+     * @return list<list<mixed>>
      */
     private function listedChanges(array $routes, array $schemas): array
     {
-        /** @var list<array{changes: array<array-key, array{description: string}>}> $versions */
-        $versions = $this->versioner('2026-01-01')->describe(['components' => ['schemas' => $schemas]], $routes)['x-api-versions'];
-
         return array_map(
-            static fn (array $version): array => array_map(static fn (array $change): string => $change['description'], $version['changes']),
-            $versions,
+            static fn (array $notes): array => array_column($notes, 'title'),
+            $this->notes(['public' => $routes], $schemas),
         );
+    }
+
+    /**
+     * List the notes of the changes each published version lists, newest first,
+     * for the public audience among the audiences' routes.
+     *
+     * @param  array<string, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $routes
+     * @param  array<string, mixed>  $schemas
+     * @return list<list<array<string, mixed>>>
+     */
+    private function notes(array $routes, array $schemas = []): array
+    {
+        /** @var list<array{changes: list<array<string, mixed>>}> $versions */
+        $versions = $this->versioner('2027-01-01')->describe(['components' => ['schemas' => $schemas]], new DocumentedRoutes($routes, false), 'public')['x-api-versions'];
+
+        return array_column($versions, 'changes');
     }
 
     /**
@@ -413,7 +509,21 @@ final class DocumentVersionerTest extends TestCase
             $route->name($name);
         }
 
-        return new DocumentedRoute($route, null, '', new RoutePathForm($path, [], [], true), ['get'], null, 'Users', [], null, false, $path, null);
+        return self::form($route, $path);
+    }
+
+    /**
+     * Build one documented path form of a route.
+     *
+     * @param  \Illuminate\Routing\Route  $route
+     * @param  string  $path
+     * @param  non-empty-list<string>  $verbs
+     * @param  bool  $full
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
+     */
+    private static function form(Route $route, string $path, array $verbs = ['get'], bool $full = true): DocumentedRoute
+    {
+        return new DocumentedRoute($route, null, '', new RoutePathForm($path, [], [], $full), $verbs, null, 'Users', [], null, false, $path, null);
     }
 
     /**

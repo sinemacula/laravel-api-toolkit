@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use SineMacula\ApiToolkit\Versioning\Enums\ChangeKind;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedResponse;
@@ -28,6 +29,68 @@ use Tests\Fixtures\Versioning\RenameUserName;
 #[CoversClass(VersionChange::class)]
 final class VersionChangeTest extends TestCase
 {
+    /**
+     * Test that a change is a breaking change with neither description nor
+     * migration unless it says otherwise.
+     *
+     * @return void
+     */
+    public function testChangeIsABreakingNoteByDefault(): void
+    {
+        $change = new RenameUserName;
+
+        self::assertSame(ChangeKind::BREAKING, $change->kind());
+        self::assertNull($change->description());
+        self::assertNull($change->migration());
+    }
+
+    /**
+     * Test that a change's note names, once each, the operations it upgrades,
+     * downgrades or removes, but not every operation.
+     *
+     * @return void
+     */
+    public function testChangeListsTheOperationsItNamesAsItsEndpoints(): void
+    {
+        $change = new class extends VersionChange {
+            /**
+             * Summarise the change in one line.
+             *
+             * @return string
+             */
+            #[\Override]
+            public function title(): string
+            {
+                return 'Reports move.';
+            }
+
+            /**
+             * List the operations the change reshapes.
+             *
+             * @return list<string>
+             */
+            #[\Override]
+            public function operations(): array
+            {
+                return ['reports.index', self::EVERY_OPERATION, 'reports.show'];
+            }
+
+            /**
+             * List the operations the change removes.
+             *
+             * @return list<string>
+             */
+            #[\Override]
+            public function removesOperations(): array
+            {
+                return ['reports.show', 'reports.legacy'];
+            }
+        };
+
+        self::assertSame(['reports.index', 'reports.show', 'reports.legacy'], $change->endpoints());
+        self::assertSame([], (new RenameUserName)->endpoints());
+    }
+
     /**
      * Test that a change removes no operation unless it lists one.
      *

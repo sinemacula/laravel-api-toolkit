@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Fixtures\Versioning;
 
+use SineMacula\ApiToolkit\Versioning\Enums\ChangeKind;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedError;
 use SineMacula\ApiToolkit\Versioning\Http\VersionedRequest;
 use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
@@ -22,14 +23,25 @@ use Tests\Fixtures\Resources\FilterableUserResource;
 final class DowngradeUserFullName extends VersionChange
 {
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'The user full_name field is renamed to name wherever a user is rendered.';
+    }
+
+    /**
+     * Return the kind of change.
+     *
+     * @return \SineMacula\ApiToolkit\Versioning\Enums\ChangeKind
+     */
+    #[\Override]
+    public function kind(): ChangeKind
+    {
+        return ChangeKind::CHANGED;
     }
 
     /**

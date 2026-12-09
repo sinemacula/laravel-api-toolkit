@@ -2187,10 +2187,25 @@
             "guide": null,
             "changes": [
                 {
-                    "description": "The user full_name field is renamed to name wherever a user is rendered."
+                    "kind": "changed",
+                    "title": "The user full_name field is renamed to name wherever a user is rendered.",
+                    "description": null,
+                    "endpoints": [
+                        "POST /users"
+                    ],
+                    "migration": null
                 },
                 {
-                    "description": "The legacy report operations are removed."
+                    "kind": "breaking",
+                    "title": "The legacy report operations are removed.",
+                    "description": "Reports are read through the `/reports` endpoint.",
+                    "endpoints": [
+                        "GET /reports/legacy"
+                    ],
+                    "migration": {
+                        "before": "`GET /reports/legacy`",
+                        "after": "`GET /reports`"
+                    }
                 }
             ]
         },

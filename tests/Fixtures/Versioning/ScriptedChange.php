@@ -27,6 +27,7 @@ final class ScriptedChange extends VersionChange
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\Http\VersionedResponse): void)|null  $onResponse
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\Http\VersionedError): void)|null  $onError
      * @param  (\Closure(\SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument): void)|null  $onDocument
+     * @param  list<string>|null  $endpointNames
      */
     public function __construct(
 
@@ -47,15 +48,18 @@ final class ScriptedChange extends VersionChange
 
         /** The document hook */
         private readonly ?\Closure $onDocument = null,
+
+        /** The operations the change's note names, if not those it names */
+        private readonly ?array $endpointNames = null,
     ) {}
 
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'A change scripted by the test.';
     }
@@ -80,6 +84,17 @@ final class ScriptedChange extends VersionChange
     public function schemas(): array
     {
         return $this->schemaClasses;
+    }
+
+    /**
+     * List the operations the change's note names.
+     *
+     * @return list<string>
+     */
+    #[\Override]
+    public function endpoints(): array
+    {
+        return $this->endpointNames ?? parent::endpoints();
     }
 
     /**
