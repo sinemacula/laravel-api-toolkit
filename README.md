@@ -1041,8 +1041,10 @@ lock turns a race into a busy error.
 
 The export documents the `ETag` on the show, store and update responses of a versioned resource when the action keeps
 its resource response, a required `If-Match` on the `PUT`, `PATCH` and `DELETE` operations behind `RequireIfMatch`, and
-an optional one where such an operation documents a `412`. Behind `idempotent` it documents the `Idempotency-Key`
-parameter, required behind `idempotent:required`, and `Idempotent-Replayed` on the success responses.
+an optional one where such an operation documents a `412`. The `If-Match` parameter takes a weak entity tag as its
+example, and its `pattern` admits what the toolkit reads: `*` or a comma-separated list of entity tags, weak or strong.
+Behind `idempotent` the export documents the `Idempotency-Key` parameter, with a UUID as its example, required behind
+`idempotent:required`, and `Idempotent-Replayed` on the success responses.
 
 ### Filter-Operator Registry
 

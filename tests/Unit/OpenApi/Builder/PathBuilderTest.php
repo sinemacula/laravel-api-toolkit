@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
+use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
@@ -24,6 +25,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\PathParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseHeaderCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException;
@@ -2443,6 +2445,30 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
+     * Test that the If-Match schema accepts the wildcard and any list of entity
+     * tags, and refuses every other field.
+     *
+     * @return void
+     */
+    public function testIfMatchSchemaAcceptsExactlyTheFieldsTheServerReads(): void
+    {
+        $this->registerDocumentRoutes(RequireIfMatch::class);
+
+        $schema = $this->headerParametersOf($this->build(), '/documents/{document}', 'put')[0]['schema'] ?? null;
+
+        self::assertIsArray($schema);
+
+        $schemas = SchemaDocument::of(['components' => ['schemas' => ['IfMatch' => $schema]]]);
+        $valid   = ['*', ' * ', "\t*\t", '"a"', 'W/"a"', '"a", W/"b"', "\t, \"a\" ,\t,", '""', '"😀"', '"foo,*,bar"'];
+        $invalid = ['', ' , ,', 'a', 'W/a', '"a', '"a"b', '*, "a"', '**', 'w/"a"', '"a" "b"', '"a b"', "\"a\"\n", "*\n"];
+
+        self::assertSame($valid, array_values(array_filter(
+            [...$valid, ...$invalid],
+            static fn (string $field): bool => $schemas->mismatch($field, '/components/schemas/IfMatch') === null,
+        )));
+    }
+
+    /**
      * Test that the single-resource responses of a versioned model reference
      * the entity-tag header, and those of another model do not.
      *
@@ -2611,7 +2637,8 @@ final class PathBuilderTest extends TestCase
             'in'          => 'header',
             'description' => 'The entity tag of the resource as last read. The write is refused with a 412 when the resource has changed since.',
             'required'    => $required,
-            'schema'      => ['type' => 'string'],
+            'schema'      => ['type' => 'string', 'pattern' => IfMatch::FIELD_PATTERN],
+            'example'     => 'W/"3f786850e387550fdab836ed7e6dc881de23001b"',
         ];
     }
 
@@ -2629,6 +2656,7 @@ final class PathBuilderTest extends TestCase
             'description' => 'A unique key making the request safe to retry. A retry with the same key and request is answered with the first response, without running again.',
             'required'    => $required,
             'schema'      => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255, 'pattern' => '^[ -~]+$'],
+            'example'     => '123e4567-e89b-42d3-a456-426614174000',
         ];
     }
 
