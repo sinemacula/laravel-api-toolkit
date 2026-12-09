@@ -326,18 +326,19 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Test that a change's endpoints are the paths and verbs of the audience's
-     * operations it names, once each and whether or not the version serves
-     * them, leaving out names the audience does not document.
+     * operations it names, in the order it names them, once each and whether or
+     * not the version serves them, leaving out names the audience does not
+     * document.
      *
      * @return void
      */
     public function testEndpointsAreTheAudienceRoutesTheChangeNames(): void
     {
         $this->app?->instance(ScriptedChange::class, new ScriptedChange(endpointNames: [
+            TestingController::class . '@legacy',
             'users.update',
             'users.update',
             'posts.show',
-            TestingController::class . '@legacy',
             'admin.users',
             'users.missing',
         ]));
@@ -355,7 +356,7 @@ final class DocumentVersionerTest extends TestCase
         ])[2];
 
         self::assertSame(['GET /reports/archive'], $notes[0]['endpoints']);
-        self::assertSame(['PUT /users/{user}', 'PATCH /users/{user}', 'GET /posts/{post}', 'GET /posts', 'GET /reports/archive'], $notes[1]['endpoints']);
+        self::assertSame(['GET /reports/archive', 'PUT /users/{user}', 'PATCH /users/{user}', 'GET /posts/{post}', 'GET /posts'], $notes[1]['endpoints']);
     }
 
     /**

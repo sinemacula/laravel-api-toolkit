@@ -1490,10 +1490,10 @@ final class RemoveLegacyExport extends VersionChange
 }
 ```
 
-A change's note has a `title`, a `kind()` (`ChangeKind::BREAKING` unless it returns `NEW`, `CHANGED`, `FIXED` or
-`DEPRECATED`), an optional Markdown `description()` and a `migration()` showing a call before and after the change.
-`endpoints()` names the operations the note lists, by route name or `Controller@action`, by default every one the change
-upgrades, downgrades or removes; each is documented as `METHOD /path`, the route's current path, for the audience's own
+A change's note has a `title()`, a `kind()` (`ChangeKind::BREAKING` unless it returns `NEW`, `CHANGED`, `FIXED` or
+`DEPRECATED`), and optionally a Markdown `description()` and a `migration()` showing a call before and after the change.
+`endpoints()` names the operations the note lists, by route name or `Controller@action`, by default those `operations()`
+and `removesOperations()` name; each is documented as `METHOD /path`, the route's current path, for the audience's own
 routes only, and a name matching no route is dropped. A change without hooks only documents itself, such as a new
 endpoint or a fix.
 

@@ -45,8 +45,8 @@ final class VersionChangeTest extends TestCase
     }
 
     /**
-     * Test that a change's note names, once each, the operations it upgrades,
-     * downgrades or removes, but not every operation.
+     * Test that a change's note names, once each, the operations its
+     * operations() and removesOperations() name, but not every operation.
      *
      * @return void
      */

@@ -54,7 +54,7 @@ abstract class VersionChange
 
     /**
      * List the operations, by route name or Controller@action, the change's
-     * note names: by default every one it upgrades, downgrades or removes.
+     * note names, by default those of operations() and removesOperations().
      *
      * @return list<string>
      */
