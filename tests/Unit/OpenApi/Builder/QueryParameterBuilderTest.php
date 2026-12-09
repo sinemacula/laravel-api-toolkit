@@ -167,7 +167,7 @@ final class QueryParameterBuilderTest extends TestCase
     public function testFieldsDescriptionNamesTheTypeKeysValuesAndDefaultFields(): void
     {
         self::assertSame(
-            'Sparse fieldsets keyed by resource _type, e.g. fields[users]=id,name. Each value is a comma-separated '
+            'Sparse fieldsets keyed by resource _type, e.g. fields[user]=id,name. Each value is a comma-separated '
             . 'list of that schema\'s property names, with aggregates selecting its aggregates payload, or :all to '
             . 'select every field. Unknown types and names are rejected. A type with no key selects its schema\'s '
             . 'x-default-fields, unless a parent relation pins its fields. A selected property may still be left out; '
@@ -203,7 +203,7 @@ final class QueryParameterBuilderTest extends TestCase
         self::assertIsString($parameters['Search']['description']);
         self::assertStringContainsString('search=John Smith', $parameters['Search']['description']);
         self::assertSame(
-            'Relation aggregates: request the keys of the resource\'s aggregates object per resource type, e.g. aggregates[users]=posts_count. '
+            'Relation aggregates: request the keys of the resource\'s aggregates object per resource type, e.g. aggregates[user]=posts_count. '
             . 'Requesting any aggregate replaces the defaults of that type. A type\'s aggregates apply wherever it renders, at the root or '
             . 'embedded, when its fields select aggregates, except under a relation whose resource type varies per record. '
             . 'Unknown resource types and names are rejected.',

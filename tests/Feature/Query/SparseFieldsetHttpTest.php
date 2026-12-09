@@ -152,11 +152,11 @@ final class SparseFieldsetHttpTest extends TestCase
         yield 'singular type' => [['fields' => ['user' => 'name']], ['fields.user' => ['The "user" resource type is not known.']]];
         yield 'capitalised type' => [['fields' => ['Users' => 'name']], ['fields.Users' => ['The "Users" resource type is not known.']]];
         yield 'misspelt aggregate' => [['aggregates' => ['users' => 'post']], ['aggregates.users' => ['The "post" aggregate is not declared on the "users" resource type.']]];
-        yield 'flat fields' => [['fields' => 'name'], ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[users]=name.']]];
+        yield 'flat fields' => [['fields' => 'name'], ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[user]=name.']]];
         yield 'listed fields' => [['fields' => ['name']], ['fields.0' => ['The "0" resource type is not known.']]];
         yield 'flat aggregates' => [
             ['aggregates' => 'posts_count'],
-            ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[users]=posts_count.']],
+            ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[user]=posts_count.']],
         ];
         yield 'listed aggregates' => [['aggregates' => ['posts_count']], ['aggregates.0' => ['The "0" resource type is not known.']]];
         yield 'every unknown at once' => [
