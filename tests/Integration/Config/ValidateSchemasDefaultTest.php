@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\ApiServiceProvider;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Exceptions\InvalidSchemaException;
+use Tests\Concerns\InteractsWithNonPublicMembers;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Resources\BrokenResource;
 use Tests\ShippedDefaultsTestCase;
@@ -27,6 +28,8 @@ use Tests\ShippedDefaultsTestCase;
 #[CoversClass(ApiServiceProvider::class)]
 final class ValidateSchemasDefaultTest extends ShippedDefaultsTestCase
 {
+    use InteractsWithNonPublicMembers;
+
     /** @var string The variable that sets boot schema validation */
     private const string VARIABLE = 'API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS';
 
@@ -94,8 +97,8 @@ final class ValidateSchemasDefaultTest extends ShippedDefaultsTestCase
     }
 
     /**
-     * Test that validation the environment turns on fails the boot over an
-     * invalid resource.
+     * Test that validation the environment turns on fails a request boot over
+     * an invalid resource.
      *
      * @return void
      */
@@ -108,6 +111,8 @@ final class ValidateSchemasDefaultTest extends ShippedDefaultsTestCase
         $this->useShippedConfiguration(['APP_ENV' => 'local', self::VARIABLE => null]);
 
         Config::set('api-toolkit.resources.resource_map', [User::class => BrokenResource::class]);
+
+        $this->setProperty($app, 'isRunningInConsole', false);
 
         $this->expectException(InvalidSchemaException::class);
 
