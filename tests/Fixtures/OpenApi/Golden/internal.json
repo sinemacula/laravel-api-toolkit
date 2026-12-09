@@ -4291,6 +4291,7 @@
     "x-tagGroups": [
         {
             "name": "Content",
+            "description": "What readers publish.",
             "tags": [
                 "TaggedArticle",
                 "Post"

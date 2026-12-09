@@ -46,12 +46,15 @@ final class IfMatchTest extends TestCase
     {
         yield 'wildcard' => [['*']];
         yield 'padded wildcard' => [[' * ']];
+        yield 'wildcard between tabs' => [["\t*\t"]];
         yield 'weak tag' => [['W/"%s"']];
         yield 'strong form of the tag' => [['"%s"']];
         yield 'list with spaces' => [['"other" ,  W/"%s" , "another"']];
         yield 'empty list members' => [[', "other",, "%s",']];
         yield 'tag on a later line' => [['"other"', '"%s"']];
         yield 'quoted commas and asterisks in one tag' => [['"foo,*,bar", "%s"']];
+        yield 'tab separators and trailing empty members' => [["\t\"other\",\tW/\"%s\"\t,\t,"]];
+        yield 'tag beside a UTF-8 tag' => [['"é", "%s"']];
     }
 
     /**
@@ -78,11 +81,15 @@ final class IfMatchTest extends TestCase
         yield 'whitespace field' => [['  ']];
         yield 'only separators' => [[' , ,']];
         yield 'other tag' => [['"other"']];
+        yield 'other tags with tab separators' => [["\t\"other\",\tW/\"another\"\t,"]];
+        yield 'other tag beside a UTF-8 tag' => [['"é", "other"']];
         yield 'quoted wildcard' => [['"foo,*,bar"']];
         yield 'wildcard beside a tag' => [['*, "%s"']];
         yield 'wildcard on its own line beside a tag' => [['*', '"%s"']];
         yield 'unquoted member' => [['%s']];
         yield 'unquoted member beside the tag' => [['"%s", other']];
+        yield 'weak prefix without quotes' => [['W/%s']];
+        yield 'space inside a member beside the tag' => [['"a b", "%s"']];
         yield 'unterminated quote' => [['"%s']];
         yield 'tags without a separator' => [['"other""%s"']];
         yield 'lowercase weak prefix' => [['w/"%s"']];

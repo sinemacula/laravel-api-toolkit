@@ -9,6 +9,7 @@ use SineMacula\ApiToolkit\Contracts\Versioned;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\PreconditionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
+use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
@@ -42,6 +43,9 @@ final readonly class PathBuilder
 
     /** The lowercased HTTP verbs that carry a documented request body */
     private const array BODY_VERBS = ['post', 'put', 'patch'];
+
+    /** The example If-Match field, a weak entity tag of the shape the toolkit sends */
+    private const string IF_MATCH_EXAMPLE = 'W/"3f786850e387550fdab836ed7e6dc881de23001b"';
 
     /** @var \SineMacula\ApiToolkit\OpenApi\Builder\DomainServerBuilder */
     private DomainServerBuilder $domainServers;
@@ -394,7 +398,8 @@ final readonly class PathBuilder
             'in'          => 'header',
             'description' => 'The entity tag of the resource as last read. The write is refused with a 412 when the resource has changed since.',
             'required'    => $required,
-            'schema'      => ['type' => 'string'],
+            'schema'      => ['type' => 'string', 'pattern' => IfMatch::FIELD_PATTERN],
+            'example'     => self::IF_MATCH_EXAMPLE,
         ]];
     }
 
