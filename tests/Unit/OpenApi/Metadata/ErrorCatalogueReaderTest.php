@@ -145,19 +145,29 @@ final class ErrorCatalogueReaderTest extends TestCase
     }
 
     /**
-     * Test that HTTP_ERROR has a null title.
+     * Provide the method-not-allowed and generic HTTP error codes with their
+     * titles.
      *
+     * @return iterable<string, array{0: \SineMacula\ApiToolkit\Enums\ErrorCode, 1: string}>
+     */
+    public static function titledCodeProvider(): iterable
+    {
+        yield 'NOT_ALLOWED' => [ErrorCode::NOT_ALLOWED, 'Method Not Allowed'];
+        yield 'HTTP_ERROR' => [ErrorCode::HTTP_ERROR, 'HTTP Error'];
+    }
+
+    /**
+     * Test that the method-not-allowed and generic HTTP error codes carry their
+     * titles.
+     *
+     * @param  \SineMacula\ApiToolkit\Enums\ErrorCode  $errorCode
+     * @param  string  $title
      * @return void
      */
-    public function testHttpErrorCodeHasNullTitle(): void
+    #[DataProvider('titledCodeProvider')]
+    public function testMethodNotAllowedAndGenericHttpErrorCodesCarryTheirTitles(ErrorCode $errorCode, string $title): void
     {
-        $reader      = $this->reader();
-        $descriptors = $reader->read();
-
-        $descriptor = $this->findDescriptor($descriptors, ErrorCode::HTTP_ERROR->getCode());
-
-        self::assertNotNull($descriptor);
-        self::assertNull($descriptor->title);
+        self::assertSame($title, $this->findDescriptor($this->reader()->read(), $errorCode->getCode())?->title);
     }
 
     /**

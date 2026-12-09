@@ -270,8 +270,6 @@ final class ErrorCatalogueReader
     /**
      * Resolve the title string for the given integer error code.
      *
-     * HTTP_ERROR has no title; it is derived from the status phrase at runtime.
-     *
      * @param  int  $code
      * @return string|null
      */

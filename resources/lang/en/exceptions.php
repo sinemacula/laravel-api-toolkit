@@ -34,7 +34,7 @@ return [
     ],
 
     ErrorCode::NOT_ALLOWED->getCode() => [
-        'title'  => 'Not Allowed',
+        'title'  => 'Method Not Allowed',
         'detail' => 'This request is not permitted',
     ],
 
@@ -78,8 +78,9 @@ return [
         'detail' => 'The service is temporarily unavailable, please try again a little later',
     ],
 
-    // No title: the handler derives it from the runtime HTTP status
+    // The catalogue name; HttpException renders its status title instead
     ErrorCode::HTTP_ERROR->getCode() => [
+        'title'  => 'HTTP Error',
         'detail' => 'The request could not be completed',
     ],
 
