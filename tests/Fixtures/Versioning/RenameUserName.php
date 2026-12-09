@@ -15,12 +15,12 @@ use SineMacula\ApiToolkit\Versioning\VersionChange;
 final class RenameUserName extends VersionChange
 {
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'The user name field is renamed to full_name.';
     }

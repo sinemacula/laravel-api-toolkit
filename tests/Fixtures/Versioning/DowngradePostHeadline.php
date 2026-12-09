@@ -22,12 +22,12 @@ use Tests\Fixtures\Resources\PostResource;
 final class DowngradePostHeadline extends VersionChange
 {
     /**
-     * Describe the change for the clients it breaks.
+     * Summarise the change in one line.
      *
      * @return string
      */
     #[\Override]
-    public function description(): string
+    public function title(): string
     {
         return 'Posts have a title, users no summary, pages a meta envelope and errors an integer code.';
     }

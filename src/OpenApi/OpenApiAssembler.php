@@ -149,8 +149,9 @@ final readonly class OpenApiAssembler
      * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
      * given API version, if any.
      *
-     * The description, tag, schema and example files of every exported audience
-     * are audited, so a file describing nothing fails every export.
+     * The description, tag, tag group, schema and example files of every
+     * exported audience are audited, so a file describing nothing fails every
+     * export.
      *
      * @param  string|null  $audience
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
@@ -206,7 +207,7 @@ final readonly class OpenApiAssembler
             $operations = (new DocumentedRoutes([$audience => $served], $routes->operationIdsEnabled))->operations($audience);
 
             $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
-            $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes->in($audience));
+            $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
         $document['paths'] = self::orderPaths($document['paths']);
@@ -440,7 +441,7 @@ final readonly class OpenApiAssembler
         /** @var list<array{name: string}> $tags */
         $tags = $document['tags'] ?? [];
 
-        /** @var list<array{name: string, tags: list<string>}> $groups */
+        /** @var list<array{name: string, description?: string, tags: list<string>}> $groups */
         $groups = $document['x-tagGroups'] ?? [];
         $groups = array_map(static fn (array $group): array => [...$group, 'tags' => array_values(array_intersect($group['tags'], $used))], $groups);
 
