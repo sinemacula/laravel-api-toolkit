@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\Exceptions\GoneException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
 use Tests\Concerns\AssertsRefusedSettings;
+use Tests\Concerns\UsesEncryptionKeys;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Support\SettingCases;
@@ -29,7 +30,7 @@ use Tests\TestCase;
 #[CoversClass(ToolkitConfigValidator::class)]
 final class ToolkitConfigValidatorTest extends TestCase
 {
-    use AssertsRefusedSettings;
+    use AssertsRefusedSettings, UsesEncryptionKeys;
 
     /**
      * Provide every setting with a value it refuses and the message the refusal
@@ -325,6 +326,61 @@ final class ToolkitConfigValidatorTest extends TestCase
         Config::set('api-toolkit.idempotency.store', 'array');
         Config::set('api-toolkit.resources.paths', [__DIR__]);
         Config::set('api-toolkit.resources.resource_map', [User::class => UserResource::class]);
+
+        ToolkitConfigValidator::validate();
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * Provide application encryption settings no response can be encrypted
+     * under.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function unusableEncryptionProvider(): iterable
+    {
+        $key = self::encryptionKey('a');
+
+        yield 'no key' => [['app.key' => '']];
+        yield 'a key of the wrong length' => [['app.key' => 'base64:' . base64_encode('short')]];
+        yield 'an unsupported cipher' => [['app.key' => $key, 'app.cipher' => 'AES-512-CBC']];
+        yield 'a previous key of the wrong length' => [['app.key' => $key, 'app.previous_keys' => ['short']]];
+    }
+
+    /**
+     * Test that encrypting idempotent responses is refused without a valid
+     * application key.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return void
+     */
+    #[DataProvider('unusableEncryptionProvider')]
+    public function testEncryptionIsRefusedWithoutAValidKey(array $settings): void
+    {
+        Config::set($settings);
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $this->forgetEncrypter();
+
+        $this->assertValidationFails('The api-toolkit.idempotency.encrypt setting must be false while the application has no valid encryption key; [true] given.');
+    }
+
+    /**
+     * Test that encryption passes with a valid key, and no key is needed while
+     * it is off.
+     *
+     * @return void
+     */
+    public function testEncryptionNeedsAKeyOnlyWhileOn(): void
+    {
+        Config::set('app.key', '');
+
+        ToolkitConfigValidator::validate();
+
+        $this->useEncryptionKey('a');
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
 
         ToolkitConfigValidator::validate();
 

@@ -574,6 +574,8 @@ return [
     |
     | `replayed_headers` lists the response headers stored and replayed beside
     | Content-Type, which always is. Set-Cookie is refused.
+    |
+    | `encrypt` encrypts each stored response with the application's encrypter.
     */
 
     'idempotency' => [
@@ -585,6 +587,8 @@ return [
         'lock_timeout' => env('API_TOOLKIT_IDEMPOTENCY_LOCK_TIMEOUT', 60),
 
         'replayed_headers' => ['Location', 'ETag'],
+
+        'encrypt' => env('API_TOOLKIT_IDEMPOTENCY_ENCRYPT', false),
 
     ],
 

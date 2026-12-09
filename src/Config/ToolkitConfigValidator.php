@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Config;
 
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Support\Facades\Config;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
@@ -113,8 +115,8 @@ final class ToolkitConfigValidator
     }
 
     /**
-     * List the reads of the idempotency settings, but for the store, which its
-     * own check reads.
+     * List the reads of the idempotency settings, but for the store and the
+     * encryption, which their own checks read.
      *
      * @return list<callable(): mixed>
      */
@@ -171,6 +173,7 @@ final class ToolkitConfigValidator
             self::checkThrottleClass(...),
             self::checkVersioningFallback(...),
             self::checkIdempotencyStore(...),
+            self::checkIdempotencyEncryption(...),
         ];
     }
 
@@ -307,6 +310,29 @@ final class ToolkitConfigValidator
 
         if ($store !== null && !Config::has('cache.stores.' . $store)) {
             throw InvalidConfigurationException::mustBe(ToolkitConfig::key('idempotency.store'), 'a store declared in cache.stores, or null', $store);
+        }
+    }
+
+    /**
+     * Check that the application can encrypt the idempotent responses it is set
+     * to encrypt.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     *
+     * @SuppressWarnings("php:S1144")
+     */
+    private static function checkIdempotencyEncryption(): void
+    {
+        if (!HttpSettings::shouldEncryptIdempotentResponses()) {
+            return;
+        }
+
+        try {
+            Container::getInstance()->make(StringEncrypter::class)->encryptString('');
+        } catch (\RuntimeException) {
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('idempotency.encrypt'), 'false while the application has no valid encryption key', true);
         }
     }
 
