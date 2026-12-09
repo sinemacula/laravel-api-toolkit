@@ -98,6 +98,7 @@ final class IdempotencyBuilderTest extends TestCase
             'description' => 'A unique key making the request safe to retry. A retry with the same key and request is answered with the first response, without running again.',
             'required'    => $required,
             'schema'      => ['type' => 'string', 'minLength' => 1, 'maxLength' => 255, 'pattern' => '^[ -~]+$'],
+            'example'     => '123e4567-e89b-42d3-a456-426614174000',
         ];
     }
 

@@ -42,10 +42,13 @@ final class ExampleValidatorTest extends TestCase
                     'schema'   => ['$ref' => '#/components/schemas/Error404'],
                     'examples' => ['Error404' => ['$ref' => '#/components/examples/Error404']],
                 ]]],
+            ]]], '/users/{user}' => ['put' => ['parameters' => [
+                ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string', 'pattern' => '^W/'], 'example' => 'W/"a"'],
             ]]]],
             'components' => [
-                'schemas'  => ['Error404' => ['type' => 'object', 'required' => ['error']]],
-                'examples' => ['Error404' => ['value' => ['error' => ['schema' => ['type' => 'string', 'examples' => [1]]]]]],
+                'schemas'    => ['Error404' => ['type' => 'object', 'required' => ['error']]],
+                'examples'   => ['Error404' => ['value' => ['error' => ['schema' => ['type' => 'string', 'examples' => [1]]]]]],
+                'parameters' => ['Page' => ['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer'], 'examples' => ['first' => ['value' => 1]]]],
             ],
         ];
 
@@ -158,6 +161,20 @@ final class ExampleValidatorTest extends TestCase
         yield 'component parameter schema example' => [
             ['components' => ['parameters' => ['Page' => ['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer', 'examples' => ['first']]]]]],
             'The schema example [0] for #/components/parameters/Page/schema in the [public] audience does not match its schema'
+            . ' at the root: The data (string) must match the type: integer',
+        ];
+
+        yield 'parameter example' => [
+            ['paths' => ['/documents/{document}' => ['put' => ['parameters' => [
+                ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string', 'pattern' => '^W/'], 'example' => '"a"'],
+            ]]]]],
+            'The declared example [example] for PUT /documents/{document} header parameter If-Match in the [public] audience does not match its schema'
+            . ' at the root: The string should match pattern: ^W/',
+        ];
+
+        yield 'component parameter example' => [
+            ['components' => ['parameters' => ['Page' => ['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer'], 'examples' => ['first' => ['value' => 'first']]]]]],
+            'The declared example [first] for #/components/parameters/Page in the [public] audience does not match its schema'
             . ' at the root: The data (string) must match the type: integer',
         ];
 
