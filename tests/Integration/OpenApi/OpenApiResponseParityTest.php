@@ -237,9 +237,10 @@ final class OpenApiResponseParityTest extends TestCase
     }
 
     /**
-     * Test that a conditional write documents the entity tag it answers as a
-     * valid If-Match field, accepts that tag beside the documented key, and
-     * refuses it once stale.
+     * Test that the documented If-Match schema accepts the entity tag the
+     * resource answers and refuses it unquoted, as the write does, and that the
+     * write accepts the tag beside the documented key and refuses it once
+     * stale.
      *
      * @return void
      */
@@ -260,7 +261,16 @@ final class OpenApiResponseParityTest extends TestCase
 
         self::assertIsInt($ifMatch);
         self::assertIsInt($key);
-        self::assertTrue($this->validateAgainstExported($document, $pointer . '/' . $ifMatch . '/schema', $current)->isValid());
+
+        $schema   = $pointer . '/' . $ifMatch . '/schema';
+        $unquoted = trim(substr($current, 2), '"');
+
+        self::assertTrue($this->validateAgainstExported($document, $schema, $current)->isValid());
+        self::assertFalse($this->validateAgainstExported($document, $schema, $unquoted)->isValid());
+
+        $this->putJson($uri, ['title' => 'Unquoted'], ['If-Match' => $unquoted, 'Idempotency-Key' => 'retry-1'])
+            ->assertStatus(412)
+            ->assertJsonPath('error.code', 10114);
 
         $this->putJson($uri, ['title' => 'Revised'], ['If-Match' => $current, 'Idempotency-Key' => $parameters[$key]['example']])
             ->assertOk()
