@@ -161,7 +161,7 @@ final class QueryParameterValidatorTest extends TestCase
     #[DataProvider('unkeyedSelectionProvider')]
     public function testUnkeyedSelectionIsRefusedOnTheParameter(string $parameter, mixed $value): void
     {
-        $example = $parameter === 'fields' ? 'fields[users]=name' : 'aggregates[users]=posts_count';
+        $example = $parameter === 'fields' ? 'fields[user]=name' : 'aggregates[user]=posts_count';
 
         try {
             $this->validator->validate([$parameter => $value]);
