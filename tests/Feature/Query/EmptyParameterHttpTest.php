@@ -74,8 +74,8 @@ final class EmptyParameterHttpTest extends TestCase
      */
     public static function nullParameterProvider(): iterable
     {
-        yield 'fields' => ['fields', ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[users]=name.']]];
-        yield 'aggregates' => ['aggregates', ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[users]=posts_count.']]];
+        yield 'fields' => ['fields', ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[user]=name.']]];
+        yield 'aggregates' => ['aggregates', ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[user]=posts_count.']]];
         yield 'filters' => ['filters', ['filters' => ['The filters field must be a valid JSON string.']]];
         yield 'search' => ['search', ['search' => ['The search field must be a string.']]];
         yield 'order' => ['order', ['order' => ['The order field must be a string.']]];
@@ -172,8 +172,8 @@ final class EmptyParameterHttpTest extends TestCase
      */
     public static function emptyStringParameterProvider(): iterable
     {
-        yield 'fields' => ['fields', ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[users]=name.']]];
-        yield 'aggregates' => ['aggregates', ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[users]=posts_count.']]];
+        yield 'fields' => ['fields', ['fields' => ['The fields parameter must be keyed by resource type, e.g. fields[user]=name.']]];
+        yield 'aggregates' => ['aggregates', ['aggregates' => ['The aggregates parameter must be keyed by resource type, e.g. aggregates[user]=posts_count.']]];
         yield 'filters' => ['filters', ['filters' => ['The filters parameter must be a JSON object.']]];
         yield 'trashed' => ['trashed', ['trashed' => ['The trashed field must have a value.']]];
     }
