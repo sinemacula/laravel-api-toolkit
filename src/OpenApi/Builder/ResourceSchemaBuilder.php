@@ -230,7 +230,9 @@ final readonly class ResourceSchemaBuilder
             return $schema;
         }
 
-        return ($schema['format'] ?? null) === ($accessor->dateOnly ? 'date' : 'date-time')
+        $format = $accessor->dateOnly ? 'date' : 'date-time';
+
+        return ($schema['format'] ?? null) === $format
             ? [...$schema, 'examples' => [$accessor->render(ExampleDate::date())]]
             : $schema;
     }
