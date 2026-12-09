@@ -339,6 +339,16 @@ final class ToolkitConfigTest extends TestCase
     }
 
     /**
+     * Test that an enum's cases are described by their values, in order.
+     *
+     * @return void
+     */
+    public function testCasesListTheEnumsValuesInOrder(): void
+    {
+        self::assertSame('one of always_json, json_when_expected, auto', ToolkitConfig::cases(RenderStrategy::class));
+    }
+
+    /**
      * Test that a setting's full key sits under the toolkit's root.
      *
      * @return void

@@ -42,4 +42,14 @@ final readonly class ErrorDescriptor
         /** The JSON-Schema of the error meta, or null when none is declared */
         public ?array $meta = null,
     ) {}
+
+    /**
+     * Return the code's name: its title, else one derived from the code.
+     *
+     * @return string
+     */
+    public function name(): string
+    {
+        return $this->title ?? sprintf('Error %d', $this->code);
+    }
 }

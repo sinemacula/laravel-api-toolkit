@@ -26,6 +26,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
+use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
@@ -562,6 +563,7 @@ final class ExportOpenApiComponentsTest extends TestCase
                 $enums,
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
+            new ErrorCodeList($catalogue),
         );
 
         return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience, $apiVersion);

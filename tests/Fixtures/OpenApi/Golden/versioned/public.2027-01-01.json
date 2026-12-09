@@ -2225,5 +2225,70 @@
             "guide": null,
             "changes": []
         }
+    ],
+    "x-error-codes": [
+        {
+            "code": 10001,
+            "name": "Unknown Error",
+            "description": "Oh no! Something has gone wrong!",
+            "status": 500,
+            "group": null
+        },
+        {
+            "code": 10102,
+            "name": "Forbidden",
+            "description": "You do not have the necessary privileges to perform this action",
+            "status": 403,
+            "group": null
+        },
+        {
+            "code": 10103,
+            "name": "Not Found",
+            "description": "The requested resource could not be found",
+            "status": 404,
+            "group": null
+        },
+        {
+            "code": 10106,
+            "name": "Invalid Input",
+            "description": "The information supplied was invalid",
+            "status": 422,
+            "group": null
+        },
+        {
+            "code": 10108,
+            "name": "Conflict",
+            "description": "The request could not be completed due to a conflict with the current state of the resource",
+            "status": 409,
+            "group": null
+        },
+        {
+            "code": 10201,
+            "name": "Query Too Expensive",
+            "description": "The query exceeds a limit on how much work a single request may ask for, please narrow it and try again",
+            "status": 422,
+            "group": null
+        },
+        {
+            "code": 10202,
+            "name": "API Version Required",
+            "description": "The request must name the API version it was built against",
+            "status": 400,
+            "group": null
+        },
+        {
+            "code": 10203,
+            "name": "Unsupported API Version",
+            "description": "The requested API version is not one this API serves",
+            "status": 400,
+            "group": null
+        },
+        {
+            "code": 10204,
+            "name": "Retired API Version",
+            "description": "The requested API version has been retired, please migrate to a supported version",
+            "status": 410,
+            "group": null
+        }
     ]
 }

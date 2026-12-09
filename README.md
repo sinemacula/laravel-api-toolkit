@@ -1661,7 +1661,8 @@ required unless a pin resolver or fallback stands in, the version and lifecycle 
 `x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
 notes of its changes concerning the audience: those naming nothing, or one of the audience's operations, endpoints or
 resources. Each note carries its `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an
-unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience.
+unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience. `x-error-codes` is read from the
+document the hooks leave, with these refusals, so a response a hook removes takes its code with it.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -1987,6 +1988,11 @@ php artisan api-toolkit:docs:generate
 
 With versioning enabled the guides describe the version a bare export writes, the newest not retired.
 
+`api-toolkit.openapi.generated_guides` lists the guides written: `error_catalogue`, `enum_reference` and
+`query_surface`, all by default. A site rendering `x-error-codes`, the enum schemas and `x-query-surface` itself can
+leave them out. The command never deletes a file, so delete a guide's committed file once it is no longer written, or
+it still joins the description.
+
 #### Examples
 
 Every JSON request body and success body carries generated examples. A value comes from the schema node's `examples`,
@@ -2165,6 +2171,38 @@ A group's description is read from `<docs_path>/tag-groups/<Group>.md`, with the
 escaping and empty-file blanking as tag files; the trailing group reads the file named after `default_tag_group`. A file
 naming neither a configured group nor the default group fails the export, as does any `tag-groups/` file while no group
 is configured; a file for a group an audience's document does not show is accepted and unused.
+
+#### Error Codes
+
+Every document lists the error codes its operations document as the top-level `x-error-codes` extension, each once and
+ordered by code:
+
+```json
+[
+    {
+        "code": 10106,
+        "name": "Invalid Input",
+        "description": "The information supplied was invalid",
+        "status": 422,
+        "group": "Platform"
+    }
+]
+```
+
+`name` is the code's title, else `Error <code>`; `description` is its catalogue detail and `status` its HTTP status.
+`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group; `ErrorCode::class` stands for the
+toolkit's own codes:
+
+```php
+'error_code_groups' => [
+    ErrorCode::class        => 'Platform',
+    BillingErrorCode::class => 'Billing',
+],
+```
+
+`group` names the mapped group where the document's `x-tagGroups` lists it, and is `null` for a code that is ungrouped
+in that document. A key that is not an enum implementing `ErrorCodeInterface`, or a group not in
+`api-toolkit.openapi.tag_groups`, is refused at boot and on export.
 
 #### Schema Descriptions
 
