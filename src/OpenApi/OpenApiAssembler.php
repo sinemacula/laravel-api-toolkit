@@ -440,7 +440,7 @@ final readonly class OpenApiAssembler
         /** @var list<array{name: string}> $tags */
         $tags = $document['tags'] ?? [];
 
-        /** @var list<array{name: string, tags: list<string>}> $groups */
+        /** @var list<array{name: string, description?: string, tags: list<string>}> $groups */
         $groups = $document['x-tagGroups'] ?? [];
         $groups = array_map(static fn (array $group): array => [...$group, 'tags' => array_values(array_intersect($group['tags'], $used))], $groups);
 

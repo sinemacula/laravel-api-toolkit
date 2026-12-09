@@ -752,13 +752,15 @@ final class OpenApiAssemblerTest extends TestCase
     /**
      * Test that a versioned document lists only the tags and tag groups its
      * operations use, once its change hooks have run, so an operation the
-     * version no longer serves leaves none of its own behind.
+     * version no longer serves leaves none of its own behind, and a remaining
+     * group keeps its description.
      *
      * @return void
      */
     public function testVersionedTagsAreThoseItsOperationsUse(): void
     {
         $this->config()->set('api-toolkit.openapi.tag_groups', ['Everything' => ['Reports', 'User']]);
+        $this->useDocsDirectory(['tag-groups/Everything.md' => 'All of it.']);
 
         $this->publishVersions(static function (): void {});
 
@@ -770,11 +772,12 @@ final class OpenApiAssemblerTest extends TestCase
         $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
 
         self::assertSame([['name' => 'Reports'], ['name' => 'User']], $older['tags']);
-        self::assertSame([['name' => 'Everything', 'tags' => ['Reports', 'User']]], $older['x-tagGroups']);
+        self::assertSame([['name' => 'Everything', 'description' => 'All of it.', 'tags' => ['Reports', 'User']]], $older['x-tagGroups']);
         self::assertSame([['name' => 'User']], $newer['tags']);
-        self::assertSame([['name' => 'Everything', 'tags' => ['User']]], $newer['x-tagGroups']);
+        self::assertSame([['name' => 'Everything', 'description' => 'All of it.', 'tags' => ['User']]], $newer['x-tagGroups']);
 
         $this->config()->set('api-toolkit.openapi.tag_groups', ['Reporting' => ['Reports'], 'Accounts' => ['User']]);
+        $this->useDocsDirectory(['tag-groups/Reporting.md' => 'Reports.', 'tag-groups/Accounts.md' => 'Users.']);
 
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->operation('reports.legacy', static fn (array $entry): array => array_diff_key($entry, ['tags' => true]));
@@ -783,7 +786,7 @@ final class OpenApiAssemblerTest extends TestCase
         $retagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
 
         self::assertSame([['name' => 'User']], $retagged['tags']);
-        self::assertSame([['name' => 'Accounts', 'tags' => ['User']]], $retagged['x-tagGroups']);
+        self::assertSame([['name' => 'Accounts', 'description' => 'Users.', 'tags' => ['User']]], $retagged['x-tagGroups']);
 
         $this->publishVersions(static function (VersionedDocument $document): void {
             foreach (['users.index', 'reports.legacy'] as $operation) {
@@ -1282,13 +1285,14 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that the tag groups follow the tag list.
+     * Test that the tag groups follow the tag list, with their descriptions.
      *
      * @return void
      */
     public function testTagGroupsFollowTheTags(): void
     {
         $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+        $this->useDocsDirectory(['tag-groups/Accounts.md' => 'Sign-in and profiles.']);
 
         $this->registerUserRoutes();
 
@@ -1296,7 +1300,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
-        self::assertSame([['name' => 'Accounts', 'tags' => ['User']]], $document['x-tagGroups']);
+        self::assertSame([['name' => 'Accounts', 'description' => 'Sign-in and profiles.', 'tags' => ['User']]], $document['x-tagGroups']);
     }
 
     /**
