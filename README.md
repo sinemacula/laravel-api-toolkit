@@ -2708,10 +2708,10 @@ StartSessionPayload::from(['application' => 'console'])->application; // Applica
 A backed enum is read only from its canonical form: a string for a string-backed enum, and an integer or its plain
 decimal string for an int-backed one. So `"3"` and `"-3"` are read, while `"03"`, `"+3"` and `"3.0"` are refused even
 where `Rule::enum()` passes them. A value that matches no case fails as a `422` keyed by its body key, even when
-`rules()` leaves the enum rule out. A resource field holding a pure enum case is serialised as the same wire name, so it
-can be sent back unchanged. An enum whose case names collide once converted, such as `case Web` and `case WEB`, throws a
-`LogicException`, as does a rule nested under an enum property's key, such as `status.name`, since the property is read
-from the whole value.
+`rules()` leaves the enum rule out. A resource field holding a pure enum case, alone or in a list, is serialised as the
+same wire name, so it can be sent back unchanged. An enum whose case names collide once converted, such as `case Web`
+and `case WEB`, throws a `LogicException`, as does a rule nested under an enum property's key, such as `status.name`,
+since the property is read from the whole value.
 
 A model attribute cast to a pure enum also uses the wire name in `filters` and in repository writes, though Eloquent
 stores the declared case name. By default `{"platform": {"$in": ["web", "mobile_app"]}}` matches rows storing `WEB` and
