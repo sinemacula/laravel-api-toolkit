@@ -1845,11 +1845,11 @@ container or a key cast to a pure enum leaves the parameter a string. A constrai
 read alike is not exported, so the binding types the parameter, or it stays a string: `\d`, `\w` and an unescaped `.`
 match more characters in PHP, so write `[0-9]` or `whereNumber()` to export the constraint.
 
-Each path parameter carries an `example`: the one its action declares with `#[PathParameterExample]`, else the first of
-its schema's `examples` or `enum`, else a value of its format or type. A parameter typed by its model binding takes the
-description and examples its key field declares with `->openapi()`, so a request sample and the resource it returns show
-the same key; a `where` constraint types the parameter without them. A parameter typed only as a string, such as one an
-explicit `Route::bind()` binder resolves, shows `string` until its action declares one:
+Each path parameter carries an `example`: the one its action declares with `#[PathParameterExample]`, else one generated
+from its schema as a body's value is, its `examples`, `const` or `enum` before its format or type. A parameter typed by
+its model binding takes the description and examples its key field declares with `->openapi()`, so a request sample and
+the resource it returns show the same key; a `where` constraint types the parameter without them. A parameter typed only
+as a string, such as one an explicit `Route::bind()` binder resolves, shows `string` until its action declares one:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\PathParameterExample;
