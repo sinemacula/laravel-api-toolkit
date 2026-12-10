@@ -6,15 +6,18 @@ namespace SineMacula\ApiToolkit\OpenApi\Docs;
 
 use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
+use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
 
 /**
  * Builds the x-error-codes extension of a document.
  *
- * Lists each code an error response's envelope schema references, ordered by
- * code. A code's group is the tag group its enum is mapped to, provided the
- * document's x-tagGroups lists it.
+ * Lists each code an error response's envelope schema references and, when the
+ * document has paths, each code a request can get before it reaches an
+ * operation, ordered by code. A code's group is the tag group its enum is
+ * mapped to, provided the document's x-tagGroups lists it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -28,25 +31,36 @@ final readonly class ErrorCodeList
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder  $errorExamples
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver  $globalErrors
      */
     public function __construct(
 
         /** The metadata catalogue providing the error catalogue. */
         private MetadataCatalogue $catalogue,
+
+        /** The checker of an exception against the error catalogue. */
+        private ErrorExampleBuilder $errorExamples,
+
+        /** The resolver of the errors a request can get before any operation. */
+        private GlobalErrorResolver $globalErrors,
     ) {}
 
     /**
-     * Build the entry of every code the document's error responses carry,
-     * ordered by code.
+     * Build the entry of every code the document's error responses carry, and
+     * of every code a request can get before it reaches an operation, ordered
+     * by code.
      *
      * @param  array<array-key, mixed>  $document
      * @return list<array{code: int, name: string, description: string, status: int, group: string|null}>
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
      */
     public function for(array $document): array
     {
-        $codes   = $this->documentedCodes($document['paths'] ?? null);
+        $paths   = $document['paths'] ?? null;
+        $codes   = [...$this->documentedCodes($paths), ...$this->globalCodes($paths)];
         $groups  = $this->groups($document['x-tagGroups'] ?? null);
         $entries = [];
 
@@ -95,6 +109,24 @@ final readonly class ErrorCodeList
         }
 
         return $codes;
+    }
+
+    /**
+     * Collect the codes a request can get before it reaches an operation, none
+     * when the document has no paths.
+     *
+     * @param  mixed  $paths
+     * @return list<int>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    private function globalCodes(mixed $paths): array
+    {
+        if (!is_array($paths) || $paths === []) {
+            return [];
+        }
+
+        return array_map(fn (string $exception): int => $this->errorExamples->descriptorFor($exception)->code, $this->globalErrors->exceptions());
     }
 
     /**

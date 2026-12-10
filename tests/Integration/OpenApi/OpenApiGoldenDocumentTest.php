@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Integration\OpenApi;
 
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,7 @@ use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Console\ExportOpenApiCommand;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
+use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
@@ -75,6 +78,13 @@ final class OpenApiGoldenDocumentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $kernel = app(Kernel::class);
+
+        assert($kernel instanceof HttpKernel);
+
+        // Pin the global stack the maintenance error code is read from
+        $kernel->setGlobalMiddleware([PreventRequestsDuringMaintenance::class]);
 
         Config::set('auth.guards.api', ['driver' => 'jwt']);
         Config::set('api-toolkit.resources.resource_map', self::RESOURCE_MAP);

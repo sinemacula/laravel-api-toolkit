@@ -44,6 +44,35 @@ final class ErrorExampleBuilderTest extends TestCase
     }
 
     /**
+     * Test that an exception's descriptor is its code's catalogue entry.
+     *
+     * @return void
+     */
+    public function testDescriptorIsTheCodesCatalogueEntry(): void
+    {
+        $descriptor = new ErrorDescriptor(code: 10107, httpStatus: 429, title: 'Too Many Requests', detail: 'Slow down.', source: TooManyRequestsException::class);
+
+        self::assertSame($descriptor, $this->builder([$descriptor])->descriptorFor(QuotaExceededException::class));
+    }
+
+    /**
+     * Test that the descriptor of an exception the catalogue does not hold
+     * fails, as its reference does.
+     *
+     * @return void
+     */
+    public function testDescriptorOfAnUncataloguedExceptionFails(): void
+    {
+        $this->expectException(ErrorCatalogueMismatchException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The error code 10102 of [%s] is not in the error catalogue; add its namespace to api-toolkit.openapi.exception_namespaces.',
+            ForbiddenException::class,
+        ));
+
+        $this->builder()->descriptorFor(ForbiddenException::class);
+    }
+
+    /**
      * Test that an exception without a CODE, which the handler cannot render,
      * fails.
      *

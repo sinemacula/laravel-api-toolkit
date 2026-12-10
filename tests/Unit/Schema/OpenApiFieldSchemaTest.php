@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
+use Tests\Fixtures\Enums\UserStatus;
 
 /**
  * Tests for the OpenApiFieldSchema value object.
@@ -256,11 +257,13 @@ final class OpenApiFieldSchemaTest extends TestCase
         yield 'nullable' => [new OpenApiFieldSchema(nullable: true), false];
         yield 'reference' => [OpenApiFieldSchema::reference('#/components/schemas/UserStatus'), false];
         yield 'undocumented' => [OpenApiFieldSchema::undocumented(), false];
+        yield 'items' => [new OpenApiFieldSchema(items: new OpenApiFieldSchema(type: 'string')), false];
+        yield 'enum class' => [new OpenApiFieldSchema(enumClass: UserStatus::class), false];
     }
 
     /**
      * Test that only a schema declaring no type, format, enum, nullability,
-     * reference or undocumented flag annotates only.
+     * reference, items, enum class or undocumented flag annotates only.
      *
      * @param  \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema  $schema
      * @param  bool  $annotatesOnly
@@ -359,6 +362,8 @@ final class OpenApiFieldSchemaTest extends TestCase
             description : 'The address.',
             undocumented: true,
             ref         : '#/components/schemas/Address',
+            items       : new OpenApiFieldSchema(type: 'string'),
+            enumClass   : UserStatus::class,
         );
 
         $copy = $schema->withoutNull();
@@ -373,6 +378,8 @@ final class OpenApiFieldSchemaTest extends TestCase
         self::assertSame('The address.', $copy->description);
         self::assertTrue($copy->undocumented);
         self::assertSame('#/components/schemas/Address', $copy->ref);
+        self::assertSame($schema->items, $copy->items);
+        self::assertSame(UserStatus::class, $copy->enumClass);
     }
 
     /**
@@ -397,5 +404,97 @@ final class OpenApiFieldSchemaTest extends TestCase
         $schema = new OpenApiFieldSchema(type: 'integer', nullable: true);
 
         self::assertSame(['type' => 'integer'], $schema->withoutNull()->toArray());
+    }
+
+    /**
+     * Test that a list exports the schema of its items after its own shape,
+     * nullable and annotated as a whole.
+     *
+     * @return void
+     */
+    public function testListExportsItsItemsAfterItsShape(): void
+    {
+        $items   = new OpenApiFieldSchema(type: 'string', format: 'uuid');
+        $example = ['0190b3c4-6f1e-7a2b-9c3d-4e5f6a7b8c9d'];
+
+        self::assertSame(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid']], (new OpenApiFieldSchema(type: 'array', items: $items))->toArray());
+        self::assertSame([
+            'type'        => ['array', 'null'],
+            'items'       => ['type' => 'string', 'format' => 'uuid'],
+            'examples'    => [$example],
+            'description' => 'The identifiers.',
+        ], (new OpenApiFieldSchema(type: 'array', nullable: true, examples: [$example], description: 'The identifiers.', items: $items))->toArray());
+    }
+
+    /**
+     * Provide schemas naming an enum never resolved to its component.
+     *
+     * @return iterable<string, array{\SineMacula\ApiToolkit\Schema\OpenApiFieldSchema}>
+     */
+    public static function unresolvedEnumProvider(): iterable
+    {
+        yield 'the schema' => [new OpenApiFieldSchema(enumClass: UserStatus::class)];
+        yield 'its items' => [new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: UserStatus::class))];
+    }
+
+    /**
+     * Test that an enum never resolved to its component cannot be exported.
+     *
+     * @param  \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema  $schema
+     * @return void
+     */
+    #[DataProvider('unresolvedEnumProvider')]
+    public function testAnUnresolvedEnumIsNotExported(OpenApiFieldSchema $schema): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('The enum Tests\Fixtures\Enums\UserStatus must be resolved to its component before export');
+
+        $schema->toArray();
+    }
+
+    /**
+     * Test that resolving enums references the named component in place of the
+     * enum, in the schema and its items, keeping every other keyword.
+     *
+     * @return void
+     */
+    public function testResolveEnumsReferencesTheComponentOfEachEnum(): void
+    {
+        $schema = new OpenApiFieldSchema(
+            nullable   : true,
+            examples   : ['active'],
+            description: 'The status.',
+            enumClass  : UserStatus::class,
+        );
+
+        $list = new OpenApiFieldSchema(type: 'array', format: 'set', enum: ['active'], undocumented: true, items: $schema);
+
+        $resolved = $list->resolveEnums(static fn (string $enum): string => '#/components/schemas/' . class_basename($enum));
+
+        self::assertSame(UserStatus::class, $schema->enumClass);
+        self::assertSame('array', $resolved->type);
+        self::assertSame('set', $resolved->format);
+        self::assertSame(['active'], $resolved->enum);
+        self::assertTrue($resolved->undocumented);
+        self::assertNull($resolved->ref);
+        self::assertNotNull($resolved->items);
+        self::assertNull($resolved->items->enumClass);
+        self::assertSame([
+            'anyOf'       => [['$ref' => '#/components/schemas/UserStatus'], ['type' => 'null']],
+            'examples'    => ['active'],
+            'description' => 'The status.',
+        ], $resolved->items->toArray());
+    }
+
+    /**
+     * Test that a schema naming no enum is returned as it is.
+     *
+     * @return void
+     */
+    public function testResolveEnumsKeepsASchemaNamingNoEnum(): void
+    {
+        $schema = OpenApiFieldSchema::reference('#/components/schemas/UserStatus');
+
+        self::assertSame($schema, $schema->resolveEnums(static fn (): string => self::fail('No enum to reference')));
     }
 }

@@ -7,10 +7,14 @@ namespace Tests\Fixtures\Models;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Casts\AsArrayObject;
+use Illuminate\Database\Eloquent\Casts\AsEnumArrayObject;
+use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Casts\AsStringable;
 use Illuminate\Database\Eloquent\Casts\AsUri;
 use Illuminate\Database\Eloquent\Model;
 use Tests\Fixtures\Casts\SluggedTitleCast;
+use Tests\Fixtures\Enums\Platform;
+use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 
 /**
@@ -50,6 +54,11 @@ final class TypedWidget extends Model
             'nullable_metadata'                 => 'collection',
             'status'                            => UserStatus::class,
             'nullable_status'                   => UserStatus::class,
+            'statuses'                          => AsEnumCollection::of(UserStatus::class),
+            'nullable_statuses'                 => AsEnumCollection::of(UserStatus::class),
+            'undeclared_statuses'               => AsEnumCollection::of(UserStatus::class),
+            'levels'                            => AsEnumArrayObject::of(UserLevel::class),
+            'platforms'                         => AsEnumCollection::of(Platform::class),
             'cast_integer'                      => 'integer',
             'cast_float'                        => 'float',
             'cast_string'                       => 'string',
