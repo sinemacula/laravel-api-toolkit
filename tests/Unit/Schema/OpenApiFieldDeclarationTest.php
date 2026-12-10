@@ -6,6 +6,7 @@ namespace Tests\Unit\Schema;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Schema\Field;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration;
@@ -268,6 +269,122 @@ final class OpenApiFieldDeclarationTest extends TestCase
         $this->expectExceptionMessage('enum() describes a single value; declare an array field\'s items with items()');
 
         $list(new OpenApiFieldDeclaration(Field::scalar('tags')))->enum(['a'])->toSchema();
+    }
+
+    /**
+     * Test that an enum type references the enum's component, carrying the
+     * field's nullability and annotations, and no type of its own.
+     *
+     * @return void
+     */
+    public function testEnumTypeReferencesTheEnum(): void
+    {
+        $schema = (new OpenApiFieldDeclaration(Field::scalar('status')))
+            ->type(UserStatus::class)
+            ->nullable()
+            ->example('active')
+            ->description('The status.')
+            ->toSchema();
+
+        self::assertEquals(new OpenApiFieldSchema(nullable: true, examples: ['active'], description: 'The status.', enumClass: UserStatus::class), $schema);
+    }
+
+    /**
+     * Provide each JSON Schema type a field may declare.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function jsonSchemaTypeProvider(): iterable
+    {
+        foreach (['string', 'integer', 'number', 'boolean', 'array', 'object'] as $type) {
+            yield $type => [$type];
+        }
+    }
+
+    /**
+     * Test that each JSON Schema type is declared as given.
+     *
+     * @param  string  $type
+     * @return void
+     */
+    #[DataProvider('jsonSchemaTypeProvider')]
+    public function testJsonSchemaTypeIsDeclaredAsGiven(string $type): void
+    {
+        self::assertEquals(new OpenApiFieldSchema(type: $type), (new OpenApiFieldDeclaration(Field::scalar('value')))->type($type)->toSchema());
+    }
+
+    /**
+     * Test that a type naming neither a JSON Schema type nor an enum is
+     * refused.
+     *
+     * @param  string  $type
+     * @return void
+     */
+    #[TestWith(['App\Missing'])]
+    #[TestWith([\stdClass::class])]
+    #[TestWith(['null'])]
+    public function testRefusesATypeThatCannotBeExported(string $type): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf('A type must be a JSON Schema type or an enum, "%s" given', $type));
+
+        (new OpenApiFieldDeclaration(Field::scalar('status')))->type($type);
+    }
+
+    /**
+     * Provide declarations an enum type refuses, declared before or after the
+     * type, with the reason given.
+     *
+     * @return iterable<string, array{\Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration, bool, string}>
+     */
+    public static function refusedBesideAnEnumTypeProvider(): iterable
+    {
+        $format = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->format('uuid');
+        $enum   = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->enum(['active']);
+        $items  = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->items('string');
+
+        yield 'a format after' => [$format, false, 'An enum type takes no format'];
+        yield 'a format before' => [$format, true, 'An enum type takes no format'];
+        yield 'enum values after' => [$enum, false, 'An enum type takes no enum() values, its component lists them'];
+        yield 'enum values before' => [$enum, true, 'An enum type takes no enum() values, its component lists them'];
+        yield 'items after' => [$items, false, 'A field declaring items must be an array'];
+        yield 'items before' => [$items, true, 'A field declaring items must be an array'];
+    }
+
+    /**
+     * Test that a format, enum values or items beside an enum type are refused,
+     * whichever comes first.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration  $declare
+     * @param  bool  $declaredFirst
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('refusedBesideAnEnumTypeProvider')]
+    public function testRefusesWhatAnEnumTypeCannotCarry(\Closure $declare, bool $declaredFirst, string $message): void
+    {
+        $declaration = new OpenApiFieldDeclaration(Field::scalar('status'));
+        $declaration = $declaredFirst
+            ? $declare($declaration)->type(UserStatus::class)
+            : $declare($declaration->type(UserStatus::class));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $declaration->toSchema();
+    }
+
+    /**
+     * Test that a later type replaces an earlier one, enum or not.
+     *
+     * @return void
+     */
+    public function testLaterTypeReplacesAnEarlierOne(): void
+    {
+        $declaration = static fn (): OpenApiFieldDeclaration => new OpenApiFieldDeclaration(Field::scalar('status'));
+
+        self::assertEquals(new OpenApiFieldSchema(type: 'string'), $declaration()->type(UserStatus::class)->type('string')->toSchema());
+        self::assertEquals(new OpenApiFieldSchema(enumClass: UserStatus::class), $declaration()->type('string')->type(UserStatus::class)->toSchema());
     }
 
     /**

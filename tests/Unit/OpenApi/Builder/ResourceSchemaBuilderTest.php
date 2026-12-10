@@ -28,6 +28,7 @@ use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 use Tests\Concerns\InteractsWithNonPublicMembers;
+use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Article;
 use Tests\Fixtures\Models\AuthoredPost;
@@ -463,6 +464,7 @@ final class ResourceSchemaBuilderTest extends TestCase
 
         $this->setStaticProperty(SchemaCompiler::class, 'cache', ['GhostResource' => new CompiledSchema([
             'email'    => $field(new OpenApiFieldSchema(type: 'string', format: 'email')),
+            'status'   => $field(new OpenApiFieldSchema(enumClass: UserStatus::class)),
             'statuses' => $field(new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: UserStatus::class))),
             'name'     => $field(null),
         ])]);
@@ -470,6 +472,7 @@ final class ResourceSchemaBuilderTest extends TestCase
         $properties = $this->makeGhostBuilder(['GhostModel' => 'GhostResource'])->build()['Ghost']['properties'];
 
         self::assertSame(['type' => 'string', 'format' => 'email'], $properties['email']);
+        self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $properties['status']);
         self::assertSame(['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserStatus']], $properties['statuses']);
         self::assertSame(['x-undocumented' => true], $properties['name']);
     }
@@ -807,6 +810,55 @@ final class ResourceSchemaBuilderTest extends TestCase
         $builder->build();
 
         self::assertSame([UserStatus::class], $enums->classes());
+    }
+
+    /**
+     * Test that a declared enum type exports a reference to the enum's
+     * component, which the build registers, on a plain, a transformed and a
+     * relation field and an aggregate, admitting null beside it when nullable.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumTypeExportsAReferenceToItsComponent(): void
+    {
+        $status = new OpenApiFieldSchema(enumClass: UserStatus::class);
+        $field  = static fn (OpenApiFieldSchema $openApi, array $transformers = []): CompiledFieldDefinition => new CompiledFieldDefinition(
+            accessor    : null,
+            compute     : null,
+            relation    : null,
+            resource    : null,
+            fields      : null,
+            constraint  : null,
+            extras      : [],
+            needs       : [],
+            guards      : [],
+            transformers: $transformers,
+            openApi     : $openApi,
+        );
+
+        $this->setStaticProperty(SchemaCompiler::class, 'cache', ['GhostResource' => new CompiledSchema([
+            'status'      => $field($status),
+            'level'       => $field(new OpenApiFieldSchema(nullable: true, examples: [1], description: 'The level.', enumClass: UserLevel::class)),
+            'transformed' => $field($status, [static fn ($resource, mixed $value): mixed => $value]),
+            'posts'       => $this->relationField(null, openApi: $status),
+        ], [
+            'posts_count' => new CompiledAggregateDefinition('posts_count', 'posts', AggregateFunction::COUNT, null, null, false, [], openApi: $status),
+        ])]);
+
+        $enums      = new EnumSchemaRegistry;
+        $properties = $this->makeGhostBuilder([User::class => 'GhostResource'], $enums)->build()['Ghost']['properties'];
+        $reference  = ['$ref' => '#/components/schemas/UserStatus'];
+
+        self::assertIsArray($properties);
+        self::assertSame($reference, $properties['status']);
+        self::assertSame(
+            ['anyOf' => [['$ref' => '#/components/schemas/UserLevel'], ['type' => 'null']], 'examples' => [1], 'description' => 'The level.'],
+            $properties['level'],
+        );
+        self::assertSame($reference, $properties['transformed']);
+        self::assertSame($reference, $properties['posts']);
+        self::assertSame($reference, $properties['aggregates']['properties']['posts_count']);
+        self::assertEqualsCanonicalizing([UserStatus::class, UserLevel::class], $enums->classes());
     }
 
     /**

@@ -1806,6 +1806,14 @@ array, and `enum()`, which describes a single value, is refused on one. A column
 Field::scalar('statuses')->openapi()->items(Status::class)->end(),
 ```
 
+`->openapi()->type()` takes a JSON Schema type or an enum, and refuses anything else. An enum is referenced by its
+component, as request schemas do, so an enum rendered only in responses is still exported with its title and case
+descriptions. `nullable()` admits `null` beside it, and `format()` or `enum()` alongside it is refused:
+
+```php
+Field::scalar('status')->openapi()->type(Status::class)->nullable()->end(),
+```
+
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
 related schema, and a to-one relation as the related schema or `null`, since it renders `null` when the related row is
 absent. A to-one relation with a default model from `withDefault()` never does, so it is the related schema alone. A
@@ -1879,10 +1887,11 @@ optional parameters can be left out, so `{locale?}/reports` exports `/{locale}/r
 parameters documents a missing record only when the route's domain has parameters or a route default fills one it leaves
 out. Any shorter path is left to another route exporting it under the same method.
 
-Every enum the document references, through a model cast, a request field validated by `Rule::enum()` or `PureEnum`, or
-a string-backed enum bound to a route parameter, becomes one named component listing its values under `enum`: the
-backing values of a backed enum, or the wire names of a pure enum's cases. Fields reference the component, except a
-field narrowed by `only()` or `except()`, which lists its accepted values inline (an empty list when it accepts none).
+Every enum the document references, through a model cast, a resource field's `openapi()` declaration, a request field
+validated by `Rule::enum()` or `PureEnum`, or a string-backed enum bound to a route parameter, becomes one named
+component listing its values under `enum`: the backing values of a backed enum, or the wire names of a pure enum's
+cases. Fields reference the component, except a field narrowed by `only()` or `except()`, which lists its accepted
+values inline (an empty list when it accepts none).
 
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
