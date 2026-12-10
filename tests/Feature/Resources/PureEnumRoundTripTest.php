@@ -226,7 +226,7 @@ final class PureEnumRoundTripTest extends TestCase
 
         $exported = app(ExportOpenApiComponents::class)->export()->document;
         $document = json_decode(json_encode($exported, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
-        $example  = $document['paths']['/devices']['get']['responses'][200]['content']['application/json']['examples']['Length-aware page']['value'];
+        $example  = $document['paths']['/devices']['get']['responses'][200]['content']['application/json']['examples']['LengthAwarePage']['value'];
 
         self::assertSame($wireNames, $document['components']['schemas']['Platform']['enum']);
         self::assertSame([$wireNames[0], $wireNames[1]], $sent);

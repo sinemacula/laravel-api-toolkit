@@ -140,50 +140,66 @@
                                     ]
                                 },
                                 "examples": {
-                                    "Length-aware page": {
+                                    "LengthAwarePage": {
+                                        "summary": "Length-aware page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "tagged_articles",
-                                                    "id": 1,
-                                                    "title": "string",
-                                                    "slug": "string",
-                                                    "status": "string"
+                                                    "id": 3,
+                                                    "title": "string3",
+                                                    "slug": "string3",
+                                                    "status": "string3"
+                                                },
+                                                {
+                                                    "_type": "tagged_articles",
+                                                    "id": 4,
+                                                    "title": "string4",
+                                                    "slug": "string4",
+                                                    "status": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "total": 1,
+                                                "total": 5,
                                                 "total_capped": false,
-                                                "count": 1,
-                                                "continue": false
+                                                "count": 2,
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources?page=1",
-                                                "first": "https://example.com/resources?page=1",
-                                                "prev": null,
-                                                "next": null,
-                                                "last": "https://example.com/resources?page=1"
+                                                "self": "https://api.example.com/articles?limit=2&page=2",
+                                                "first": "https://api.example.com/articles?limit=2&page=1",
+                                                "prev": "https://api.example.com/articles?limit=2&page=1",
+                                                "next": "https://api.example.com/articles?limit=2&page=3",
+                                                "last": "https://api.example.com/articles?limit=2&page=3"
                                             }
                                         }
                                     },
-                                    "Cursor page": {
+                                    "CursorPage": {
+                                        "summary": "Cursor page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "tagged_articles",
-                                                    "id": 1,
-                                                    "title": "string",
-                                                    "slug": "string",
-                                                    "status": "string"
+                                                    "id": 3,
+                                                    "title": "string3",
+                                                    "slug": "string3",
+                                                    "status": "string3"
+                                                },
+                                                {
+                                                    "_type": "tagged_articles",
+                                                    "id": 4,
+                                                    "title": "string4",
+                                                    "slug": "string4",
+                                                    "status": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "continue": false
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources",
-                                                "prev": null,
-                                                "next": null
+                                                "self": "https://api.example.com/articles?cursor=eyJhcnRpY2xlcy5pZCI6MiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ&limit=2",
+                                                "prev": "https://api.example.com/articles?limit=2&cursor=eyJhcnRpY2xlcy5pZCI6MywiX3BvaW50c1RvTmV4dEl0ZW1zIjpmYWxzZX0",
+                                                "next": "https://api.example.com/articles?limit=2&cursor=eyJhcnRpY2xlcy5pZCI6NCwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ"
                                             }
                                         }
                                     }
@@ -1163,48 +1179,62 @@
                                     ]
                                 },
                                 "examples": {
-                                    "Length-aware page": {
+                                    "LengthAwarePage": {
+                                        "summary": "Length-aware page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "users",
-                                                    "id": 1,
-                                                    "name": "string",
-                                                    "email": "string"
+                                                    "id": 3,
+                                                    "name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "users",
+                                                    "id": 4,
+                                                    "name": "string4",
+                                                    "email": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "total": 1,
+                                                "total": 5,
                                                 "total_capped": false,
-                                                "count": 1,
-                                                "continue": false
+                                                "count": 2,
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources?page=1",
-                                                "first": "https://example.com/resources?page=1",
-                                                "prev": null,
-                                                "next": null,
-                                                "last": "https://example.com/resources?page=1"
+                                                "self": "https://api.example.com/users?limit=2&page=2",
+                                                "first": "https://api.example.com/users?limit=2&page=1",
+                                                "prev": "https://api.example.com/users?limit=2&page=1",
+                                                "next": "https://api.example.com/users?limit=2&page=3",
+                                                "last": "https://api.example.com/users?limit=2&page=3"
                                             }
                                         }
                                     },
-                                    "Cursor page": {
+                                    "CursorPage": {
+                                        "summary": "Cursor page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "users",
-                                                    "id": 1,
-                                                    "name": "string",
-                                                    "email": "string"
+                                                    "id": 3,
+                                                    "name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "users",
+                                                    "id": 4,
+                                                    "name": "string4",
+                                                    "email": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "continue": false
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources",
-                                                "prev": null,
-                                                "next": null
+                                                "self": "https://api.example.com/users?cursor=eyJ1c2Vycy5pZCI6MiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ&limit=2",
+                                                "prev": "https://api.example.com/users?limit=2&cursor=eyJ1c2Vycy5pZCI6MywiX3BvaW50c1RvTmV4dEl0ZW1zIjpmYWxzZX0",
+                                                "next": "https://api.example.com/users?limit=2&cursor=eyJ1c2Vycy5pZCI6NCwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ"
                                             }
                                         }
                                     }
@@ -2019,46 +2049,58 @@
                                     ]
                                 },
                                 "examples": {
-                                    "Length-aware page": {
+                                    "LengthAwarePage": {
+                                        "summary": "Length-aware page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "posts",
-                                                    "id": 1,
-                                                    "title": "string"
+                                                    "id": 3,
+                                                    "title": "string3"
+                                                },
+                                                {
+                                                    "_type": "posts",
+                                                    "id": 4,
+                                                    "title": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "total": 1,
+                                                "total": 5,
                                                 "total_capped": false,
-                                                "count": 1,
-                                                "continue": false
+                                                "count": 2,
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources?page=1",
-                                                "first": "https://example.com/resources?page=1",
-                                                "prev": null,
-                                                "next": null,
-                                                "last": "https://example.com/resources?page=1"
+                                                "self": "https://api.example.com/users/string/posts?limit=2&page=2",
+                                                "first": "https://api.example.com/users/string/posts?limit=2&page=1",
+                                                "prev": "https://api.example.com/users/string/posts?limit=2&page=1",
+                                                "next": "https://api.example.com/users/string/posts?limit=2&page=3",
+                                                "last": "https://api.example.com/users/string/posts?limit=2&page=3"
                                             }
                                         }
                                     },
-                                    "Cursor page": {
+                                    "CursorPage": {
+                                        "summary": "Cursor page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "posts",
-                                                    "id": 1,
-                                                    "title": "string"
+                                                    "id": 3,
+                                                    "title": "string3"
+                                                },
+                                                {
+                                                    "_type": "posts",
+                                                    "id": 4,
+                                                    "title": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "continue": false
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources",
-                                                "prev": null,
-                                                "next": null
+                                                "self": "https://api.example.com/users/string/posts?cursor=eyJwb3N0cy5pZCI6MiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ&limit=2",
+                                                "prev": "https://api.example.com/users/string/posts?limit=2&cursor=eyJwb3N0cy5pZCI6MywiX3BvaW50c1RvTmV4dEl0ZW1zIjpmYWxzZX0",
+                                                "next": "https://api.example.com/users/string/posts?limit=2&cursor=eyJwb3N0cy5pZCI6NCwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ"
                                             }
                                         }
                                     }

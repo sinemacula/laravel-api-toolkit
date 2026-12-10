@@ -86,6 +86,7 @@ use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\NumericNamedShape;
 use Tests\Fixtures\OpenApi\PathDocumentController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\OpenApi\PathOrganizationController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathResponseStatusController;
@@ -647,6 +648,53 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($schemas);
         self::assertSame(['OrganizationFilters', 'PostFilters', 'UserFilters'], $this->filterDocumentsIn($schemas));
+    }
+
+    /**
+     * Test that the built document maps each operation serving a resource to
+     * its model's qualified key column, and is the document assembled.
+     *
+     * @return void
+     */
+    public function testBuildMapsEachResourceOperationToItsModelsKeyColumn(): void
+    {
+        $this->router()->get('ping', static fn (): null => null);
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->delete('users/{user}', [PathFixtureController::class, 'destroy']);
+
+        $assembler = $this->makeAssembler();
+        $built     = $assembler->build();
+
+        self::assertSame(['/users' => ['get' => 'users.id'], '/users/{user}' => ['delete' => 'users.id']], $built->cursorColumns);
+        self::assertEquals($built->document, $assembler->assemble());
+    }
+
+    /**
+     * Test that an operation's key column is the one of the route the paths
+     * keep for it, with or without a model: a form omitting optional parameters
+     * never replaces an earlier route, a later full route does.
+     *
+     * @return void
+     */
+    public function testKeyColumnIsTheOneOfTheRouteThePathsKeep(): void
+    {
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->get('users/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('members/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('members', [PathFixtureController::class, 'index']);
+        $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('lists/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('teams/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('teams', [PathResponseSchemaController::class, 'list']);
+
+        self::assertSame([
+            '/users'                  => ['get' => 'users.id'],
+            '/users/{organization}'   => ['get' => 'organizations.id'],
+            '/members'                => ['get' => 'users.id'],
+            '/members/{organization}' => ['get' => 'organizations.id'],
+            '/lists/{organization}'   => ['get' => 'organizations.id'],
+            '/teams/{organization}'   => ['get' => 'organizations.id'],
+        ], $this->makeAssembler()->build()->cursorColumns);
     }
 
     /**
