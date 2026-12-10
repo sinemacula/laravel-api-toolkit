@@ -255,14 +255,20 @@ final readonly class OpenApiAssembler
 
         foreach ($routes as $route) {
 
-            $model = $route->resource['model'] ?? null;
-            $path  = $route->form->path;
+            $model  = $route->resource['model'] ?? null;
+            $column = $model === null ? null : (new $model)->getQualifiedKeyName();
+            $claims = $columns[$route->form->path] ?? [];
 
             foreach ($route->verbs as $verb) {
-                if ($route->form->full || !array_key_exists($verb, $columns[$path] ?? [])) {
-                    $columns[$path][$verb] = $model === null ? null : (new $model)->getQualifiedKeyName();
+
+                if (!$route->form->full && array_key_exists($verb, $claims)) {
+                    continue;
                 }
+
+                $claims[$verb] = $column;
             }
+
+            $columns[$route->form->path] = $claims;
         }
 
         return array_filter(array_map(static fn (array $verbs): array => array_filter($verbs, is_string(...)), $columns));
