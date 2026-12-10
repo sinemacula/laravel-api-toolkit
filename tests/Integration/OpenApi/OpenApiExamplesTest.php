@@ -45,6 +45,7 @@ use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Resources\VerifiedUserResource;
 use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
@@ -372,6 +373,59 @@ final class OpenApiExamplesTest extends TestCase
         $this->expectExceptionMessage(
             'The schema example [0] for #/components/schemas/ListedUser/properties/platforms in the [public] audience'
             . ' does not match its schema at /0: The data should match one item from enum',
+        );
+
+        $this->export();
+    }
+
+    /**
+     * Test that a field declaring an enum type exports the enum's component,
+     * though nothing else references it, with its title and descriptions, and
+     * is exampled with its declared value or else the enum's first value.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumTypeExportsItsComponentAndExamplesTheField(): void
+    {
+        Config::set('api-toolkit.resources.resource_map', [User::class => VerifiedUserResource::class]);
+
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show']);
+
+        $document = $this->export()->document;
+
+        self::assertSame([
+            'title'              => 'Verification method',
+            'description'        => 'How a user proves they own an account.',
+            'type'               => 'string',
+            'enum'               => ['sms', 'email'],
+            'x-enumDescriptions' => ['sms' => 'A one-time code sent by **text message**.'],
+        ], $this->resolveReference($document, '#/components/schemas/VerificationMethod'));
+        self::assertSame(
+            ['anyOf' => [['$ref' => '#/components/schemas/VerificationMethod'], ['type' => 'null']], 'examples' => [null]],
+            $this->resolveReference($document, '#/components/schemas/VerifiedUser/properties/fallback_verification'),
+        );
+        self::assertSame(
+            ['default' => ['data' => ['_type' => 'verified_users', 'id' => 1, 'verification' => 'sms', 'fallback_verification' => null, 'platform' => 'mobile_app']]],
+            $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'),
+        );
+    }
+
+    /**
+     * Test that an example outside its declared enum type fails the export.
+     *
+     * @return void
+     */
+    public function testDeclaredExampleOutsideItsEnumTypeFailsTheExport(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+        Config::set('api-toolkit.resources.resource_map', [User::class => VerifiedUserResource::class]);
+
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The schema example [0] for #/components/schemas/VerifiedUser/properties/platform in the [public] audience'
+            . ' does not match its schema at the root: The data should match one item from enum',
         );
 
         $this->export();

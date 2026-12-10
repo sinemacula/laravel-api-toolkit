@@ -7,7 +7,7 @@ namespace Tests\Fixtures\Enums;
 /**
  * Fixture string-backed enum cast on a ticket's priority.
  *
- * No resource references it, so only a route key can reach its component.
+ * Only a route key or a graded ticket's declared grade reaches its component.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

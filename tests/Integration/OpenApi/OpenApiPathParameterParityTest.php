@@ -19,6 +19,7 @@ use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Fixtures\Enums\DocumentFormat;
 use Tests\Fixtures\Models\Ticket;
 use Tests\Fixtures\OpenApi\PathBindingController;
+use Tests\Fixtures\Resources\GradedTicketResource;
 use Tests\TestCase;
 
 /**
@@ -58,6 +59,7 @@ final class OpenApiPathParameterParityTest extends TestCase
             $router->get('statuses/{status}', [PathBindingController::class, 'status']);
             $router->get('tickets/{ticket}', [PathBindingController::class, 'ticket']);
             $router->get('formats/{ticket:format}', [PathBindingController::class, 'ticket']);
+            $router->get('grades/{ticket:grade}', [PathBindingController::class, 'ticket']);
         });
     }
 
@@ -139,6 +141,25 @@ final class OpenApiPathParameterParityTest extends TestCase
     }
 
     /**
+     * Test that a key whose resource field declares an enum type accepts the
+     * enum's values, as the binding query matches them.
+     *
+     * @return void
+     */
+    public function testKeyDeclaringAnEnumTypeAndRouterAgree(): void
+    {
+        config()->set('api-toolkit.resources.resource_map', [Ticket::class => GradedTicketResource::class]);
+
+        $ticket = Ticket::create(['code' => 'A1', 'grade' => 'high']);
+
+        self::assertTrue($this->isAcceptedBySchema('/grades/{ticket}', 'high'));
+        $this->get('/grades/high')->assertOk()->assertContent($ticket->id);
+
+        self::assertFalse($this->isAcceptedBySchema('/grades/{ticket}', 'urgent'));
+        $this->get('/grades/urgent')->assertNotFound();
+    }
+
+    /**
      * Define the database migrations, adding the tickets table.
      *
      * @return void
@@ -154,6 +175,7 @@ final class OpenApiPathParameterParityTest extends TestCase
             $table->string('code');
             $table->string('priority')->nullable();
             $table->string('format')->nullable();
+            $table->string('grade')->nullable();
             $table->timestamps();
         });
     }

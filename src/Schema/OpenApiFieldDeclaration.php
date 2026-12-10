@@ -12,8 +12,8 @@ namespace SineMacula\ApiToolkit\Schema;
  */
 final class OpenApiFieldDeclaration
 {
-    /** @var list<string> The JSON Schema types an item may declare */
-    private const array ITEM_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
+    /** @var list<string> The JSON Schema types a field or item may declare */
+    private const array TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
 
     /** @var string|null Declared JSON Schema type */
     private ?string $type = null;
@@ -48,13 +48,20 @@ final class OpenApiFieldDeclaration
     ) {}
 
     /**
-     * Declare the field's JSON Schema type.
+     * Declare the field's type: a JSON Schema type, or an enum referenced by
+     * its component.
      *
      * @param  string  $type
      * @return self
+     *
+     * @throws \InvalidArgumentException
      */
     public function type(string $type): self
     {
+        if (!enum_exists($type) && !in_array($type, self::TYPES, true)) {
+            throw new \InvalidArgumentException(sprintf('A type must be a JSON Schema type or an enum, "%s" given', $type));
+        }
+
         $this->type = $type;
 
         return $this;
@@ -113,10 +120,10 @@ final class OpenApiFieldDeclaration
     public function items(string $type, ?string $format = null): self
     {
         $this->items = match (true) {
-            enum_exists($type) && $format === null  => new OpenApiFieldSchema(enumClass: $type),
-            enum_exists($type)                      => throw new \InvalidArgumentException('An enum item takes no format'),
-            in_array($type, self::ITEM_TYPES, true) => new OpenApiFieldSchema(type: $type, format: $format),
-            default                                 => throw new \InvalidArgumentException(sprintf('An item type must be a JSON Schema type or an enum, "%s" given', $type)),
+            enum_exists($type) && $format === null => new OpenApiFieldSchema(enumClass: $type),
+            enum_exists($type)                     => throw new \InvalidArgumentException('An enum item takes no format'),
+            in_array($type, self::TYPES, true)     => new OpenApiFieldSchema(type: $type, format: $format),
+            default                                => throw new \InvalidArgumentException(sprintf('An item type must be a JSON Schema type or an enum, "%s" given', $type)),
         };
 
         return $this;
@@ -180,6 +187,10 @@ final class OpenApiFieldDeclaration
             throw new \LogicException('enum() describes a single value; declare an array field\'s items with items()');
         }
 
+        if ($type !== null && enum_exists($type)) {
+            return $this->enumTypeSchema($type);
+        }
+
         return new OpenApiFieldSchema(
             type       : $type,
             format     : $this->format,
@@ -188,6 +199,32 @@ final class OpenApiFieldDeclaration
             examples   : $this->examples,
             description: $this->description,
             items      : $this->items,
+        );
+    }
+
+    /**
+     * Freeze a declared enum type into a schema referencing its component.
+     *
+     * @param  class-string<\UnitEnum>  $enum
+     * @return \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema
+     *
+     * @throws \LogicException
+     */
+    private function enumTypeSchema(string $enum): OpenApiFieldSchema
+    {
+        if ($this->format !== null) {
+            throw new \LogicException('An enum type takes no format');
+        }
+
+        if ($this->enum !== null) {
+            throw new \LogicException('An enum type takes no enum() values, its component lists them');
+        }
+
+        return new OpenApiFieldSchema(
+            nullable   : $this->nullable,
+            examples   : $this->examples,
+            description: $this->description,
+            enumClass  : $enum,
         );
     }
 }
