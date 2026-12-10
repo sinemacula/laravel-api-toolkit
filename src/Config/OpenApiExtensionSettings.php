@@ -94,13 +94,13 @@ final class OpenApiExtensionSettings
                 throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups'), self::ERROR_CODE_ENUMS, $enum);
             }
 
-            if (!is_string($group) || !array_key_exists($group, $groups)) {
+            if (!(is_string($group) || is_int($group)) || !array_key_exists($group, $groups)) {
                 $expectation = sprintf('a group in %s', ToolkitConfig::key('openapi.tag_groups'));
 
                 throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups.' . $enum), $expectation, $group);
             }
 
-            $mapped[$enum] = $group;
+            $mapped[$enum] = (string) $group;
         }
 
         return $mapped;

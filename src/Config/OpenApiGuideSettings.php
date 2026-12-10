@@ -17,7 +17,7 @@ use SineMacula\ApiToolkit\OpenApi\Docs\Enums\GeneratedGuide;
  */
 final class OpenApiGuideSettings
 {
-    /** @var string What a guide already listed accepts */
+    /** @var string The expectation a guide listed twice fails */
     private const string LISTED_GUIDE = 'a guide not already listed';
 
     /**

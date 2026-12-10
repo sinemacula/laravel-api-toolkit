@@ -734,6 +734,16 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that a document without operations carries no error codes.
+     *
+     * @return void
+     */
+    public function testDocumentWithoutOperationsCarriesNoErrorCodes(): void
+    {
+        self::assertArrayNotHasKey('x-error-codes', $this->assembleEmptyAudience());
+    }
+
+    /**
      * Test that a code only another audience's operation documents is left out
      * of the audience's error codes.
      *
@@ -789,6 +799,27 @@ final class OpenApiAssemblerTest extends TestCase
         $this->config()->set('api-toolkit.versioning.fallback', '2026-01-01');
 
         self::assertSame([10203, 10204], array_values(array_intersect($codes($assembler->assemble('public', $version)), $refusals)));
+    }
+
+    /**
+     * Test that error codes a hook writes are replaced by those the document's
+     * operations document, listed last.
+     *
+     * @return void
+     */
+    public function testHookWrittenErrorCodesAreReplaced(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->replace(['x-error-codes' => [['code' => 1]], ...$document->toArray()]);
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $assembler = $this->makeAssembler();
+        $document  = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        self::assertSame('x-error-codes', array_key_last($document));
+        self::assertSame($assembler->assemble('public')['x-error-codes'], $document['x-error-codes']);
     }
 
     /**

@@ -207,18 +207,16 @@ final class OpenApiExtensionSettingsTest extends TestCase
 
     /**
      * Test that the error code groups map error-code enums to configured
-     * groups, a numeric group named as a string.
+     * groups, a numeric group named as a string however it is written.
      *
      * @return void
      */
     public function testErrorCodeGroupsMapErrorCodeEnumsToConfiguredGroups(): void
     {
-        $groups = [ErrorCode::class => '2024', AppErrorCode::class => 'Billing'];
-
         Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders'], 2024 => ['Reports']]);
-        Config::set('api-toolkit.openapi.error_code_groups', $groups);
+        Config::set('api-toolkit.openapi.error_code_groups', [ErrorCode::class => 2024, AppErrorCode::class => 'Billing']);
 
-        self::assertSame($groups, OpenApiExtensionSettings::errorCodeGroups());
+        self::assertSame([ErrorCode::class => '2024', AppErrorCode::class => 'Billing'], OpenApiExtensionSettings::errorCodeGroups());
     }
 
     /**
@@ -235,7 +233,7 @@ final class OpenApiExtensionSettingsTest extends TestCase
         yield 'a class that is not an enum' => [[ErrorDescriptor::class => 'Billing'], sprintf($keys, '\'' . ErrorDescriptor::class . '\'')];
         yield 'an enum of no error code' => [[UserStatus::class => 'Billing'], sprintf($keys, '\'' . UserStatus::class . '\'')];
         yield 'an unconfigured group' => [[AppErrorCode::class => 'Shipping'], sprintf($group, AppErrorCode::class, '\'Shipping\'')];
-        yield 'a group that is not a string' => [[AppErrorCode::class => ['Billing']], sprintf($group, AppErrorCode::class, 'array')];
+        yield 'a group that is not a name' => [[AppErrorCode::class => ['Billing']], sprintf($group, AppErrorCode::class, 'array')];
     }
 
     /**

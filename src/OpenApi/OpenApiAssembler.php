@@ -215,6 +215,7 @@ final readonly class OpenApiAssembler
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
+        unset($document['x-error-codes']);
         $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
 
         $document['paths'] = self::orderPaths($document['paths']);

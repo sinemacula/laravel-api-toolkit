@@ -1661,8 +1661,9 @@ required unless a pin resolver or fallback stands in, the version and lifecycle 
 `x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
 notes of its changes concerning the audience: those naming nothing, or one of the audience's operations, endpoints or
 resources. Each note carries its `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an
-unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience. `x-error-codes` is read from the
-document the hooks leave, with these refusals, so a response a hook removes takes its code with it.
+unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the
+document the hooks leave, with these refusals, replacing any a hook writes, so a response a hook removes takes its code
+with it.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
