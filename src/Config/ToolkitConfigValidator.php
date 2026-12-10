@@ -150,9 +150,11 @@ final class ToolkitConfigValidator
             OpenApiSettings::tagGroups(...),
             OpenApiExtensionSettings::tagExtensions(...),
             OpenApiSettings::defaultTagGroup(...),
+            OpenApiExtensionSettings::errorCodeGroups(...),
             OpenApiSettings::securityDrivers(...),
             OpenApiSettings::excludedNamespaces(...),
             OpenApiSettings::exceptionNamespaces(...),
+            OpenApiGuideSettings::generatedGuides(...),
         ];
     }
 

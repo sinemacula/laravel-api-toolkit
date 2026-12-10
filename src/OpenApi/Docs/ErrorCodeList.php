@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace SineMacula\ApiToolkit\OpenApi\Docs;
+
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
+use SineMacula\ApiToolkit\Enums\ErrorCode;
+use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
+
+/**
+ * Builds the x-error-codes extension of a document.
+ *
+ * Lists each code an error response's envelope schema references, ordered by
+ * code. A code's group is the tag group its enum is mapped to, provided the
+ * document's x-tagGroups lists it.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ */
+final readonly class ErrorCodeList
+{
+    /** The reference to a per-code error-envelope schema */
+    private const string ENVELOPE_REFERENCE = '/^#\/components\/schemas\/Error(\d+)$/';
+
+    /**
+     * Constructor.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
+     */
+    public function __construct(
+
+        /** The metadata catalogue providing the error catalogue. */
+        private MetadataCatalogue $catalogue,
+    ) {}
+
+    /**
+     * Build the entry of every code the document's error responses carry,
+     * ordered by code.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return list<array{code: int, name: string, description: string, status: int, group: string|null}>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public function for(array $document): array
+    {
+        $codes   = $this->documentedCodes($document['paths'] ?? null);
+        $groups  = $this->groups($document['x-tagGroups'] ?? null);
+        $entries = [];
+
+        foreach ($this->catalogue->getErrorCatalogue() as $descriptor) {
+
+            if (!in_array($descriptor->code, $codes, true)) {
+                continue;
+            }
+
+            $entries[$descriptor->code] = [
+                'code'        => $descriptor->code,
+                'name'        => $descriptor->name(),
+                'description' => $descriptor->detail,
+                'status'      => $descriptor->httpStatus,
+                'group'       => $groups[self::enumOf($descriptor)] ?? null,
+            ];
+        }
+
+        ksort($entries);
+
+        return array_values($entries);
+    }
+
+    /**
+     * Collect the codes whose envelope schema an error response references,
+     * directly or as one of a oneOf.
+     *
+     * @param  mixed  $paths
+     * @return list<int>
+     */
+    private function documentedCodes(mixed $paths): array
+    {
+        $codes = [];
+
+        foreach ($this->errorSchemas($paths) as $schema) {
+            foreach ([$schema, ...self::arrayAt($schema, 'oneOf')] as $option) {
+
+                $reference = is_array($option) ? $option['$ref'] ?? null : null;
+
+                if (!is_string($reference) || preg_match(self::ENVELOPE_REFERENCE, $reference, $match) !== 1) {
+                    continue;
+                }
+
+                $codes[] = (int) $match[1];
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
+     * Yield the body schema of every non-2xx response across the paths'
+     * operations.
+     *
+     * @param  mixed  $paths
+     * @return iterable<array<array-key, mixed>>
+     */
+    private function errorSchemas(mixed $paths): iterable
+    {
+        foreach ($this->operations($paths) as $operation) {
+
+            $errors = array_filter(self::arrayAt($operation, 'responses'), static fn (int|string $status): bool => !str_starts_with((string) $status, '2'), ARRAY_FILTER_USE_KEY);
+
+            foreach ($errors as $response) {
+                foreach (self::arrayAt($response, 'content') as $media) {
+                    yield self::arrayAt($media, 'schema');
+                }
+            }
+        }
+    }
+
+    /**
+     * Yield every entry of the paths' path items, their operations among them.
+     *
+     * @param  mixed  $paths
+     * @return iterable<mixed>
+     */
+    private function operations(mixed $paths): iterable
+    {
+        foreach (is_array($paths) ? $paths : [] as $item) {
+            yield from is_array($item) ? $item : [];
+        }
+    }
+
+    /**
+     * Map each error-code enum to its configured group, where the document's
+     * tag groups list it.
+     *
+     * @param  mixed  $tagGroups
+     * @return array<string, string>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    private function groups(mixed $tagGroups): array
+    {
+        $listed = is_array($tagGroups) ? array_column($tagGroups, 'name') : [];
+
+        return array_filter(OpenApiExtensionSettings::errorCodeGroups(), static fn (string $group): bool => in_array($group, $listed, true));
+    }
+
+    /**
+     * Resolve the enum declaring the descriptor's code.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor  $descriptor
+     * @return string
+     */
+    private static function enumOf(ErrorDescriptor $descriptor): string
+    {
+        $code = $descriptor->source === null ? null : constant($descriptor->source . '::CODE');
+
+        return is_object($code) ? $code::class : ErrorCode::class;
+    }
+
+    /**
+     * Read the array held under a key of a node, empty when either is not one.
+     *
+     * @param  mixed  $node
+     * @param  string  $key
+     * @return array<array-key, mixed>
+     */
+    private static function arrayAt(mixed $node, string $key): array
+    {
+        return is_array($node) && is_array($node[$key] ?? null) ? $node[$key] : [];
+    }
+}

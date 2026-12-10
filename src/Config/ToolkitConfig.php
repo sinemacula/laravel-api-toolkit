@@ -47,6 +47,7 @@ final class ToolkitConfig
         'openapi.info_extensions',
         'openapi.servers',
         'openapi.tag_groups',
+        'openapi.error_code_groups',
         'openapi.tag_extensions',
         'openapi.audiences',
         'openapi.security.drivers',
@@ -272,6 +273,17 @@ final class ToolkitConfig
     }
 
     /**
+     * Describe the cases of the given enum.
+     *
+     * @param  class-string<\BackedEnum>  $enum
+     * @return string
+     */
+    public static function cases(string $enum): string
+    {
+        return 'one of ' . implode(', ', array_column($enum::cases(), 'value'));
+    }
+
+    /**
      * Load the shipped settings, required afresh as the file reads the
      * environment.
      *
@@ -400,16 +412,5 @@ final class ToolkitConfig
         }
 
         return is_int($value) && $value >= $minimum ? $value : null;
-    }
-
-    /**
-     * Describe the cases of the given enum.
-     *
-     * @param  class-string<\BackedEnum>  $enum
-     * @return string
-     */
-    private static function cases(string $enum): string
-    {
-        return 'one of ' . implode(', ', array_column($enum::cases(), 'value'));
     }
 }

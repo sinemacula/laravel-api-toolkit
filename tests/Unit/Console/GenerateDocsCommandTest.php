@@ -10,6 +10,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Console\GenerateDocsCommand;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\Docs\AudienceQuerySurfaceCollector;
 use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
@@ -309,6 +310,85 @@ final class GenerateDocsCommandTest extends TestCase
             self::assertFileDoesNotExist($this->enumFile);
             self::assertFileDoesNotExist($this->surfaceFile);
         }
+    }
+
+    /**
+     * Test that only the configured guides are written.
+     *
+     * @return void
+     */
+    public function testOnlyTheEnabledGuidesAreWritten(): void
+    {
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue']);
+
+        $this->runCommand()->expectsOutputToContain(sprintf('Wrote %s.', $this->errorFile))->assertExitCode(0);
+
+        self::assertFileDoesNotExist($this->enumFile);
+        self::assertFileDoesNotExist($this->surfaceFile);
+
+        $this->removeDirectory($this->docsDir);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['query_surface']);
+
+        $this->runCommand()->assertExitCode(0);
+
+        self::assertFileDoesNotExist($this->errorFile);
+        self::assertFileDoesNotExist($this->enumFile);
+        self::assertFileExists($this->surfaceFile);
+    }
+
+    /**
+     * Test that with no guide enabled nothing is written and the command says
+     * so.
+     *
+     * @return void
+     */
+    public function testNoEnabledGuideWritesNothing(): void
+    {
+        $writer = new class implements DocumentWriter {
+            /** @var list<array<string, string>> The batches written. */
+            public array $writes = [];
+
+            /**
+             * Record the batch written.
+             *
+             * @param  array<string, string>  $documents
+             * @return void
+             */
+            #[\Override]
+            public function write(array $documents): void
+            {
+                $this->writes[] = $documents;
+            }
+        };
+
+        assert($this->app instanceof Application);
+
+        $this->app->instance(DocumentWriter::class, $writer);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', []);
+
+        $this->runCommand()
+            ->expectsOutputToContain('No guide is enabled in api-toolkit.openapi.generated_guides.')
+            ->assertExitCode(0);
+
+        self::assertSame([], $writer->writes);
+    }
+
+    /**
+     * Test that a guide left out runs none of its work, so an export failure
+     * only the enum and surface references would meet does not fail the run.
+     *
+     * @return void
+     */
+    public function testDisabledGuideRunsNoExport(): void
+    {
+        mkdir($this->docsDir . '/tags', 0o777, true);
+        file_put_contents($this->docsDir . '/tags/Ghost.md', 'Ghost.');
+
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue']);
+
+        $this->runCommand()->assertExitCode(0);
+
+        self::assertFileExists($this->errorFile);
     }
 
     /**
