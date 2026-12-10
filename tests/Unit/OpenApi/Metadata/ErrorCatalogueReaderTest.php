@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Metadata;
 
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -145,19 +146,42 @@ final class ErrorCatalogueReaderTest extends TestCase
     }
 
     /**
-     * Test that HTTP_ERROR has a null title.
+     * Provide the method-not-allowed and generic HTTP error codes with their
+     * titles.
+     *
+     * @return iterable<string, array{0: \SineMacula\ApiToolkit\Enums\ErrorCode, 1: string}>
+     */
+    public static function titledCodeProvider(): iterable
+    {
+        yield 'NOT_ALLOWED' => [ErrorCode::NOT_ALLOWED, 'Method Not Allowed'];
+        yield 'HTTP_ERROR' => [ErrorCode::HTTP_ERROR, 'HTTP Error'];
+    }
+
+    /**
+     * Test that the method-not-allowed and generic HTTP error codes carry their
+     * titles.
+     *
+     * @param  \SineMacula\ApiToolkit\Enums\ErrorCode  $errorCode
+     * @param  string  $title
+     * @return void
+     */
+    #[DataProvider('titledCodeProvider')]
+    public function testMethodNotAllowedAndGenericHttpErrorCodesCarryTheirTitles(ErrorCode $errorCode, string $title): void
+    {
+        self::assertSame($title, $this->findDescriptor($this->reader()->read(), $errorCode->getCode())?->title);
+    }
+
+    /**
+     * Test that a code has a null title when no locale translates it.
      *
      * @return void
      */
-    public function testHttpErrorCodeHasNullTitle(): void
+    public function testCodeHasNullTitleWhenNoLocaleTranslatesIt(): void
     {
-        $reader      = $this->reader();
-        $descriptors = $reader->read();
+        Lang::setLocale('xx');
+        Lang::setFallback('xx');
 
-        $descriptor = $this->findDescriptor($descriptors, ErrorCode::HTTP_ERROR->getCode());
-
-        self::assertNotNull($descriptor);
-        self::assertNull($descriptor->title);
+        self::assertNull($this->findDescriptor($this->reader()->read(), ErrorCode::NOT_FOUND->getCode())?->title);
     }
 
     /**

@@ -14,6 +14,7 @@ use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\HttpException;
 use SineMacula\Http\Enums\HttpStatus;
+use Tests\Fixtures\Enums\AppErrorCode;
 
 /**
  * Tests for the ApiException abstract class.
@@ -429,6 +430,25 @@ final class ApiExceptionTest extends TestCase
     }
 
     /**
+     * Test that an application exception declaring the generic HTTP error code
+     * takes the code's title rather than its status title.
+     *
+     * @return void
+     */
+    public function testGetCustomTitleOfGenericHttpErrorCodeIsTheCodeTitle(): void
+    {
+        $exception = new class extends ApiException {
+            /** The internal error code for the test exception. */
+            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+
+            /** The mapped HTTP status for the test exception. */
+            public const HttpStatus HTTP_STATUS = HttpStatus::CONFLICT;
+        };
+
+        self::assertSame('HTTP Error', $exception->getCustomTitle());
+    }
+
+    /**
      * Test that getCustomTitle derives a multi-word title from the HTTP status
      * enum case name when no translation exists.
      *
@@ -438,7 +458,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = AppErrorCode::WIDGET_FAILURE;
 
             /** The mapped HTTP status for the test exception. */
             public const HttpStatus HTTP_STATUS = HttpStatus::UNAVAILABLE_FOR_LEGAL_REASONS;
@@ -472,7 +492,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = AppErrorCode::WIDGET_FAILURE;
 
             /**
              * Get the HTTP status code for this exception instance.
@@ -515,7 +535,7 @@ final class ApiExceptionTest extends TestCase
     {
         $exception = new class extends ApiException {
             /** The internal error code for the test exception. */
-            public const ErrorCodeInterface CODE = ErrorCode::HTTP_ERROR;
+            public const ErrorCodeInterface CODE = AppErrorCode::WIDGET_FAILURE;
 
             /**
              * Get the HTTP status code for this exception instance.

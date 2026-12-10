@@ -12,6 +12,7 @@ use SineMacula\ApiToolkit\Config\QuerySettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Enums\FlushStrategy;
+use SineMacula\ApiToolkit\Enums\LetterCase;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
@@ -211,6 +212,26 @@ final class SettingCases
             0,
             -1,
             self::refused('resources.relation_limit', self::CAP, '-1'),
+        ];
+
+        yield 'pure enum case' => [
+            HttpSettings::class,
+            'enums.pure_case',
+            HttpSettings::pureEnumCase(...),
+            'upper',
+            LetterCase::UPPER,
+            'UPPER',
+            self::refused('enums.pure_case', 'one of lower, upper', '\'UPPER\''),
+        ];
+
+        yield 'pure enum case not a string' => [
+            HttpSettings::class,
+            'enums.pure_case',
+            HttpSettings::pureEnumCase(...),
+            'lower',
+            LetterCase::LOWER,
+            true,
+            self::refused('enums.pure_case', 'one of lower, upper', 'true'),
         ];
 
         yield 'output' => [
@@ -761,6 +782,16 @@ final class SettingCases
             ['Location', 'ETag'],
             ['Location', 'set-cookie'],
             self::refused('idempotency.replayed_headers.1', 'a header name other than Set-Cookie', '\'set-cookie\''),
+        ];
+
+        yield 'idempotency encrypt' => [
+            HttpSettings::class,
+            'idempotency.encrypt',
+            HttpSettings::shouldEncryptIdempotentResponses(...),
+            'on',
+            true,
+            'encrypted',
+            self::refused('idempotency.encrypt', self::BOOLEAN, '\'encrypted\''),
         ];
 
         yield 'maintenance exceptions' => [

@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Builder;
 
+use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesErrorMeta;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
@@ -138,7 +139,8 @@ final class ErrorExampleBuilder
                 'error' => array_filter([
                     'status' => $descriptor->httpStatus,
                     'code'   => $descriptor->code,
-                    'title'  => $descriptor->title,
+                    // A generic HTTP error is titled by its runtime status
+                    'title'  => $descriptor->code === ErrorCode::HTTP_ERROR->getCode() ? null : $descriptor->title,
                     'detail' => $descriptor->detail,
                 ], static fn (int|string|null $value): bool => $value !== null),
             ],

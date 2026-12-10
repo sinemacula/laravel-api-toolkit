@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Repositories\Criteria\Concerns;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -226,6 +227,21 @@ final class FilterValueGuardTest extends TestCase
     public function testValueNamingNoCaseOfTheColumnsEnumIsRefused(string $column, mixed $value, string $message): void
     {
         $this->assertRefused(FilterValueShape::SCALAR, $column, $value, $message);
+    }
+
+    /**
+     * Test that a pure enum column accepts and lists its upper case wire names
+     * when pure enum values are configured in upper case.
+     *
+     * @return void
+     */
+    public function testPureEnumColumnTakesUpperCaseNamesUnderUpper(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        self::assertSame('MOBILE_APP', $this->resolve(FilterValueShape::SCALAR, 'platform', 'MOBILE_APP'));
+
+        $this->assertRefused(FilterValueShape::SCALAR, 'platform', 'mobile_app', 'The $op condition on "platform" must be one of WEB, MOBILE_APP, DESKTOP.');
     }
 
     /**

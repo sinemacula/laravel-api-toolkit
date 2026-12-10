@@ -165,6 +165,32 @@ abstract class ApiException extends \Exception implements HttpExceptionInterface
     }
 
     /**
+     * Derive a human-readable title from the HTTP status.
+     *
+     * Prefers the exceptions.http.{status} translation, then the enum case
+     * name, then a generic literal.
+     *
+     * @return string
+     */
+    protected function getDefaultTitle(): string
+    {
+        $status = $this->getStatus();
+        $key    = sprintf('%s::exceptions.http.%s', $this->getNamespace(), $status->value ?? 'unknown');
+
+        if (Lang::has($key)) {
+            $translation = Lang::get($key);
+
+            return is_string($translation) ? $translation : '';
+        }
+
+        if ($status === null) {
+            return 'Unknown Error';
+        }
+
+        return ucwords(strtolower(str_replace('_', ' ', $status->name)));
+    }
+
+    /**
      * Get internal error.
      *
      * @return \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface
@@ -194,32 +220,6 @@ abstract class ApiException extends \Exception implements HttpExceptionInterface
 
         /** @var \SineMacula\Http\Enums\HttpStatus */
         return constant(static::class . '::HTTP_STATUS');
-    }
-
-    /**
-     * Derive a human-readable title from the HTTP status.
-     *
-     * Prefers the exceptions.http.{status} translation, then the enum case
-     * name, then a generic literal.
-     *
-     * @return string
-     */
-    private function getDefaultTitle(): string
-    {
-        $status = $this->getStatus();
-        $key    = sprintf('%s::exceptions.http.%s', $this->getNamespace(), $status->value ?? 'unknown');
-
-        if (Lang::has($key)) {
-            $translation = Lang::get($key);
-
-            return is_string($translation) ? $translation : '';
-        }
-
-        if ($status === null) {
-            return 'Unknown Error';
-        }
-
-        return ucwords(strtolower(str_replace('_', ' ', $status->name)));
     }
 
     /**

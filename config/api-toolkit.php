@@ -149,6 +149,22 @@ return [
     ],
 
     /*
+    | Enums
+    |
+    | `pure_case` is the letter case of a pure enum's values on the wire, in
+    | responses, the exported document and input alike. The case name is put in
+    | snake case first, so `lower` sends `case PasswordReset` as
+    | `password_reset` and `upper` as `PASSWORD_RESET`. Input is matched
+    | exactly, so any other spelling is refused. Backed enums send their value.
+    */
+
+    'enums' => [
+
+        'pure_case' => 'lower',
+
+    ],
+
+    /*
     | OpenAPI exporter
     |
     | Used by the `api-toolkit:export-openapi` and `api-toolkit:docs:generate`
@@ -574,6 +590,8 @@ return [
     |
     | `replayed_headers` lists the response headers stored and replayed beside
     | Content-Type, which always is. Set-Cookie is refused.
+    |
+    | `encrypt` encrypts each stored response with the application's encrypter.
     */
 
     'idempotency' => [
@@ -585,6 +603,8 @@ return [
         'lock_timeout' => env('API_TOOLKIT_IDEMPOTENCY_LOCK_TIMEOUT', 60),
 
         'replayed_headers' => ['Location', 'ETag'],
+
+        'encrypt' => env('API_TOOLKIT_IDEMPOTENCY_ENCRYPT', false),
 
     ],
 

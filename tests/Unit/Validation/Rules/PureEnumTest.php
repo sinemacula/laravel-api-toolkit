@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Validation\Rules;
 
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -178,6 +179,25 @@ final class PureEnumTest extends TestCase
         self::assertSame(['web', 'mobile_app', 'desktop'], (new PureEnum(Platform::class))->names());
         self::assertSame(['web', 'desktop'], (new PureEnum(Platform::class))->only([Platform::DESKTOP, Platform::WEB])->names());
         self::assertSame(['web', 'mobile_app'], (new PureEnum(Platform::class))->except(Platform::DESKTOP)->names());
+    }
+
+    /**
+     * Test that the rule accepts and lists the upper case wire names, and
+     * refuses the lower case ones, when pure enum values are configured in
+     * upper case.
+     *
+     * @return void
+     */
+    public function testUpperCaseSettingAcceptsOnlyTheUpperCaseNames(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        $rule = (new PureEnum(Platform::class))->except(Platform::WEB);
+
+        self::assertSame(['MOBILE_APP', 'DESKTOP'], $rule->names());
+        self::assertSame([], $this->errors('DESKTOP', $rule));
+        self::assertSame(['platform' => ['The selected platform is invalid.']], $this->errors('desktop', $rule));
+        self::assertArrayHasKey('platform', $this->errors('WEB', $rule));
     }
 
     /**
