@@ -4,8 +4,10 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Examples;
 
+use Illuminate\Pagination\Cursor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposer;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposition;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException;
@@ -143,7 +145,7 @@ final class ExampleComposerTest extends TestCase
     {
         $this->expectException(ExampleMismatchException::class);
         $this->expectExceptionMessage(
-            'The generated example [Alternative 1] for GET /shapes response 200 in the [public] audience does not match its schema'
+            'The generated example [Alternative1] for GET /shapes response 200 in the [public] audience does not match its schema'
             . ' at /data: The data should match exactly one schema',
         );
 
@@ -297,9 +299,37 @@ final class ExampleComposerTest extends TestCase
         ], 'public', ['Node']);
 
         self::assertSame(
-            '{"Alternative 1":{"value":{"data":{"kind":"a"}}},"Alternative 2":{"value":{"data":{"kind":"b"}}}}',
+            '{"Alternative1":{"summary":"Alternative 1","value":{"data":{"kind":"a"}}},"Alternative2":{"summary":"Alternative 2","value":{"data":{"kind":"b"}}}}',
             json_encode($composition->document['paths']['/nodes']['get']['responses'][200]['content']['application/json']['examples'], JSON_THROW_ON_ERROR),
         );
         self::assertSame('[{"kind":"a"}]', json_encode($composition->document['components']['schemas']['Node']['examples'], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Test that a response page links on its operation's server and path and
+     * seeks by its operation's column, while a request body of the same shape
+     * keeps its generated value.
+     *
+     * @return void
+     */
+    public function testResponsePagesLinkOnTheirOperationAndSeekByItsColumn(): void
+    {
+        $envelopes = new EnvelopeBuilder;
+        $page      = ['content' => ['application/json' => ['schema' => $envelopes->cursorCollectionEnvelope('#/components/schemas/Team')]]];
+
+        $composition = (new ExampleComposer)->compose([
+            'servers'    => [['url' => 'https://api.example.com']],
+            'paths'      => ['/teams' => ['get' => ['responses' => [200 => $page]], 'post' => ['requestBody' => $page]]],
+            'components' => ['schemas' => [...$envelopes->buildSchemas(), 'Team' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]]],
+        ], 'public', [], ['/teams' => ['get' => 'teams.id']]);
+
+        $operations = $composition->document['paths']['/teams'];
+        $response   = $operations['get']['responses'][200]['content']['application/json']['examples']['default']['value'];
+        $request    = $operations['post']['requestBody']['content']['application/json']['examples']['default']['value'];
+
+        self::assertInstanceOf(\stdClass::class, $response);
+        self::assertInstanceOf(\stdClass::class, $request);
+        self::assertSame('https://api.example.com/teams?cursor=' . (new Cursor(['teams.id' => 2]))->encode() . '&limit=2', $response->links['self']);
+        self::assertSame('[{"id":1}]', json_encode($request->data, JSON_THROW_ON_ERROR));
     }
 }

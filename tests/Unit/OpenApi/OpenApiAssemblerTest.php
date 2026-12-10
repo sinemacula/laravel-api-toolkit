@@ -626,6 +626,25 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the built document maps each operation serving a resource to
+     * its model's qualified key column, and is the document assembled.
+     *
+     * @return void
+     */
+    public function testBuildMapsEachResourceOperationToItsModelsKeyColumn(): void
+    {
+        $this->router()->get('ping', static fn (): null => null);
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->delete('users/{user}', [PathFixtureController::class, 'destroy']);
+
+        $assembler = $this->makeAssembler();
+        $built     = $assembler->build();
+
+        self::assertSame(['/users' => ['get' => 'users.id'], '/users/{user}' => ['delete' => 'users.id']], $built->cursorColumns);
+        self::assertEquals($built->document, $assembler->assemble());
+    }
+
+    /**
      * Test that a document whose paths take no filters emits no filter
      * document.
      *

@@ -179,6 +179,11 @@ final class LiteralValuesTest extends TestCase
         yield 'string' => ['string', [], 2, 'string3'];
         yield 'padded string' => ['string', ['minLength' => 8], 1, 'string2x'];
         yield 'formatted string' => ['string', ['format' => 'email'], 1, 'user@example.com'];
+        yield 'uuid' => ['string', ['format' => 'uuid'], 2, '123e4567-e89b-42d3-a456-426614174002'];
+        yield 'uuid past nine' => ['string', ['format' => 'uuid'], 12, '123e4567-e89b-42d3-a456-426614174012'];
+        yield 'first uuid' => ['string', ['format' => 'uuid'], 0, '123e4567-e89b-42d3-a456-426614174000'];
+        yield 'ulid' => ['string', ['format' => 'ulid'], 3, '01ARZ3NDEKTSV4RRFFQ69G5FA3'];
+        yield 'first ulid' => ['string', ['format' => 'ulid'], 0, '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
         yield 'integer' => ['integer', [], 2, 3];
         yield 'integer multiple' => ['integer', ['minimum' => 7, 'multipleOf' => 5], 1, 15];
         yield 'integer non-positive multiple' => ['integer', ['multipleOf' => 0], 1, 2];
@@ -187,8 +192,8 @@ final class LiteralValuesTest extends TestCase
     }
 
     /**
-     * Test that a later ordinal varies a plain string, a number by its step and
-     * a boolean, leaving a formatted string as it is.
+     * Test that a later ordinal varies a plain string, a number by its step, a
+     * boolean, a uuid and a ulid, leaving another formatted string as it is.
      *
      * @param  string  $type
      * @param  array<string, mixed>  $node

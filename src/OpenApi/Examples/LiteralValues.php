@@ -27,6 +27,9 @@ final readonly class LiteralValues
         'byte'     => 'c3RyaW5n',
     ];
 
+    /** The formats whose fixed example each later ordinal varies */
+    private const array VARIED_FORMATS = ['uuid', 'ulid'];
+
     /**
      * Yield the values the node lists: its first example, its deprecated
      * example, its const and its enum values, null last.
@@ -61,8 +64,8 @@ final readonly class LiteralValues
 
     /**
      * Build the value of a scalar type within the node's bounds, null for any
-     * other type; each later ordinal varies a plain string, a number or a
-     * boolean, for items that must differ.
+     * other type; each later ordinal varies a plain string, a number, a
+     * boolean, a uuid or a ulid, for items that must differ.
      *
      * @param  string  $type
      * @param  array<array-key, mixed>  $node
@@ -121,12 +124,27 @@ final readonly class LiteralValues
         }
 
         if (is_string($format) && array_key_exists($format, self::FORMATTED_STRINGS)) {
-            return self::FORMATTED_STRINGS[$format];
+            return $this->formatted($format, $ordinal);
         }
 
         $value = str_pad('string' . ($ordinal === 0 ? '' : $ordinal + 1), is_int($node['minLength'] ?? null) ? $node['minLength'] : 0, 'x');
 
         return is_int($node['maxLength'] ?? null) ? substr($value, 0, $node['maxLength']) : $value;
+    }
+
+    /**
+     * Take the fixed example of a format, its last characters replaced by a
+     * later ordinal where the format varies.
+     *
+     * @param  key-of<self::FORMATTED_STRINGS>  $format
+     * @param  int  $ordinal
+     * @return string
+     */
+    private function formatted(string $format, int $ordinal): string
+    {
+        $value = self::FORMATTED_STRINGS[$format];
+
+        return in_array($format, self::VARIED_FORMATS, true) && $ordinal > 0 ? substr($value, 0, -strlen((string) $ordinal)) . $ordinal : $value;
     }
 
     /**

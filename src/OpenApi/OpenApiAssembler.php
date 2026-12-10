@@ -149,10 +149,6 @@ final readonly class OpenApiAssembler
      * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
      * given API version, if any.
      *
-     * The description, tag, tag group, schema and example files of every
-     * exported audience are audited, so a file describing nothing fails every
-     * export.
-     *
      * @param  string|null  $audience
      * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
      * @return array<string, mixed>
@@ -165,6 +161,31 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      */
     public function assemble(?string $audience = null, ?ApiVersion $version = null): array
+    {
+        return $this->build($audience, $version)->document;
+    }
+
+    /**
+     * Build the OpenAPI 3.1 document for the given audience, fitted to the
+     * given API version, if any, with the key column of each operation's
+     * resource model.
+     *
+     * The description, tag, tag group, schema and example files of every
+     * exported audience are audited, so a file describing nothing fails every
+     * export.
+     *
+     * @param  string|null  $audience
+     * @param  \SineMacula\ApiToolkit\Versioning\ApiVersion|null  $version
+     * @return \SineMacula\ApiToolkit\OpenApi\AssembledDocument
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
+     */
+    public function build(?string $audience = null, ?ApiVersion $version = null): AssembledDocument
     {
         $this->enums->reset();
         $this->definedSchemas->reset();
@@ -215,7 +236,38 @@ final readonly class OpenApiAssembler
         $this->exampleFiles->assert($routes);
 
         /** @var array<string, mixed> $document */
-        return $this->schemaObjects->normalise($document);
+        $document = $this->schemaObjects->normalise($document);
+
+        return new AssembledDocument($document, self::cursorColumns($served));
+    }
+
+    /**
+     * Map each operation of the routes serving a resource to the qualified key
+     * column of its model.
+     *
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
+     * @return array<string, array<string, string>>
+     */
+    private static function cursorColumns(array $routes): array
+    {
+        $columns = [];
+
+        foreach ($routes as $route) {
+
+            $model = $route->resource['model'] ?? null;
+
+            if ($model === null) {
+                continue;
+            }
+
+            $column = (new $model)->getQualifiedKeyName();
+
+            foreach ($route->verbs as $verb) {
+                $columns[$route->form->path][$verb] = $column;
+            }
+        }
+
+        return $columns;
     }
 
     /**

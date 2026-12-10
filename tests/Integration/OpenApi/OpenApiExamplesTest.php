@@ -8,12 +8,15 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\OpenApi\Examples\Body;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposer;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleGenerator;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleValidator;
+use SineMacula\ApiToolkit\OpenApi\Examples\PageExample;
+use SineMacula\ApiToolkit\OpenApi\Examples\PageTarget;
 use SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
@@ -28,6 +31,7 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
+use Tests\Fixtures\OpenApi\ParityUserController;
 use Tests\Fixtures\OpenApi\PathExampleController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathKeyedArrayController;
@@ -59,6 +63,8 @@ use Tests\TestCase;
 #[CoversClass(Body::class)]
 #[CoversClass(ExampleDirectory::class)]
 #[CoversClass(ExampleFileAudit::class)]
+#[CoversClass(PageExample::class)]
+#[CoversClass(PageTarget::class)]
 final class OpenApiExamplesTest extends TestCase
 {
     use ValidatesOpenApiDocuments, WritesDocsDirectories;
@@ -193,29 +199,38 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
-     * Test that an index carries a length-aware and a cursor example.
+     * Test that an index's page examples, keyed without spaces beside their
+     * titles, hold the records, meta and links of the pages the API serves for
+     * their links, and the cursor page's next link reads on.
      *
      * @return void
      */
-    public function testIndexCarriesALengthAwareAndACursorExample(): void
+    public function testPageExamplesMatchTheServedPages(): void
     {
-        $this->registerRoutes();
+        Config::set('api-toolkit.openapi.servers', [['url' => 'http://localhost']]);
 
-        $page = 'https://example.com/resources?page=1';
-        $data = [['_type' => 'users', 'id' => 1, 'name' => 'string', 'email' => 'string']];
+        $this->router()->get('users', [ParityUserController::class, 'index'])->middleware(ParseApiQuery::class);
 
-        self::assertSame([
-            'Length-aware page' => [
-                'data'  => $data,
-                'meta'  => ['total' => 1, 'total_capped' => false, 'count' => 1, 'continue' => false],
-                'links' => ['self' => $page, 'first' => $page, 'prev' => null, 'next' => null, 'last' => $page],
-            ],
-            'Cursor page' => [
-                'data'  => $data,
-                'meta'  => ['continue' => false],
-                'links' => ['self' => 'https://example.com/resources', 'prev' => null, 'next' => null],
-            ],
-        ], $this->examplesOf($this->export()->document, '/paths/~1users/get/responses/200/content/application~1json'));
+        foreach (range(1, 5) as $record) {
+            User::create(['name' => 'User ' . $record, 'email' => 'user' . $record . '@example.com']);
+        }
+
+        $examples = $this->resolveReference($this->export()->document, '#/paths/~1users/get/responses/200/content/application~1json/examples');
+        $examples = json_decode(json_encode($examples, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertIsArray($examples);
+        self::assertSame(['LengthAwarePage', 'CursorPage'], array_keys($examples));
+        self::assertSame(['Length-aware page', 'Cursor page'], array_column($examples, 'summary'));
+        self::assertSame('http://localhost/users?limit=2&page=2', $examples['LengthAwarePage']['value']['links']['self']);
+
+        foreach (array_column($examples, 'value') as $page) {
+            $this->assertServedAsShown($page);
+        }
+
+        $next = $examples['CursorPage']['value']['links']['next'];
+
+        self::assertIsString($next);
+        self::assertSame([5], array_column((array) $this->getJson($next)->assertOk()->json('data'), 'id'));
     }
 
     /**
@@ -235,7 +250,8 @@ final class OpenApiExamplesTest extends TestCase
 
     /**
      * Test that each resource schema carries one example its schema accepts,
-     * the resource each of its single and collection responses holds.
+     * the resource each of its single responses holds, its pages holding
+     * records of the same fields.
      *
      * @return void
      */
@@ -264,9 +280,12 @@ final class OpenApiExamplesTest extends TestCase
         self::assertSame(['default' => ['data' => $user]], $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'));
         self::assertSame(['default' => ['data' => $user]], $this->examplesOf($document, '/paths/~1users/post/responses/201/content/application~1json'));
 
+        self::assertIsArray($user);
+
         foreach ($this->examplesOf($document, '/paths/~1users/get/responses/200/content/application~1json') as $page) {
             self::assertIsArray($page);
-            self::assertSame([$user], $page['data']);
+            self::assertIsArray($page['data']);
+            self::assertSame([array_keys($user), array_keys($user)], array_map(static fn (mixed $record): array => array_keys((array) $record), $page['data']));
         }
     }
 
@@ -482,6 +501,27 @@ final class OpenApiExamplesTest extends TestCase
         $router->post('sign-up', [PathExampleController::class, 'signUp']);
         $router->get('union', [PathResponseSchemaController::class, 'union']);
         $router->get('widgets', [PathResponseSchemaController::class, 'widgets']);
+    }
+
+    /**
+     * Assert that the API serves a page example's records, meta and links for
+     * its own link.
+     *
+     * @param  mixed  $page
+     * @return void
+     */
+    private function assertServedAsShown(mixed $page): void
+    {
+        self::assertIsArray($page);
+        self::assertIsArray($page['links']);
+        self::assertIsArray($page['data']);
+        self::assertIsString($page['links']['self']);
+
+        $served = $this->getJson($page['links']['self'])->assertOk();
+
+        self::assertSame($page['meta'], $served->json('meta'));
+        self::assertSame($page['links'], $served->json('links'));
+        self::assertSame(array_column($page['data'], 'id'), array_column((array) $served->json('data'), 'id'));
     }
 
     /**

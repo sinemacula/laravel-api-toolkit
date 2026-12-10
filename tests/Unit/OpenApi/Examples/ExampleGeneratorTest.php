@@ -291,7 +291,7 @@ final class ExampleGeneratorTest extends TestCase
     {
         $examples = $this->generator(['type' => 'object'])->generate(self::BODY, ExampleScope::REQUEST);
 
-        self::assertSame('{"default":{}}', json_encode($examples, JSON_THROW_ON_ERROR));
+        self::assertSame('{"default":{"value":{}}}', json_encode($examples, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -304,7 +304,7 @@ final class ExampleGeneratorTest extends TestCase
     {
         $examples = $this->generator(['type' => ['object', 'array']])->generate(self::BODY, ExampleScope::REQUEST);
 
-        self::assertSame('{"default":{}}', json_encode($examples, JSON_THROW_ON_ERROR));
+        self::assertSame('{"default":{"value":{}}}', json_encode($examples, JSON_THROW_ON_ERROR));
         self::assertSame(['string'], $this->value(['type' => ['object', 'array'], 'minItems' => 1, 'minProperties' => 1]));
     }
 
@@ -612,13 +612,14 @@ final class ExampleGeneratorTest extends TestCase
 
     /**
      * Test that the first shape union yields one example per shape, named by
-     * title, target title, component name, else position, each name unique.
+     * title, target title, component name, else position, each name unique and
+     * summarised by its label where the name differs from it.
      *
      * @return void
      */
     public function testShapeUnionYieldsOneExamplePerShape(): void
     {
-        $examples = $this->generate(
+        $examples = $this->generator(
             ['type' => 'object', 'properties' => ['data' => ['oneOf' => [
                 ['title' => 'Signed in', 'type' => 'object', 'properties' => ['status' => ['const' => 'signed_in']], 'required' => ['status']],
                 ['$ref' => '#/components/schemas/Pending'],
@@ -627,20 +628,24 @@ final class ExampleGeneratorTest extends TestCase
                 ['title' => 'Signed in', 'type' => 'object', 'properties' => ['status' => ['const' => 'refreshed']], 'required' => ['status']],
                 ['type' => 'null'],
             ]]], 'required' => ['data']],
-            ExampleScope::RESPONSE,
             [
                 'Pending'   => ['title' => 'Awaiting a code', 'type' => 'object', 'properties' => ['status' => ['const' => 'pending']], 'required' => ['status']],
                 'Challenge' => ['type' => 'object', 'properties' => ['status' => ['const' => 'challenge']], 'required' => ['status']],
             ],
-        );
+        )->generate(self::BODY, ExampleScope::RESPONSE);
 
+        self::assertIsArray($examples);
         self::assertSame([
-            'Signed in'       => ['data' => ['status' => 'signed_in']],
-            'Awaiting a code' => ['data' => ['status' => 'pending']],
-            'Challenge'       => ['data' => ['status' => 'challenge']],
-            'Alternative 4'   => ['data' => ['status' => 'locked']],
-            'Signed in 2'     => ['data' => ['status' => 'refreshed']],
-        ], $examples);
+            'SignedIn'      => ['data' => ['status' => 'signed_in']],
+            'AwaitingACode' => ['data' => ['status' => 'pending']],
+            'Challenge'     => ['data' => ['status' => 'challenge']],
+            'Alternative4'  => ['data' => ['status' => 'locked']],
+            'SignedIn2'     => ['data' => ['status' => 'refreshed']],
+        ], $this->values($examples));
+        self::assertSame(
+            ['SignedIn' => 'Signed in', 'AwaitingACode' => 'Awaiting a code', 'Challenge' => null, 'Alternative4' => 'Alternative 4', 'SignedIn2' => 'Signed in 2'],
+            array_map(static fn (array $example): ?string => $example['summary'] ?? null, $examples),
+        );
     }
 
     /**
@@ -676,7 +681,7 @@ final class ExampleGeneratorTest extends TestCase
             'B' => ['data' => ['id' => 1, 'b' => true], 'meta' => ['v' => 1, 'c' => 'string']],
         ], $examples);
         self::assertSame(
-            ['Signed in' => ['id' => 1, 'token' => 'string'], 'Alternative 2' => ['id' => 1]],
+            ['SignedIn' => ['id' => 1, 'token' => 'string'], 'Alternative2' => ['id' => 1]],
             $this->generate(['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id'], 'oneOf' => [
                 ['title' => 'Signed in', 'properties' => ['token' => ['type' => 'string']], 'required' => ['token']],
                 ['type' => 'object', 'not' => ['required' => ['token']]],
@@ -722,7 +727,7 @@ final class ExampleGeneratorTest extends TestCase
             ['title' => 'Cursor page', 'type' => 'object', 'properties' => ['meta' => ['type' => 'object']], 'required' => ['meta']],
         ]], ExampleScope::RESPONSE);
 
-        self::assertSame(['Length-aware page' => ['meta' => ['total' => 1]], 'Cursor page' => ['meta' => []]], $examples);
+        self::assertSame(['LengthAwarePage' => ['meta' => ['total' => 1]], 'CursorPage' => ['meta' => []]], $examples);
     }
 
     /**
@@ -735,7 +740,7 @@ final class ExampleGeneratorTest extends TestCase
     {
         $union = ['oneOf' => [['type' => 'integer'], ['type' => 'boolean']]];
 
-        self::assertSame(['Alternative 1' => [[1]], 'Alternative 2' => [[true]]], $this->generate(
+        self::assertSame(['Alternative1' => [[1]], 'Alternative2' => [[true]]], $this->generate(
             ['$ref' => '#/components/schemas/List'],
             ExampleScope::RESPONSE,
             ['List' => ['allOf' => [['type' => 'array', 'items' => ['type' => 'array', 'items' => $union]]]]],
@@ -773,7 +778,7 @@ final class ExampleGeneratorTest extends TestCase
     public function testAmbiguousShapeIsLeftForValidation(): void
     {
         self::assertSame(
-            ['Alternative 1' => 'string', 'Alternative 2' => 'string'],
+            ['Alternative1' => 'string', 'Alternative2' => 'string'],
             $this->generate(['oneOf' => [['type' => 'string'], ['type' => 'string', 'minLength' => 1]]]),
         );
     }
@@ -818,7 +823,7 @@ final class ExampleGeneratorTest extends TestCase
         $component = $this->decoded($generator->component(self::NODE_POINTER));
 
         self::assertSame(['id' => 1, 'manager' => null], $component);
-        self::assertSame(['default' => ['data' => $component]], $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)));
+        self::assertSame(['default' => ['data' => $component]], $this->values($generator->generate(self::BODY, ExampleScope::RESPONSE)));
     }
 
     /**
@@ -832,7 +837,7 @@ final class ExampleGeneratorTest extends TestCase
         $node      = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'nickname' => ['type' => 'string']], 'required' => ['id']];
         $generator = $this->generator(['$ref' => self::NODE], ['Node' => $node]);
 
-        self::assertSame(['default' => ['id' => 1, 'nickname' => 'string']], $this->decoded($generator->generate(self::BODY, ExampleScope::REQUEST)));
+        self::assertSame(['default' => ['id' => 1, 'nickname' => 'string']], $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
         self::assertSame(['id' => 1], $this->decoded($generator->component(self::NODE_POINTER)));
     }
 
@@ -850,10 +855,69 @@ final class ExampleGeneratorTest extends TestCase
         );
 
         self::assertSame(
-            ['Alternative 1' => ['data' => ['kind' => 'a']], 'Alternative 2' => ['data' => ['kind' => 'b']]],
-            $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)),
+            ['Alternative1' => ['data' => ['kind' => 'a']], 'Alternative2' => ['data' => ['kind' => 'b']]],
+            $this->values($generator->generate(self::BODY, ExampleScope::RESPONSE)),
         );
         self::assertSame(['kind' => 'a'], $this->decoded($generator->component(self::NODE_POINTER)));
+    }
+
+    /**
+     * Test that a component at a later ordinal varies its own scalars by it,
+     * keeping its listed values and a nested list's, a value its bounds refuse
+     * falling back to the first.
+     *
+     * @return void
+     */
+    public function testComponentVariesItsOwnScalarsByItsOrdinal(): void
+    {
+        $properties = [
+            'id'     => ['type' => 'integer'],
+            'name'   => ['type' => 'string'],
+            'key'    => ['type' => 'string', 'format' => 'uuid'],
+            'code'   => ['type' => 'string', 'format' => 'ulid'],
+            'status' => ['type' => 'string', 'enum' => ['active', 'banned']],
+            'label'  => ['type' => 'string', 'examples' => ['Ada']],
+            'rank'   => ['type' => 'integer', 'maximum' => 2],
+            'flags'  => ['type' => 'array', 'items' => ['type' => 'boolean'], 'minItems' => 2, 'uniqueItems' => true],
+            'after'  => ['type' => 'integer'],
+        ];
+
+        $generator = $this->generator(['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties)]);
+        $record    = static fn (int $number): array => [
+            'id'     => $number,
+            'name'   => 'string' . $number,
+            'key'    => '123e4567-e89b-42d3-a456-42661417400' . ($number - 1),
+            'code'   => '01ARZ3NDEKTSV4RRFFQ69G5FA' . ($number - 1),
+            'status' => 'active',
+            'label'  => 'Ada',
+            'rank'   => 1,
+            'flags'  => [true, false],
+            'after'  => $number,
+        ];
+
+        self::assertSame([$record(3), $record(4)], [$this->decoded($generator->component(self::BODY, 2)), $this->decoded($generator->component(self::BODY, 3))]);
+    }
+
+    /**
+     * Test that a value generated after a component at a later ordinal is at
+     * the first ordinal again, whether the component had a value or not.
+     *
+     * @return void
+     */
+    public function testComponentLeavesLaterValuesAtTheFirstOrdinal(): void
+    {
+        $schema     = ['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE], 'name' => ['type' => 'string']]];
+        $components = [
+            'Node' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']],
+            'Code' => ['type' => 'string', 'pattern' => '^x$'],
+        ];
+        $generator = $this->generator($schema, $components);
+        $fresh     = $this->generator($schema, $components);
+
+        self::assertEquals(new MissingValue('/components/schemas/Code'), $generator->component('/components/schemas/Code', 2));
+        self::assertSame($this->values($fresh->generate(self::BODY, ExampleScope::REQUEST)), $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
+        self::assertSame(['id' => 3], $this->decoded($generator->component(self::NODE_POINTER, 2)));
+        self::assertSame($this->decoded($fresh->component(self::NODE_POINTER)), $this->decoded($generator->component(self::NODE_POINTER)));
     }
 
     /**
@@ -891,7 +955,7 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
-     * Generate the examples of a body schema, decoded as written.
+     * Generate the example values of a body schema by name, decoded as written.
      *
      * @param  array<string, mixed>  $schema
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
@@ -900,9 +964,18 @@ final class ExampleGeneratorTest extends TestCase
      */
     private function generate(array $schema, ExampleScope $scope = ExampleScope::REQUEST, array $components = []): mixed
     {
-        $examples = $this->generator($schema, $components)->generate(self::BODY, $scope);
+        return $this->values($this->generator($schema, $components)->generate(self::BODY, $scope));
+    }
 
-        return $examples instanceof MissingValue ? $examples : $this->decoded($examples);
+    /**
+     * Read the value of each generated example by name, decoded as written.
+     *
+     * @param  array<string, array{summary?: string, value: mixed}>|\SineMacula\ApiToolkit\OpenApi\Examples\MissingValue  $examples
+     * @return mixed
+     */
+    private function values(array|MissingValue $examples): mixed
+    {
+        return $examples instanceof MissingValue ? $examples : $this->decoded(array_map(static fn (array $example): mixed => $example['value'], $examples));
     }
 
     /**

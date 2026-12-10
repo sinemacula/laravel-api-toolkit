@@ -33,6 +33,9 @@ final class ExampleGenerator
     /** @var array{string, string}|null The shape union being expanded and the shape it is held to. */
     private ?array $held = null;
 
+    /** @var int The ordinal the scalars of the component being generated vary by. */
+    private int $ordinal = 0;
+
     /** @var \SineMacula\ApiToolkit\OpenApi\Examples\ShapeUnionFinder The finder of a body's shape union. */
     private readonly ShapeUnionFinder $unions;
 
@@ -63,7 +66,7 @@ final class ExampleGenerator
      *
      * @param  string  $pointer
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
-     * @return array<string, mixed>|\SineMacula\ApiToolkit\OpenApi\Examples\MissingValue
+     * @return array<string, array{summary?: string, value: mixed}>|\SineMacula\ApiToolkit\OpenApi\Examples\MissingValue
      */
     public function generate(string $pointer, ExampleScope $scope): array|MissingValue
     {
@@ -75,7 +78,7 @@ final class ExampleGenerator
         if ($union === null) {
             $value = $this->value($pointer, []);
 
-            return $value instanceof MissingValue ? $value : ['default' => $value];
+            return $value instanceof MissingValue ? $value : ['default' => ['value' => $value]];
         }
 
         $examples = [];
@@ -90,7 +93,9 @@ final class ExampleGenerator
                 return $value;
             }
 
-            $examples[$this->unions->name($shape, $position, $examples)] = $value;
+            [$name, $summary] = $this->unions->name($shape, $position, $examples);
+
+            $examples[$name] = ($summary === $name ? [] : ['summary' => $summary]) + ['value' => $value];
         }
 
         return $examples;
@@ -98,17 +103,24 @@ final class ExampleGenerator
 
     /**
      * Generate the example of the component schema at a JSON pointer: the value
-     * a response referencing it holds.
+     * a response referencing it holds, its own scalars varied by an ordinal, as
+     * each record of a page differs.
      *
      * @param  string  $pointer
+     * @param  int  $ordinal
      * @return mixed
      */
-    public function component(string $pointer): mixed
+    public function component(string $pointer, int $ordinal = 0): mixed
     {
-        $this->scope = ExampleScope::RESPONSE;
-        $this->held  = null;
+        $this->scope   = ExampleScope::RESPONSE;
+        $this->held    = null;
+        $this->ordinal = $ordinal;
 
-        return $this->value($pointer, [$pointer]);
+        $value = $this->value($pointer, [$pointer]);
+
+        $this->ordinal = 0;
+
+        return $value;
     }
 
     /**
@@ -232,7 +244,8 @@ final class ExampleGenerator
 
     /**
      * Yield the values the node's types admit, its conjuncts' candidates first
-     * when it is not an object.
+     * when it is not an object, a scalar at the component's ordinal before its
+     * first value.
      *
      * @param  string  $pointer
      * @param  array<array-key, mixed>  $node
@@ -252,7 +265,7 @@ final class ExampleGenerator
             yield from match ($type) {
                 'object' => $this->objects($node, $parts, $stack),
                 'array'  => [$this->list($pointer, $node, $stack)],
-                default  => [$this->literals->scalar($type, $node)],
+                default  => [$this->literals->scalar($type, $node, $this->ordinal), $this->literals->scalar($type, $node)],
             };
         }
     }
@@ -513,6 +526,8 @@ final class ExampleGenerator
      *
      * A list that may be empty is left empty when its item has no value, unless
      * the item is undocumented. Unique items are each a different candidate.
+     * The items are generated at the first ordinal, whatever the ordinal of the
+     * component holding them, so they differ as in any other.
      *
      * @param  string  $pointer
      * @param  array<array-key, mixed>  $node
@@ -523,18 +538,25 @@ final class ExampleGenerator
     {
         $minimum = is_int($node['minItems'] ?? null) ? $node['minItems'] : 0;
         $count   = is_int($node['maxItems'] ?? null) ? min(max($minimum, 1), $node['maxItems']) : max($minimum, 1);
+        $ordinal = $this->ordinal;
 
-        if ($count > 1 && ($node['uniqueItems'] ?? false) === true) {
-            return $this->distinctItems($pointer, $count, $stack);
+        $this->ordinal = 0;
+
+        try {
+            if ($count > 1 && ($node['uniqueItems'] ?? false) === true) {
+                return $this->distinctItems($pointer, $count, $stack);
+            }
+
+            $item = $count > 0 && array_key_exists('items', $node) ? $this->value(SchemaDocument::append($pointer, 'items'), $stack) : 'string';
+
+            if ($item instanceof MissingValue) {
+                return $minimum === 0 && !$item->undocumented ? [] : $item;
+            }
+
+            return array_fill(0, $count, $item);
+        } finally {
+            $this->ordinal = $ordinal;
         }
-
-        $item = $count > 0 && array_key_exists('items', $node) ? $this->value(SchemaDocument::append($pointer, 'items'), $stack) : 'string';
-
-        if ($item instanceof MissingValue) {
-            return $minimum === 0 && !$item->undocumented ? [] : $item;
-        }
-
-        return array_fill(0, $count, $item);
     }
 
     /**

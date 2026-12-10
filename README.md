@@ -2006,7 +2006,12 @@ example sends every field that can be sent with the values it picks, so its pres
 repeats the field it confirms. To document another branch of a condition, give the field it reads a value with
 `fieldExamples()`. A response example holds each resource's required and default fields. A body that may take several
 shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
-per shape, named by its title or component. A multipart body takes none.
+per shape, keyed by its title or component name without spaces, such as `LengthAwarePage`, with the title as its
+`summary`. A multipart body takes none.
+
+A page example shows the second page of five records at two a page, or fewer where `limit` allows fewer. Its links are
+on the operation's first server, else the document's, and its own path, and its cursors are encoded as the API issues
+them for a repository that adds no order of its own.
 
 Each resource's component schema carries the same value under `examples`: the resource its responses hold at `data`, for
 a docs site to show beside the schema. Fields only an `include` or `fields` selection returns are not in it, a resource
