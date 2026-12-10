@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Examples;
 
 use SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope;
+
 /**
  * The operation a page example is drawn for: its URL, the column its cursors
  * seek by and the most records its page may hold.
