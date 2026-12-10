@@ -1793,8 +1793,17 @@ else by the column type. Date casts and the model's timestamps are a `date-time`
 other date-time or time column the driver's string. A value with no fixed shape is marked `x-undocumented`: an `array`,
 `json`, `collection` or `object` cast, a cast class other than an enum, `AsStringable` or `AsUri`, and an uncast
 decimal, binary or JSON column. On PostgreSQL before PHP 8.4, a float column is a string, as the driver returns it.
-Declare the field's `openapi()` schema to document any of these. A declaration naming no type, format, enum or
+Declare the field's `openapi()` schema to document any of these. A declaration naming no type, format, enum, items or
 nullability, such as `->openapi()->example('Ada')`, keeps the inferred schema and adds its example and description.
+
+`->openapi()->items()` declares a list field's items: a JSON Schema type with an optional format, such as
+`->items('string', 'uuid')`, or an enum referenced by its component, as request schemas do. Items make the field an
+array, and `enum()`, which describes a single value, is refused on one. A column cast with `AsEnumCollection` or
+`AsEnumArrayObject` stays `x-undocumented`, since it reads a stored object or `null` as such, so declare its items:
+
+```php
+Field::scalar('statuses')->openapi()->items(Status::class)->end(),
+```
 
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
 related schema, and a to-one relation as the related schema or `null`, since it renders `null` when the related row is
@@ -2726,10 +2735,10 @@ StartSessionPayload::from(['application' => 'console'])->application; // Applica
 A backed enum is read only from its canonical form: a string for a string-backed enum, and an integer or its plain
 decimal string for an int-backed one. So `"3"` and `"-3"` are read, while `"03"`, `"+3"` and `"3.0"` are refused even
 where `Rule::enum()` passes them. A value that matches no case fails as a `422` keyed by its body key, even when
-`rules()` leaves the enum rule out. A resource field holding a pure enum case is serialised as the same wire name, so it
-can be sent back unchanged. An enum whose case names collide once converted, such as `case Web` and `case WEB`, throws a
-`LogicException`, as does a rule nested under an enum property's key, such as `status.name`, since the property is read
-from the whole value.
+`rules()` leaves the enum rule out. A resource field holding a pure enum case, alone or in a list, is serialised as the
+same wire name, so it can be sent back unchanged. An enum whose case names collide once converted, such as `case Web`
+and `case WEB`, throws a `LogicException`, as does a rule nested under an enum property's key, such as `status.name`,
+since the property is read from the whole value.
 
 A model attribute cast to a pure enum also uses the wire name in `filters` and in repository writes, though Eloquent
 stores the declared case name. By default `{"platform": {"$in": ["web", "mobile_app"]}}` matches rows storing `WEB` and

@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Http\Resources\Concerns;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -341,6 +342,47 @@ final class DerivesTabularSchemaTest extends TestCase
         );
 
         self::assertSame([1, 'Phone', 'mobile_app', 2], $cells);
+    }
+
+    /**
+     * Test that a plain field holding a list of pure enum cases is written with
+     * each as its wire name.
+     *
+     * @return void
+     */
+    public function testListOfPureEnumsIsWrittenAsTheirWireNames(): void
+    {
+        $resource = new class (null) extends ApiResource implements ProvidesTabularExport {
+            use DerivesTabularSchema;
+
+            /** @var string */
+            public const string RESOURCE_TYPE = 'platform_export';
+
+            /** @var array<int, string> */
+            protected static array $default = ['platforms'];
+
+            /**
+             * Return the resource schema.
+             *
+             * @return array<string, array<string, mixed>>
+             */
+            #[\Override]
+            public static function schema(): array
+            {
+                return Field::set(
+                    Field::scalar('platforms'),
+                );
+            }
+        };
+
+        $request = Request::create('/');
+
+        ApiQuery::parse($request);
+
+        $row  = ['platforms' => new Collection([Platform::WEB, Platform::MOBILE_APP])];
+        $cell = $resource->tabular($request)->columns()[0]->toCellValue($row, $request, new CastRegistry);
+
+        self::assertSame('["web","mobile_app"]', $cell->raw);
     }
 
     /**

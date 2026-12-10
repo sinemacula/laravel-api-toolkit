@@ -223,7 +223,7 @@ final readonly class ResourceSchemaBuilder
             return $field->transformers === [] ? null : OpenApiFieldSchema::undocumented()->toArray();
         }
 
-        $schema   = $declared->toArray();
+        $schema   = $this->resolver->declared($declared)->toArray();
         $accessor = $field->accessor;
 
         if (!$accessor instanceof DateAccessor || $field->transformers !== [] || isset($schema['enum'])) {

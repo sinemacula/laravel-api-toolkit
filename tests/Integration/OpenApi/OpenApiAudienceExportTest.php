@@ -26,10 +26,12 @@ use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\InternalOnlyTagController;
 use Tests\Fixtures\OpenApi\PartnerOrganizationController;
+use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
 use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\PathUnmappedController;
 use Tests\Fixtures\OpenApi\UndocumentedOrganizationController;
+use Tests\Fixtures\Resources\ListedUserResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
@@ -250,6 +252,41 @@ final class OpenApiAudienceExportTest extends TestCase
 
         self::assertIsArray($internal['components']['schemas']);
         self::assertArrayHasKey('Tag', $internal['components']['schemas']);
+
+        $this->assertValidDocument($public);
+        $this->assertValidDocument($internal);
+    }
+
+    /**
+     * Test that an enum referenced only by declared list items is exported to
+     * the audiences that document their resource, and to no other.
+     *
+     * @return void
+     */
+    public function testEnumOfDeclaredItemsReachesOnlyTheAudiencesDocumentingTheList(): void
+    {
+        $this->getConfig()->set('api-toolkit.openapi.audiences', [
+            'public'   => [],
+            'internal' => [],
+        ]);
+
+        $this->getConfig()->set('api-toolkit.resources.resource_map', [
+            User::class         => ListedUserResource::class,
+            Organization::class => OrganizationResource::class,
+        ]);
+
+        $this->router()->get('organizations', [PathOrganizationController::class, 'index']);
+        $this->router()
+            ->get('users/{user}', [PathFixtureController::class, 'show'])
+            ->notDocumentedIn('public'); // @phpstan-ignore method.notFound
+
+        $public   = $this->export('public')->document;
+        $internal = $this->export('internal')->document;
+
+        self::assertArrayNotHasKey('Platform', $this->schemasOf($public));
+        self::assertArrayNotHasKey('UserLevel', $this->schemasOf($public));
+        self::assertArrayHasKey('Platform', $this->schemasOf($internal));
+        self::assertArrayHasKey('UserLevel', $this->schemasOf($internal));
 
         $this->assertValidDocument($public);
         $this->assertValidDocument($internal);
