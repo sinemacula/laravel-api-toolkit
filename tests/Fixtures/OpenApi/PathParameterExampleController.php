@@ -57,8 +57,8 @@ final class PathParameterExampleController
     public function cafe(): void {}
 
     /**
-     * Declare an example named after braced text the router does not read as
-     * a parameter.
+     * Declare an example named after braced text the router does not read as a
+     * parameter.
      *
      * @return void
      */

@@ -890,8 +890,8 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
-     * Test that a parameter is generated as a request sends it, not held to
-     * the shape a body generated before it last held.
+     * Test that a parameter is generated as a request sends it, not held to the
+     * shape a body generated before it last held.
      *
      * @return void
      */

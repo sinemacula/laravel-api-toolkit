@@ -244,8 +244,8 @@ final class RouteKeySchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a key field only annotating its column lays its description
-     * and examples over the key's schema, whatever types it, leaving out a null
+     * Test that a key field only annotating its column lays its description and
+     * examples over the key's schema, whatever types it, leaving out a null
      * example.
      *
      * @return void

@@ -484,8 +484,8 @@ final class DeclaredExampleBuilderTest extends TestCase
     }
 
     /**
-     * Test that a path parameter example naming braced text the router does
-     * not compile as a parameter fails.
+     * Test that a path parameter example naming braced text the router does not
+     * compile as a parameter fails.
      *
      * @return void
      */
@@ -554,8 +554,8 @@ final class DeclaredExampleBuilderTest extends TestCase
 
     /**
      * Build a documented route reading a page of a document on an account's
-     * domain, in the given path form, dispatching to the path parameter
-     * example action.
+     * domain, in the given path form, dispatching to the path parameter example
+     * action.
      *
      * @param  string  $action
      * @param  int  $index

@@ -304,9 +304,9 @@ final class ExampleComposerTest extends TestCase
     }
 
     /**
-     * Test that every path parameter without an example gets the one its
-     * schema yields, leaving a path parameter carrying one and every query or
-     * header parameter as they are.
+     * Test that every path parameter without an example gets the one its schema
+     * yields, leaving a path parameter carrying one and every query or header
+     * parameter as they are.
      *
      * @return void
      */
@@ -347,8 +347,8 @@ final class ExampleComposerTest extends TestCase
     }
 
     /**
-     * Test that a path parameter a path item or the components declare gets
-     * its example where it is declared.
+     * Test that a path parameter a path item or the components declare gets its
+     * example where it is declared.
      *
      * @return void
      */

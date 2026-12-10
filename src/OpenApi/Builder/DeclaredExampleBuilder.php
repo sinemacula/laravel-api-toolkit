@@ -15,8 +15,8 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 /**
  * Attaches the examples an action declares to its operation: request examples
  * to its request body, response examples to its success body, each error
- * example in place of its code's shared one, and each path parameter example
- * to its parameter.
+ * example in place of its code's shared one, and each path parameter example to
+ * its parameter.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
