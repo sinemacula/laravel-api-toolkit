@@ -108,7 +108,8 @@ final class ShapeUnionFinderTest extends TestCase
 
     /**
      * Test that a shape is named by its title, its target's title or component
-     * name, else its position, with an ordinal when taken.
+     * name, else its position, without spaces, and summarised by the label, an
+     * ordinal suffixing both when the name is taken however it was spelled.
      *
      * @return void
      */
@@ -120,15 +121,18 @@ final class ShapeUnionFinderTest extends TestCase
             ['$ref' => '#/components/schemas/Shape'],
             ['$ref' => '#/components/schemas/a~1b'],
             ['type' => 'object'],
+            ['$ref' => '#/components/schemas/CursorPage'],
         ]]);
 
-        self::assertSame('Signed in', $finder->name(self::BODY . '/oneOf/0', 0, []));
-        self::assertSame('Signed in 2', $finder->name(self::BODY . '/oneOf/0', 0, ['Signed in' => 1]));
-        self::assertSame('Signed in 3', $finder->name(self::BODY . '/oneOf/0', 0, ['Signed in' => 1, 'Signed in 2' => 2]));
-        self::assertSame('Awaiting a code', $finder->name(self::BODY . '/oneOf/1', 1, []));
-        self::assertSame('Shape', $finder->name(self::BODY . '/oneOf/2', 2, []));
-        self::assertSame('a/b', $finder->name(self::BODY . '/oneOf/3', 3, []));
-        self::assertSame('Alternative 5', $finder->name(self::BODY . '/oneOf/4', 4, []));
+        self::assertSame(['SignedIn', 'Signed in'], $finder->name(self::BODY . '/oneOf/0', 0, []));
+        self::assertSame(['SignedIn2', 'Signed in 2'], $finder->name(self::BODY . '/oneOf/0', 0, ['SignedIn' => 1]));
+        self::assertSame(['SignedIn3', 'Signed in 3'], $finder->name(self::BODY . '/oneOf/0', 0, ['SignedIn' => 1, 'SignedIn2' => 2]));
+        self::assertSame(['AwaitingACode', 'Awaiting a code'], $finder->name(self::BODY . '/oneOf/1', 1, []));
+        self::assertSame(['Shape', 'Shape'], $finder->name(self::BODY . '/oneOf/2', 2, []));
+        self::assertSame(['A/b', 'a/b'], $finder->name(self::BODY . '/oneOf/3', 3, []));
+        self::assertSame(['Alternative5', 'Alternative 5'], $finder->name(self::BODY . '/oneOf/4', 4, []));
+        self::assertSame(['Shape2', 'Shape 2'], $finder->name(self::BODY . '/oneOf/2', 2, ['Shape' => 1]));
+        self::assertSame(['CursorPage2', 'CursorPage 2'], $finder->name(self::BODY . '/oneOf/5', 5, ['CursorPage' => 1]));
     }
 
     /**
@@ -140,12 +144,13 @@ final class ShapeUnionFinderTest extends TestCase
     private function finder(array $body): ShapeUnionFinder
     {
         return new ShapeUnionFinder(SchemaDocument::of(['components' => ['schemas' => [
-            'Body'   => $body,
-            'Shape'  => ['anyOf' => [['type' => 'integer'], ['type' => 'string']]],
-            'Titled' => ['title' => 'Awaiting a code', 'type' => 'object'],
-            'Loop'   => ['$ref' => '#/components/schemas/Loop'],
-            'Ping'   => ['$ref' => '#/components/schemas/Pong'],
-            'Pong'   => ['$ref' => '#/components/schemas/Ping'],
+            'Body'       => $body,
+            'Shape'      => ['anyOf' => [['type' => 'integer'], ['type' => 'string']]],
+            'Titled'     => ['title' => 'Awaiting a code', 'type' => 'object'],
+            'CursorPage' => ['type' => 'object'],
+            'Loop'       => ['$ref' => '#/components/schemas/Loop'],
+            'Ping'       => ['$ref' => '#/components/schemas/Pong'],
+            'Pong'       => ['$ref' => '#/components/schemas/Ping'],
         ]]]));
     }
 }

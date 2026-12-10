@@ -196,6 +196,6 @@ final class DateTimeExampleWireTest extends TestCase
 
         self::assertIsArray($examples);
 
-        return $examples['default'];
+        return $examples['default']['value'];
     }
 }

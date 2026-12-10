@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Examples;
 
+use Illuminate\Support\Str;
+
 /**
  * Finds the first union of a body that offers several value shapes, names its
  * shapes, and lists the alternatives of a union that constrain a value.
@@ -92,24 +94,27 @@ final readonly class ShapeUnionFinder
     }
 
     /**
-     * Name a shape by its title, its target's title or component name, else its
-     * position, suffixed with an ordinal when the name is taken.
+     * Name a shape by its label without spaces, with the label as its summary,
+     * both suffixed with an ordinal when the name is taken.
      *
      * @param  string  $pointer
      * @param  int  $position
      * @param  array<string, mixed>  $taken
-     * @return string
+     * @return array{string, string}
      */
-    public function name(string $pointer, int $position, array $taken): string
+    public function name(string $pointer, int $position, array $taken): array
     {
-        $name   = $this->label($pointer, $position);
-        $unique = $name;
+        $label   = $this->label($pointer, $position);
+        $name    = Str::studly($label);
+        $unique  = $name;
+        $summary = $label;
 
         for ($ordinal = 2; array_key_exists($unique, $taken); $ordinal++) {
-            $unique = $name . ' ' . $ordinal;
+            $unique  = $name . $ordinal;
+            $summary = $label . ' ' . $ordinal;
         }
 
-        return $unique;
+        return [$unique, $summary];
     }
 
     /**
