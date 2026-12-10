@@ -115,8 +115,9 @@ return [
             // e.g. User::class => UserResource::class
         ],
 
-        // Validate every registered resource schema at boot. Defaults to on
-        // outside production, treating an unset APP_ENV as production
+        // Validate every registered resource schema when booting to serve a
+        // request. Defaults to on outside production, treating an unset
+        // APP_ENV as production
         'validate_schemas' => env('API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS', env('APP_ENV', 'production') !== 'production'),
 
         'fixed_fields' => ['id', '_type'],
