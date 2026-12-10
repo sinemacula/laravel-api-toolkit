@@ -1355,7 +1355,14 @@
                                     "items": {
                                         "type": "string"
                                     }
-                                }
+                                },
+                                "examples": [
+                                    {
+                                        "email": [
+                                            "The email field is required."
+                                        ]
+                                    }
+                                ]
                             }
                         },
                         "required": [
@@ -2371,7 +2378,12 @@
                         "status": 422,
                         "code": 10106,
                         "title": "Invalid Input",
-                        "detail": "The information supplied was invalid"
+                        "detail": "The information supplied was invalid",
+                        "meta": {
+                            "email": [
+                                "The email field is required."
+                            ]
+                        }
                     }
                 }
             },

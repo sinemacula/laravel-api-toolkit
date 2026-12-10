@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\OpenApi\ExportResult;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\Models\Organization;
@@ -28,6 +29,7 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
+use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathExampleController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathKeyedArrayController;
@@ -42,6 +44,7 @@ use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -62,6 +65,13 @@ use Tests\TestCase;
 final class OpenApiExamplesTest extends TestCase
 {
     use ValidatesOpenApiDocuments, WritesDocsDirectories;
+
+    /** The files the sign-in action names */
+    private const array SIGN_IN_FILES = [
+        'examples/auth/sign-in-password.json' => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
+        'examples/auth/sign-in-passkey.json'  => '{"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}',
+        'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
+    ];
 
     /** The rules source behind each request body whose rules its schema fully expresses */
     private const array REQUEST_SOURCES = [
@@ -448,6 +458,128 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
+     * Test that a body's declared request examples replace its generated one,
+     * in declaration order.
+     *
+     * @return void
+     */
+    public function testDeclaredRequestExamplesReplaceTheGeneratedOne(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+
+        $document = $this->export()->document;
+
+        self::assertSame([
+            'password' => ['method' => 'password', 'email' => 'ada@example.com', 'password' => 'correct-horse'],
+            'passkey'  => ['method' => 'passkey', 'challenge' => '9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e', 'credential' => ['id' => 'cred']],
+        ], $this->examplesOf($document, '/paths/~1sign-in/post/requestBody/content/application~1json'));
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that a declared request example its schema refuses fails the export.
+     *
+     * @return void
+     */
+    public function testRequestExampleItsSchemaRefusesFailsTheExport(): void
+    {
+        $this->useDocsDirectory(['examples/auth/sign-in-passkey.json' => '{"method": "passkey", "email": "ada@example.com"}'] + self::SIGN_IN_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The declared example [passkey] for POST /sign-in request body in the [public] audience does not match its schema'
+            . ' at the root: Property \'email\' is not allowed',
+        );
+
+        $this->export();
+    }
+
+    /**
+     * Test that a declared error example replaces the shared one on its own
+     * operation, which another operation answering the code keeps.
+     *
+     * @return void
+     */
+    public function testDeclaredErrorExampleReplacesTheSharedOneOnItsOperationOnly(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+        $this->router()->post('sign-up', [PathExampleController::class, 'signUp']);
+
+        $document = $this->export()->document;
+        $examples = '/responses/422/content/application~1json/examples';
+
+        self::assertSame(
+            ['summary' => 'Invalid Input', 'value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.', 'meta' => ['email' => ['Taken.']]]]],
+            json_decode(json_encode($this->resolveReference($document, '#/paths/~1sign-in/post' . $examples . '/Error10106'), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(['$ref' => '#/components/examples/Error10106'], $this->resolveReference($document, '#/paths/~1sign-up/post' . $examples . '/Error10106'));
+        self::assertNotNull($this->resolveReference($document, '#/components/examples/Error10106'));
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that a code every operation gives its own example keeps its envelope
+     * schema without an unused shared example, and that a version removing the
+     * declared examples restores the shared one, every reference resolving.
+     *
+     * @return void
+     */
+    public function testCodeEveryOperationOverridesKeepsItsEnvelope(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [ScriptedChange::class]]]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
+            $document->removeExamples(PathDeclaredExampleController::class . '@signIn');
+        }));
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+
+        $current = $this->export()->document;
+        $older   = $this->export('2026-01-01')->document;
+
+        self::assertNotNull($this->resolveReference($current, '#/components/schemas/Error10106'));
+        self::assertNull($this->resolveReference($current, '#/components/examples/Error10106'));
+        self::assertSame(
+            ['$ref' => '#/components/examples/Error10106'],
+            $this->resolveReference($older, '#/paths/~1sign-in/post/responses/422/content/application~1json/examples/Error10106'),
+        );
+        self::assertNotNull($this->resolveReference($older, '#/components/examples/Error10106'));
+        self::assertNotNull($this->resolveReference($older, '#/components/schemas/Error10106'));
+
+        foreach ([$current, $older] as $document) {
+            $this->assertReferencesResolve($document);
+            $this->assertValidDocument($document);
+        }
+    }
+
+    /**
+     * Test that the shared validation error example carries the field errors
+     * its meta schema exemplifies.
+     *
+     * @return void
+     */
+    public function testValidationErrorExampleCarriesItsMeta(): void
+    {
+        $this->router()->post('sign-up', [PathExampleController::class, 'signUp']);
+
+        $document = $this->export()->document;
+
+        self::assertSame(['email' => ['The email field is required.']], $document['components']['examples']['Error10106']['value']['error']['meta']);
+        self::assertSame(
+            [['email' => ['The email field is required.']]],
+            $this->resolveReference($document, '#/components/schemas/Error10106/properties/error/properties/meta/examples'),
+        );
+    }
+
+    /**
      * Test that an example file no operation names fails the export.
      *
      * @return void
@@ -459,7 +591,7 @@ final class OpenApiExamplesTest extends TestCase
         $this->router()->get('users', [PathFixtureController::class, 'index']);
 
         $this->expectException(OrphanedDocumentationException::class);
-        $this->expectExceptionMessage(sprintf('The example file [%s/examples/auth/stale.json] is named by no #[ResponseExample] in any audience.', $dir));
+        $this->expectExceptionMessage(sprintf('The example file [%s/examples/auth/stale.json] is named by no example declaration in any audience.', $dir));
 
         $this->export();
     }
@@ -485,15 +617,17 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
-     * Run the export use case against the container-resolved graph.
+     * Run the export use case against the container-resolved graph, at the API
+     * version if any.
      *
+     * @param  string|null  $apiVersion
      * @return \SineMacula\ApiToolkit\OpenApi\ExportResult
      */
-    private function export(): ExportResult
+    private function export(?string $apiVersion = null): ExportResult
     {
         assert($this->app !== null);
 
-        return $this->app->make(ExportOpenApiComponents::class)->export();
+        return $this->app->make(ExportOpenApiComponents::class)->export(apiVersion: $apiVersion);
     }
 
     /**

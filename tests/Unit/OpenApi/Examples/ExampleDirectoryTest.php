@@ -69,7 +69,7 @@ final class ExampleDirectoryTest extends TestCase
 
         $this->expectException(ExampleDeclarationException::class);
         $this->expectExceptionMessage(sprintf(
-            'The response example file [auth/signed-in.json] for the [internal] audience exists in neither %1$s/audiences/internal/examples nor %1$s/examples.',
+            'The example file [auth/signed-in.json] for the [internal] audience exists in neither %1$s/audiences/internal/examples nor %1$s/examples.',
             $dir,
         ));
 
@@ -87,7 +87,7 @@ final class ExampleDirectoryTest extends TestCase
         $dir = $this->useDocsDirectory(['examples/broken.json' => '{"token": ']);
 
         $this->expectException(ExampleDeclarationException::class);
-        $this->expectExceptionMessage(sprintf('The response example file [%s/examples/broken.json] is not valid JSON: Syntax error.', $dir));
+        $this->expectExceptionMessage(sprintf('The example file [%s/examples/broken.json] is not valid JSON: Syntax error.', $dir));
 
         (new ExampleDirectory)->read('broken.json', 'public');
     }
@@ -104,7 +104,7 @@ final class ExampleDirectoryTest extends TestCase
         symlink($dir . '/examples-archive/secret.json', $dir . '/examples/leak.json');
 
         $this->expectException(ExampleDeclarationException::class);
-        $this->expectExceptionMessage(sprintf('The response example file [%1$s/examples/leak.json] resolves outside %1$s/examples.', $dir));
+        $this->expectExceptionMessage(sprintf('The example file [%1$s/examples/leak.json] resolves outside %1$s/examples.', $dir));
 
         (new ExampleDirectory)->read('leak.json', 'public');
     }

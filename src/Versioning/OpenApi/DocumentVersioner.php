@@ -88,7 +88,7 @@ final readonly class DocumentVersioner
 
     /**
      * Run the document hook of every change newer than the version, newest
-     * first.
+     * first, then add the shared error examples the operations reference.
      *
      * @param  array<array-key, mixed>  $document
      * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
@@ -102,7 +102,7 @@ final readonly class DocumentVersioner
             $this->change($change)->downgradeOpenApi($versioned);
         }
 
-        return $versioned->toArray();
+        return $this->withErrorExamples($versioned->toArray());
     }
 
     /**
@@ -279,12 +279,34 @@ final readonly class DocumentVersioner
         $paths      = $document['paths'];
         $components = is_array($document['components'] ?? null) ? $document['components'] : [];
         $schemas    = is_array($components['schemas'] ?? null) ? $components['schemas'] : [];
-        $examples   = is_array($components['examples'] ?? null) ? $components['examples'] : [];
 
         $components['schemas']  = $schemas + $this->errors->buildEnvelopeSchemas($paths);
-        $components['examples'] = array_replace($this->examples->build($paths), $examples);
         $components['headers']  = [...is_array($components['headers'] ?? null) ? $components['headers'] : [], ...$headers];
+        $document['components'] = $components;
 
+        return $this->withErrorExamples($document);
+    }
+
+    /**
+     * Add the shared example of each error code the operations reference, such
+     * as one restored where a change removed an operation's own.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     */
+    private function withErrorExamples(array $document): array
+    {
+        /** @var array<string, array<string, mixed>> $paths */
+        $paths    = is_array($document['paths'] ?? null) ? $document['paths'] : [];
+        $examples = $this->examples->build($paths);
+
+        if ($examples === []) {
+            return $document;
+        }
+
+        $components = is_array($document['components'] ?? null) ? $document['components'] : [];
+
+        $components['examples'] = array_replace($examples, is_array($components['examples'] ?? null) ? $components['examples'] : []);
         $document['components'] = $components;
 
         return $document;

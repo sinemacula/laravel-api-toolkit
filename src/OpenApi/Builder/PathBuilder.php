@@ -64,6 +64,7 @@ final readonly class PathBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder  $errors
      * @param  \SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder  $successResponse
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver  $middleware
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder  $examples
      */
     public function __construct(
 
@@ -90,6 +91,9 @@ final readonly class PathBuilder
 
         /** The resolver reading whether a route requires If-Match or a JSON body. */
         private RouteMiddlewareResolver $middleware,
+
+        /** The builder attaching the examples each action declares. */
+        private DeclaredExampleBuilder $examples,
     ) {
         $this->domainServers = new DomainServerBuilder;
         $this->idempotency   = new IdempotencyBuilder($middleware);
@@ -147,8 +151,8 @@ final readonly class PathBuilder
     }
 
     /**
-     * Attach each operation's declared response examples, once every claim is
-     * settled so that only surviving operations read theirs.
+     * Attach each operation's declared examples, once every claim is settled so
+     * that only surviving operations read theirs.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $paths
      * @param  array<string, array<string, array{\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute, array<string, mixed>, list<array<string, mixed>>}>>  $claims
@@ -161,7 +165,7 @@ final readonly class PathBuilder
     {
         foreach ($claims as $path => $verbs) {
             foreach ($verbs as $verb => [$route]) {
-                $paths[$path][$verb] = $this->successResponse->withExamples($paths[$path][$verb], $route->controllerClass, $route->action, $audience);
+                $paths[$path][$verb] = $this->examples->withExamples($paths[$path][$verb], $route, $verb, $audience);
             }
         }
 

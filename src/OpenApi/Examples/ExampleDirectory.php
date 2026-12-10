@@ -8,7 +8,7 @@ use SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 
 /**
- * Locates and reads the declared response example files.
+ * Locates and reads the declared example files.
  *
  * `<docs_path>/examples/` holds the shared files, and an audience's
  * `audiences/<name>/examples/` copy of a file replaces it for that audience.
@@ -25,13 +25,13 @@ final readonly class ExampleDirectory
     private const string EXTENSION = '.json';
 
     /** The message for a file found in neither directory */
-    private const string MISSING_MESSAGE = 'The response example file [%s] for the [%s] audience exists in neither %s nor %s.';
+    private const string MISSING_MESSAGE = 'The example file [%s] for the [%s] audience exists in neither %s nor %s.';
 
     /** The message for a file resolving outside its directory */
-    private const string ESCAPE_MESSAGE = 'The response example file [%s] resolves outside %s.';
+    private const string ESCAPE_MESSAGE = 'The example file [%s] resolves outside %s.';
 
     /** The message for a file that is not valid JSON */
-    private const string INVALID_MESSAGE = 'The response example file [%s] is not valid JSON: %s.';
+    private const string INVALID_MESSAGE = 'The example file [%s] is not valid JSON: %s.';
 
     /**
      * Constructor.

@@ -22,13 +22,10 @@ use SineMacula\Http\Enums\HttpStatus;
 final readonly class ResponseExample
 {
     /** The message for a status outside the success range */
-    private const string STATUS_MESSAGE = 'A response example must name a success status, [%d] given; error examples come from the exceptions an action throws';
+    private const string STATUS_MESSAGE = 'A response example must name a success status, [%d] given; declare an error example with #[ErrorExample]';
 
-    /** The message for a name exported as a list index rather than a map key */
-    private const string INTEGER_NAME_MESSAGE = 'A response example name must not be an integer, [%s] given';
-
-    /** The message for a file that is not a relative path to a visible .json file */
-    private const string FILE_MESSAGE = 'A response example file must be a relative path to a visible .json file inside the examples directory, [%s] given';
+    /** The kind of example the failure messages name */
+    private const string KIND = 'A response example';
 
     /**
      * Create a new response-example directive.
@@ -54,32 +51,7 @@ final readonly class ResponseExample
             throw new \InvalidArgumentException(sprintf(self::STATUS_MESSAGE, $status->value));
         }
 
-        if ($name === '') {
-            throw new \InvalidArgumentException('A response example must have a name');
-        }
-
-        if ((string) (int) $name === $name) {
-            throw new \InvalidArgumentException(sprintf(self::INTEGER_NAME_MESSAGE, $name));
-        }
-
-        if (!self::isRelativeJsonPath($file)) {
-            throw new \InvalidArgumentException(sprintf(self::FILE_MESSAGE, $file));
-        }
-    }
-
-    /**
-     * Determine whether the path names a visible .json file beneath the
-     * directory it is resolved against, without leaving it.
-     *
-     * @param  string  $file
-     * @return bool
-     */
-    private static function isRelativeJsonPath(string $file): bool
-    {
-        $hidden = array_filter(explode('/', $file), static fn (string $segment): bool => $segment === '' || str_starts_with($segment, '.'));
-
-        return str_ends_with($file, '.json')
-            && !str_contains($file, '\\')
-            && $hidden === [];
+        ExampleDeclaration::assertName(self::KIND, $name);
+        ExampleDeclaration::assertFile(self::KIND, $file);
     }
 }

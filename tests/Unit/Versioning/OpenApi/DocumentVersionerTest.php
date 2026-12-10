@@ -124,6 +124,27 @@ final class DocumentVersionerTest extends TestCase
     }
 
     /**
+     * Test that a downgraded document gains the shared example of each error
+     * its operations reference, as one a change restored, keeping those it
+     * holds.
+     *
+     * @return void
+     */
+    public function testDowngradeAddsTheSharedExampleOfEachReferencedError(): void
+    {
+        $document = [
+            'paths'      => ['/up' => ['get' => ['responses' => [500 => self::SERVER_ERROR]]]],
+            'components' => ['schemas' => [], 'examples' => ['Error10103' => ['summary' => 'Kept.']]],
+        ];
+
+        $examples = $this->versioner('2027-01-01')->downgrade($document, [])['components']['examples'];
+
+        self::assertSame(['Error10001', 'Error10103'], self::keys($examples));
+        self::assertSame(10001, $examples['Error10001']['value']['error']['code']);
+        self::assertSame(['summary' => 'Kept.'], $examples['Error10103']);
+    }
+
+    /**
      * Test that each operation in the versioned group requires the version
      * header, fixed to the version, and documents the version on its responses
      * beside the negotiation refusals, while the others are left alone.

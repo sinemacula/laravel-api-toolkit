@@ -1,0 +1,413 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Tests\Unit\OpenApi\Builder;
+
+use Illuminate\Routing\Route;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
+use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
+use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
+use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
+use Tests\Concerns\WritesDocsDirectories;
+use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
+use Tests\Fixtures\OpenApi\PathResponseExampleController;
+use Tests\TestCase;
+
+/**
+ * Tests for the builder attaching the examples an action declares.
+ *
+ * @author      Ben Carey <bdmc@sinemacula.co.uk>
+ * @copyright   2026 Sine Macula Limited.
+ *
+ * @internal
+ */
+#[CoversClass(DeclaredExampleBuilder::class)]
+final class DeclaredExampleBuilderTest extends TestCase
+{
+    use WritesDocsDirectories;
+
+    /** A body standing in for the one the exporter derives */
+    private const array CONTENT = ['application/json' => ['schema' => ['type' => 'object']]];
+
+    /** An operation answering with that body */
+    private const array OPERATION = ['responses' => [200 => ['description' => 'Done.', 'content' => self::CONTENT]]];
+
+    /** A validation error response referencing its shared example beside another code's */
+    private const array INVALID = [
+        'description' => 'The request failed validation.',
+        'content'     => ['application/json' => [
+            'schema'   => ['oneOf' => [['$ref' => '#/components/schemas/Error10106'], ['$ref' => '#/components/schemas/Error20001']]],
+            'examples' => [
+                'Error10106' => ['$ref' => '#/components/examples/Error10106'],
+                'Error20001' => ['$ref' => '#/components/examples/Error20001'],
+            ],
+        ]],
+    ];
+
+    /** A sign-in operation taking a JSON body and refusing an invalid one */
+    private const array SIGN_IN = [
+        'requestBody' => ['required' => true, 'content' => self::CONTENT],
+        'responses'   => [200 => ['description' => 'Done.'], 422 => self::INVALID],
+    ];
+
+    /** The files the sign-in action names */
+    private const array SIGN_IN_FILES = [
+        'examples/auth/sign-in-password.json' => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
+        'examples/auth/sign-in-passkey.json'  => '{"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}',
+        'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
+    ];
+
+    /**
+     * Test that the declared response examples are read for the audience and
+     * attached to the success body in declaration order, the operation
+     * otherwise kept.
+     *
+     * @return void
+     */
+    public function testDeclaredResponseExamplesAttachToTheSuccessBodyInOrder(): void
+    {
+        $this->useDocsDirectory([
+            'examples/auth/signed-in.json'                    => '{"data": {"token": "shared", "meta": {}}}',
+            'examples/auth/remembered.json'                   => '{"data": {"token": "remembered"}}',
+            'audiences/internal/examples/auth/signed-in.json' => '{"data": {"token": "internal"}}',
+        ]);
+
+        $operation = ['responses' => self::OPERATION['responses'] + [401 => ['description' => 'Unauthenticated.']], 'security' => []];
+        $route     = $this->route(PathResponseExampleController::class, 'signIn');
+        $internal  = $this->builder()->withExamples($operation, $route, 'post', 'internal');
+        $public    = $this->builder()->withExamples($operation, $route, 'post', 'public');
+
+        self::assertSame(['responses', 'security'], array_keys($internal));
+        self::assertSame($operation['responses'][401], $internal['responses'][401]);
+        self::assertSame(
+            '{"signed-in":{"value":{"data":{"token":"internal"}}},"remembered":{"value":{"data":{"token":"remembered"}}}}',
+            json_encode($this->examplesOf($internal, 200), JSON_THROW_ON_ERROR),
+        );
+        self::assertSame('{"value":{"data":{"token":"shared","meta":{}}}}', json_encode($this->examplesOf($public, 200)['signed-in'], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Test that a response example attaches under the status the action
+     * declares.
+     *
+     * @return void
+     */
+    public function testResponseExampleAttachesUnderTheDeclaredStatus(): void
+    {
+        $this->useDocsDirectory(['examples/auth/signed-in.json' => '{"data": {}}']);
+
+        $operation = ['responses' => [202 => ['description' => 'Accepted.', 'content' => self::CONTENT]]];
+        $built     = $this->builder()->withExamples($operation, $this->route(PathResponseExampleController::class, 'queue'), 'post', 'public');
+
+        self::assertSame(['queued'], array_keys($this->examplesOf($built, 202)));
+    }
+
+    /**
+     * Test that an action, or a closure, declaring no example keeps its
+     * operation.
+     *
+     * @return void
+     */
+    public function testUndeclaredActionKeepsItsOperation(): void
+    {
+        $operation = [...self::OPERATION, 'security' => []];
+
+        self::assertSame($operation, $this->builder()->withExamples($operation, $this->route(PathResponseExampleController::class, 'bare'), 'post', 'public'));
+        self::assertSame($operation, $this->builder()->withExamples($operation, $this->route(null, 'bare'), 'post', 'public'));
+    }
+
+    /**
+     * Test that a response example declared on a body that is not a
+     * DefinesSchema shape fails.
+     *
+     * @return void
+     */
+    public function testResponseExampleOnABodyThatIsNotAShapeFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf(
+            'The response example [anything] on %s::undocumented cannot be declared: the response body is not a DefinesSchema shape.'
+            . ' A resource body\'s examples are generated, so give its fields example values instead.',
+            PathResponseExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::OPERATION, $this->route(PathResponseExampleController::class, 'undocumented'), 'post', 'public');
+    }
+
+    /**
+     * Test that a response example naming a status the action does not answer
+     * with fails.
+     *
+     * @return void
+     */
+    public function testResponseExampleNamingAnotherStatusFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf(
+            'The response example [created] on %s::misdirected names status 201, but the action answers with 200.',
+            PathResponseExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::OPERATION, $this->route(PathResponseExampleController::class, 'misdirected'), 'post', 'public');
+    }
+
+    /**
+     * Test that a response example naming a status without a body fails.
+     *
+     * @return void
+     */
+    public function testResponseExampleNamingABodylessStatusFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf('The response example [deleted] on %s::destroy names status 204, which has no body.', PathResponseExampleController::class));
+
+        $operation = ['responses' => [204 => ['description' => 'Deleted.'], 404 => ['description' => 'Missing.', 'content' => self::CONTENT]]];
+
+        $this->builder()->withExamples($operation, $this->route(PathResponseExampleController::class, 'destroy'), 'delete', 'public');
+    }
+
+    /**
+     * Test that the declared request examples attach to the request body in
+     * declaration order, its schema kept.
+     *
+     * @return void
+     */
+    public function testRequestExamplesAttachToTheRequestBodyInOrder(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $built = $this->builder()->withExamples(self::SIGN_IN, $this->route(PathDeclaredExampleController::class, 'signIn'), 'post', 'public');
+
+        self::assertSame(
+            '{"required":true,"content":{"application\/json":{"schema":{"type":"object"},"examples":{'
+            . '"password":{"value":{"method":"password","email":"ada@example.com","password":"correct-horse"}},'
+            . '"passkey":{"value":{"method":"passkey","challenge":"9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e","credential":{"id":"cred"}}}}}}}',
+            json_encode($built['requestBody'], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /**
+     * Test that the request examples attach to a multipart body.
+     *
+     * @return void
+     */
+    public function testRequestExamplesAttachToAMultipartBody(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $operation = ['requestBody' => ['content' => ['multipart/form-data' => ['schema' => ['type' => 'object']]]]] + self::SIGN_IN;
+        $built     = $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'signIn'), 'put', 'public');
+
+        $examples = $built['requestBody']['content']['multipart/form-data']['examples'] ?? null;
+
+        self::assertIsArray($examples);
+        self::assertSame(['password', 'passkey'], array_keys($examples));
+    }
+
+    /**
+     * Test that a request example on a verb sending a body the operation does
+     * not document fails.
+     *
+     * @return void
+     */
+    public function testRequestExampleOnAnOperationWithoutARequestBodyFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf(
+            'The request example [password] on %s::undocumented cannot be declared: its PATCH operation documents no request body.',
+            PathDeclaredExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::OPERATION, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'patch']), 'patch', 'public');
+    }
+
+    /**
+     * Test that a request example on a route none of whose verbs sends a body
+     * fails.
+     *
+     * @return void
+     */
+    public function testRequestExampleOnARouteSendingNoBodyFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf(
+            'The request example [password] on %s::undocumented cannot be declared: no verb of its route sends a body.',
+            PathDeclaredExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::OPERATION, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'delete']), 'get', 'public');
+    }
+
+    /**
+     * Test that a verb sending no body, beside one on its route that does,
+     * takes no request example.
+     *
+     * @return void
+     */
+    public function testVerbSendingNoBodyBesideOneThatDoesTakesNoRequestExample(): void
+    {
+        self::assertSame(
+            self::OPERATION,
+            $this->builder()->withExamples(self::OPERATION, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'post']), 'get', 'public'),
+        );
+    }
+
+    /**
+     * Test that a declared error example replaces its code's shared example on
+     * its status alone, under the same name and the shared summary.
+     *
+     * @return void
+     */
+    public function testErrorExampleReplacesItsCodesSharedExample(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $built = $this->builder()->withExamples(self::SIGN_IN, $this->route(PathDeclaredExampleController::class, 'signIn'), 'post', 'public');
+        $media = $built['responses'][422]['content']['application/json'];
+
+        self::assertSame(self::INVALID['content']['application/json']['schema'], $media['schema']);
+        self::assertSame(
+            '{"Error10106":{"summary":"Invalid Input","value":{"error":{"status":422,"code":10106,"detail":"Invalid.","meta":{"email":["Taken."]}}}},'
+            . '"Error20001":{"$ref":"#\/components\/examples\/Error20001"}}',
+            json_encode($media['examples'], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(self::SIGN_IN['responses'][200], $built['responses'][200]);
+    }
+
+    /**
+     * Provide an operation not answering the declared status with the declared
+     * code.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function unansweredErrorProvider(): iterable
+    {
+        $other = self::INVALID;
+
+        unset($other['content']['application/json']['examples']['Error10106']);
+
+        yield 'status not answered' => [['requestBody' => self::SIGN_IN['requestBody'], 'responses' => [200 => ['description' => 'Done.']]]];
+        yield 'code not carried' => [['requestBody' => self::SIGN_IN['requestBody'], 'responses' => [422 => $other]]];
+    }
+
+    /**
+     * Test that an error example for a status or code the operation does not
+     * answer with fails.
+     *
+     * @param  array<string, mixed>  $operation
+     * @return void
+     */
+    #[DataProvider('unansweredErrorProvider')]
+    public function testErrorExampleTheOperationDoesNotAnswerFails(array $operation): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $this->expectDeclarationFailure(sprintf(
+            'The error example [auth/sign-in-422.json] on %s::signIn names status 422 with error code 10106, which the operation does not answer with.',
+            PathDeclaredExampleController::class,
+        ));
+
+        $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'signIn'), 'post', 'public');
+    }
+
+    /**
+     * Provide an error example file carrying another error than declared.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function mismatchedErrorProvider(): iterable
+    {
+        yield 'another code' => ['{"error": {"status": 422, "code": 20001, "detail": "Invalid."}}'];
+        yield 'another status' => ['{"error": {"status": 400, "code": 10106, "detail": "Invalid."}}'];
+        yield 'a status as a string' => ['{"error": {"status": "422", "code": 10106, "detail": "Invalid."}}'];
+        yield 'no error' => ['{"status": 422, "code": 10106}'];
+        yield 'not an object' => ['[422, 10106]'];
+    }
+
+    /**
+     * Test that an error example file carrying another error than declared
+     * fails.
+     *
+     * @param  string  $file
+     * @return void
+     */
+    #[DataProvider('mismatchedErrorProvider')]
+    public function testErrorExampleFileCarryingAnotherErrorFails(string $file): void
+    {
+        $this->useDocsDirectory(['examples/auth/sign-in-422.json' => $file] + self::SIGN_IN_FILES);
+
+        $this->expectDeclarationFailure(sprintf(
+            'The error example [auth/sign-in-422.json] on %s::signIn must carry status 422 and error code 10106, as declared.',
+            PathDeclaredExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::SIGN_IN, $this->route(PathDeclaredExampleController::class, 'signIn'), 'post', 'public');
+    }
+
+    /**
+     * Read the examples of a built operation's body under the status.
+     *
+     * @param  array<string, mixed>  $operation
+     * @param  int  $status
+     * @return array<array-key, mixed>
+     */
+    private function examplesOf(array $operation, int $status): array
+    {
+        $examples = $operation['responses'][$status]['content']['application/json']['examples'] ?? null;
+
+        self::assertIsArray($examples);
+
+        return $examples;
+    }
+
+    /**
+     * Expect an example declaration to fail with the message.
+     *
+     * @param  string  $message
+     * @return void
+     */
+    private function expectDeclarationFailure(string $message): void
+    {
+        $this->expectException(ExampleDeclarationException::class);
+        $this->expectExceptionMessage($message);
+    }
+
+    /**
+     * Build a documented route on the verbs dispatching to the action, or to a
+     * closure without a controller.
+     *
+     * @param  class-string|null  $controller
+     * @param  string  $action
+     * @param  non-empty-list<string>  $verbs
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
+     */
+    private function route(?string $controller, string $action, array $verbs = ['post']): DocumentedRoute
+    {
+        $route = new Route(array_map(strtoupper(...), $verbs), 'sign-in', $controller === null ? static fn (): null => null : [$controller, $action]);
+        $form  = (new RoutePathFormResolver)->resolve($route)[0];
+
+        return new DocumentedRoute($route, $controller, $action, $form, $verbs, null, 'Auth', [], null, false, $form->path, null);
+    }
+
+    /**
+     * Build the builder over a catalogue registering no resource and the
+     * validation and widget errors.
+     *
+     * @return \SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder
+     */
+    private function builder(): DeclaredExampleBuilder
+    {
+        $catalogue = self::createStub(MetadataCatalogue::class);
+        $catalogue->method('getResourceMap')->willReturn([]);
+        $catalogue->method('getErrorCatalogue')->willReturn([
+            new ErrorDescriptor(code: 10106, httpStatus: 422, title: 'Invalid Input', detail: 'The given data was invalid.'),
+            new ErrorDescriptor(code: 20001, httpStatus: 422, title: null, detail: 'The widget is invalid.'),
+        ]);
+
+        return new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry), new ErrorExampleBuilder($catalogue));
+    }
+}
