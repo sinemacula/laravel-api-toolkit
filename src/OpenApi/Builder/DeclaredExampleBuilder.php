@@ -91,9 +91,9 @@ final readonly class DeclaredExampleBuilder
     }
 
     /**
-     * Attach the declared request examples to the request body of a verb that
-     * sends one; a verb sending none takes none where another of its route's
-     * verbs sends one.
+     * Attach the declared request examples to the operation's request body; a
+     * verb sending no body may document none where another of its route's verbs
+     * sends one.
      *
      * @param  array<string, mixed>  $operation
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
@@ -117,15 +117,15 @@ final readonly class DeclaredExampleBuilder
             throw new ExampleDeclarationException(sprintf(self::BODYLESS_ROUTE_MESSAGE, $examples[0]->name, $route->controllerClass, $route->action));
         }
 
-        if (!$sends($verb)) {
-            return $operation;
-        }
-
         /** @var array<string, mixed>|null $content */
         $content = $operation['requestBody']['content'] ?? null;
 
-        if ($content === null) {
+        if ($content === null && $sends($verb)) {
             throw new ExampleDeclarationException(sprintf(self::BODYLESS_REQUEST_MESSAGE, $examples[0]->name, $route->controllerClass, $route->action, strtoupper($verb)));
+        }
+
+        if ($content === null) {
+            return $operation;
         }
 
         $media = array_key_first($content);

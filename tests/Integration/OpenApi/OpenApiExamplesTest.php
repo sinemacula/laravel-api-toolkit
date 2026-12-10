@@ -499,6 +499,23 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
+     * Test that a declared error example its schema refuses fails the export.
+     *
+     * @return void
+     */
+    public function testErrorExampleItsSchemaRefusesFailsTheExport(): void
+    {
+        $this->useDocsDirectory(['examples/auth/sign-in-422.json' => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": "Taken."}}}'] + self::SIGN_IN_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage('The declared example [Error10106] for POST /sign-in response 422 in the [public] audience does not match its schema at /error/meta/email');
+
+        $this->export();
+    }
+
+    /**
      * Test that a declared error example replaces the shared one on its own
      * operation, which another operation answering the code keeps.
      *

@@ -2052,12 +2052,12 @@ public function signIn(): JsonResponse {}
 ```
 
 `#[RequestExample]` names a request body example and its file, read from the same directories, and replaces the
-generated one, so a body taking several shapes can show one of each; a verb sending no body beside one that does takes
-none. `#[ErrorExample]` names an error status, its code and a file holding the error body as sent, and replaces the
-code's shared `Error<code>` example on that operation's response, under the same name; the file's `error.status` and
+generated one wherever the operation documents the body, so a body taking several shapes can show one of each.
+`#[ErrorExample]` names an error status, its code and a file holding the error body as sent, and replaces the code's
+shared `Error<code>` example on that operation's response, under the same name; the file's `error.status` and
 `error.code` must be those declared. Each is validated against the schema beside it. The export fails on a request
-example on a route sending no body or an operation documenting none, an error example for a status or code the operation
-does not answer, and a name, or an error status and code, declared twice:
+example on a route sending no body or a `POST`, `PUT` or `PATCH` operation documenting none, an error example for a
+status or code the operation does not answer, and a name, or an error status and code, declared twice:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;

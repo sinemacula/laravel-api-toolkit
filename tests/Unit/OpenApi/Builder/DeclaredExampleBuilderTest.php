@@ -243,17 +243,32 @@ final class DeclaredExampleBuilderTest extends TestCase
     }
 
     /**
-     * Test that a verb sending no body, beside one on its route that does,
-     * takes no request example.
+     * Test that a verb sending no body, beside one on its route that does, may
+     * document no request body.
      *
      * @return void
      */
-    public function testVerbSendingNoBodyBesideOneThatDoesTakesNoRequestExample(): void
+    public function testVerbSendingNoBodyBesideOneThatDoesMayDocumentNoBody(): void
     {
         self::assertSame(
             self::OPERATION,
             $this->builder()->withExamples(self::OPERATION, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'post']), 'get', 'public'),
         );
+    }
+
+    /**
+     * Test that a verb sending no body takes the request examples on the body
+     * its route documents for it.
+     *
+     * @return void
+     */
+    public function testVerbSendingNoBodyTakesTheRequestExamplesOnTheBodyItDocuments(): void
+    {
+        $this->useDocsDirectory(self::SIGN_IN_FILES);
+
+        $built = $this->builder()->withExamples(self::SIGN_IN, $this->route(PathDeclaredExampleController::class, 'signIn', ['get', 'post']), 'get', 'public');
+
+        self::assertSame(['password', 'passkey'], array_keys($built['requestBody']['content']['application/json']['examples'] ?? []));
     }
 
     /**
