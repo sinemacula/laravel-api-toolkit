@@ -86,7 +86,7 @@ final readonly class ExampleComposer
             $examples = $generator->generate($body->schemaPointer(), $body->scope);
 
             if ($examples instanceof MissingValue) {
-                $skipped[] = $this->skip($body->target, $body->scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY, $examples, $audience);
+                $skipped[] = $this->skip($body->target, self::remedy($body->scope), $examples, $audience);
 
                 continue;
             }
@@ -103,7 +103,7 @@ final readonly class ExampleComposer
         foreach ($resources as $name) {
 
             $pointer = SchemaDocument::append('/components/schemas', $name);
-            $example = $generator->component($pointer);
+            $example = $generator->example($pointer, ExampleScope::RESPONSE);
 
             if ($example instanceof MissingValue) {
                 $skipped[] = $this->skip('#' . $pointer, self::RESPONSE_REMEDY, $example, $audience);
@@ -141,7 +141,7 @@ final readonly class ExampleComposer
                 continue;
             }
 
-            $example = $generator->parameter($parameter->schemaPointer());
+            $example = $generator->example($parameter->schemaPointer(), ExampleScope::REQUEST);
 
             if ($example instanceof MissingValue && self::admitsNothing($schemas->node($example->pointer))) {
                 throw new ExampleGenerationException(sprintf(self::EMPTY_MESSAGE, $parameter->target, $audience, $example->pointer));
@@ -170,6 +170,18 @@ final readonly class ExampleComposer
     private static function admitsNothing(mixed $schema): bool
     {
         return is_array($schema) && ($schema['enum'] ?? null) === [];
+    }
+
+    /**
+     * Name the remedy for a value of a body of the scope the generator finds
+     * none for.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
+     * @return string
+     */
+    private static function remedy(ExampleScope $scope): string
+    {
+        return $scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY;
     }
 
     /**

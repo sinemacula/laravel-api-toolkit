@@ -264,13 +264,18 @@ final readonly class DeclaredExampleBuilder
             throw new ExampleDeclarationException(sprintf(self::UNKNOWN_PARAMETER_MESSAGE, $unknown[0], $route->controllerClass, $route->action));
         }
 
-        /** @var array<int, array<string, mixed>> $parameters */
+        /** @var array<int, array{in?: string, name?: string}> $parameters */
         $parameters = $operation['parameters'] ?? [];
 
         foreach ($parameters as $index => $parameter) {
-            if (($parameter['in'] ?? null) === 'path' && array_key_exists($parameter['name'], $examples)) {
-                $operation['parameters'][$index]['example'] = $examples[$parameter['name']];
+
+            $name = $parameter['name'] ?? '';
+
+            if (($parameter['in'] ?? null) !== 'path' || !array_key_exists($name, $examples)) {
+                continue;
             }
+
+            $operation['parameters'][$index]['example'] = $examples[$name];
         }
 
         return $operation;

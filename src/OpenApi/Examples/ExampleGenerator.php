@@ -97,33 +97,19 @@ final class ExampleGenerator
     }
 
     /**
-     * Generate the example of the component schema at a JSON pointer: the value
-     * a response referencing it holds.
+     * Generate the one example of the schema at a JSON pointer, as the scope
+     * holds it: a component's for a response, a parameter's for a request.
      *
      * @param  string  $pointer
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
      * @return mixed
      */
-    public function component(string $pointer): mixed
+    public function example(string $pointer, ExampleScope $scope): mixed
     {
-        $this->scope = ExampleScope::RESPONSE;
+        $this->scope = $scope;
         $this->held  = null;
 
         return $this->value($pointer, [$pointer]);
-    }
-
-    /**
-     * Generate the example of the parameter schema at a JSON pointer: the value
-     * a request sends.
-     *
-     * @param  string  $pointer
-     * @return mixed
-     */
-    public function parameter(string $pointer): mixed
-    {
-        $this->scope = ExampleScope::REQUEST;
-        $this->held  = null;
-
-        return $this->value($pointer, []);
     }
 
     /**

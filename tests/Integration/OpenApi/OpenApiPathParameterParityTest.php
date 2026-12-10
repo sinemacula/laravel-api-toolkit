@@ -168,14 +168,14 @@ final class OpenApiPathParameterParityTest extends TestCase
      */
     public function testExampleUrlsReachTheirAction(): void
     {
-        $paths = $this->export()['paths'];
+        $document = $this->export();
 
-        Ticket::query()->forceCreate(['id' => $this->exampleOf($paths, '/tickets/{ticket}'), 'code' => 'A1']);
-        Voucher::query()->forceCreate(['id' => $this->exampleOf($paths, '/vouchers/{voucher}')]);
-        User::query()->forceCreate(['id' => $this->exampleOf($paths, '/users/{user}'), 'name' => 'Ada', 'email' => 'ada@example.com']);
+        Ticket::query()->forceCreate(['id' => $this->exampleOf($document, '/tickets/{ticket}'), 'code' => 'A1']);
+        Voucher::query()->forceCreate(['id' => $this->exampleOf($document, '/vouchers/{voucher}')]);
+        User::query()->forceCreate(['id' => $this->exampleOf($document, '/users/{user}'), 'name' => 'Ada', 'email' => 'ada@example.com']);
 
         foreach (self::EXAMPLED_PATHS as $path) {
-            $this->get($this->uri($path, (string) $this->exampleOf($paths, $path)))->assertOk();
+            $this->get($this->uri($path, (string) $this->exampleOf($document, $path)))->assertOk();
         }
     }
 
@@ -194,9 +194,12 @@ final class OpenApiPathParameterParityTest extends TestCase
         $this->app->make(Router::class)->get('users', [PathFixtureController::class, 'index']);
 
         $document = $this->export();
+        $resource = $document['components']['schemas']['ExampledUser']['examples'][0];
 
-        self::assertSame(42, $this->exampleOf($document['paths'], '/users/{user}'));
-        self::assertSame(42, $document['components']['schemas']['ExampledUser']['examples'][0]->id);
+        assert($resource instanceof \stdClass);
+
+        self::assertSame(42, $this->exampleOf($document, '/users/{user}'));
+        self::assertSame(42, $resource->id);
     }
 
     /**
@@ -240,13 +243,17 @@ final class OpenApiPathParameterParityTest extends TestCase
     /**
      * Read the example of the one path parameter of a path's read operation.
      *
-     * @param  array<string, mixed>  $paths
+     * @param  array<string, mixed>  $document
      * @param  string  $path
-     * @return mixed
+     * @return int|string
      */
-    private function exampleOf(array $paths, string $path): mixed
+    private function exampleOf(array $document, string $path): int|string
     {
-        return $paths[$path]['get']['parameters'][0]['example'];
+        $example = $document['paths'][$path]['get']['parameters'][0]['example'];
+
+        assert(is_int($example) || is_string($example));
+
+        return $example;
     }
 
     /**

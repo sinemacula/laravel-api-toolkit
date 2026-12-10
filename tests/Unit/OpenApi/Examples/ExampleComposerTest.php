@@ -316,15 +316,17 @@ final class ExampleComposerTest extends TestCase
         $listed   = ['name' => 'format', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['pdf' => ['value' => 'pdf']]];
         $query    = ['name' => 'include', 'in' => 'query', 'schema' => ['type' => 'string']];
         $header   = ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string']];
+        $document = ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']];
+        $page     = ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0]];
 
         $composition = (new ExampleComposer)->compose(['paths' => ['/documents/{document}/{page}/{version}/{format}' => ['put' => [
             'parameters' => [
                 $query,
                 $declared,
-                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']],
+                $document,
                 $listed,
                 $header,
-                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0]],
+                $page,
             ],
             'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'boolean']]]],
         ]]]], 'public');
@@ -335,10 +337,10 @@ final class ExampleComposerTest extends TestCase
             [
                 $query,
                 $declared,
-                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => '123e4567-e89b-42d3-a456-426614174000'],
+                [...$document, 'example' => '123e4567-e89b-42d3-a456-426614174000'],
                 $listed,
                 $header,
-                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0], 'example' => 1],
+                [...$page, 'example' => 1],
             ],
             $operation['parameters'],
         );
@@ -397,7 +399,8 @@ final class ExampleComposerTest extends TestCase
     {
         $this->expectException(ExampleGenerationException::class);
         $this->expectExceptionMessage(
-            'The exporter could not generate an example for GET /codes/{code} path parameter code in the [public] audience: the schema at #/components/schemas/Code admits no value.',
+            'The exporter could not generate an example for GET /codes/{code} path parameter code in the [public] audience:'
+            . ' the schema at #/components/schemas/Code admits no value.',
         );
 
         (new ExampleComposer)->compose(

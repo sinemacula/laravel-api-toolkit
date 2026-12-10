@@ -815,7 +815,7 @@ final class ExampleGeneratorTest extends TestCase
             ], 'required' => ['id'], 'x-default-fields' => ['manager']]],
         );
 
-        $component = $this->decoded($generator->component(self::NODE_POINTER));
+        $component = $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE));
 
         self::assertSame(['id' => 1, 'manager' => null], $component);
         self::assertSame(['default' => ['data' => $component]], $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)));
@@ -833,7 +833,7 @@ final class ExampleGeneratorTest extends TestCase
         $generator = $this->generator(['$ref' => self::NODE], ['Node' => $node]);
 
         self::assertSame(['default' => ['id' => 1, 'nickname' => 'string']], $this->decoded($generator->generate(self::BODY, ExampleScope::REQUEST)));
-        self::assertSame(['id' => 1], $this->decoded($generator->component(self::NODE_POINTER)));
+        self::assertSame(['id' => 1], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
     }
 
     /**
@@ -853,7 +853,7 @@ final class ExampleGeneratorTest extends TestCase
             ['Alternative 1' => ['data' => ['kind' => 'a']], 'Alternative 2' => ['data' => ['kind' => 'b']]],
             $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)),
         );
-        self::assertSame(['kind' => 'a'], $this->decoded($generator->component(self::NODE_POINTER)));
+        self::assertSame(['kind' => 'a'], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
     }
 
     /**
@@ -886,7 +886,7 @@ final class ExampleGeneratorTest extends TestCase
     #[DataProvider('parameterProvider')]
     public function testParameterTakesItsSchemasFirstValue(array $schema, array $components, mixed $expected): void
     {
-        self::assertEquals($expected, $this->generator($schema, $components)->parameter(self::BODY));
+        self::assertEquals($expected, $this->generator($schema, $components)->example(self::BODY, ExampleScope::REQUEST));
     }
 
     /**
@@ -904,7 +904,7 @@ final class ExampleGeneratorTest extends TestCase
             ['Alternative 1' => ['data' => ['kind' => 'a']], 'Alternative 2' => ['data' => ['kind' => 'b']]],
             $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)),
         );
-        self::assertSame(['kind' => 'a', 'note' => 'string'], $this->decoded($generator->parameter(self::NODE_POINTER)));
+        self::assertSame(['kind' => 'a', 'note' => 'string'], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::REQUEST)));
     }
 
     /**

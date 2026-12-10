@@ -64,7 +64,7 @@ final class PathBindingController
      */
     public function voucher(Voucher $voucher): string
     {
-        return (string) $voucher->getKey();
+        return $voucher->id;
     }
 
     /**
