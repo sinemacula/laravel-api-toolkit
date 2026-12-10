@@ -923,15 +923,13 @@ final class ExampleGeneratorTest extends TestCase
         self::assertEquals(new MissingValue('/components/schemas/Code'), $generator->component('/components/schemas/Code', 2));
         self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
 
-        $thrown = null;
-
         try {
             $generator->component('/components/schemas/Broken', 2);
+            self::fail('A component its schema cannot be checked against must fail.');
         } catch (\Throwable $exception) {
-            $thrown = $exception;
+            self::assertInstanceOf(InvalidKeywordException::class, $exception);
         }
 
-        self::assertInstanceOf(InvalidKeywordException::class, $thrown);
         self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
         self::assertSame(['id' => 3], $this->decoded($generator->component(self::NODE_POINTER, 2)));
         self::assertSame($this->decoded($fresh->component(self::NODE_POINTER)), $this->decoded($generator->component(self::NODE_POINTER)));

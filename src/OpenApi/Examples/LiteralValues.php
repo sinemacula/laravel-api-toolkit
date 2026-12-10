@@ -134,7 +134,7 @@ final readonly class LiteralValues
 
     /**
      * Take the fixed example of a format, ending in the ordinal where the
-     * format varies, so that each later one sorts after it.
+     * format varies.
      *
      * @param  key-of<self::FORMATTED_STRINGS>  $format
      * @param  int  $ordinal
