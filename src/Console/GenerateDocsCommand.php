@@ -19,8 +19,8 @@ use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
 /**
  * Artisan command to generate the reference documentation sections.
  *
- * The query surface reference discloses as much as a resource's schema, so it
- * is written per audience; the other sections are shared.
+ * The enum and query surface references disclose what an audience's document
+ * carries, so they are written per audience; the error catalogue is shared.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -74,7 +74,7 @@ final class GenerateDocsCommand extends Command
         foreach ($guides as $guide) {
             $files += match ($guide) {
                 GeneratedGuide::ERROR_CATALOGUE => [$directory . $guide->file() => $errors->generate($catalogue->getErrorCatalogue())],
-                GeneratedGuide::ENUM_REFERENCE  => [$directory . $guide->file() => $enums->generate($collector->collect())],
+                GeneratedGuide::ENUM_REFERENCE  => $this->enumReferences($docs, $enums, $collector),
                 GeneratedGuide::QUERY_SURFACE   => $this->surfaceReferences($docs, $catalogue, $surface, $surfaces),
             };
         }
@@ -86,6 +86,25 @@ final class GenerateDocsCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Generate one enum reference per audience, keyed by its path.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory  $docs
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\EnumReferenceDocGenerator  $enums
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector  $collector
+     * @return array<string, string>
+     */
+    private function enumReferences(DocsDirectory $docs, EnumReferenceDocGenerator $enums, ReferencedEnumCollector $collector): array
+    {
+        $references = [];
+
+        foreach ($collector->collect() as $audience => $carried) {
+            $references[$docs->audienceRoot($audience) . '/' . GeneratedGuide::ENUM_REFERENCE->file()] = $enums->generate($carried);
+        }
+
+        return $references;
     }
 
     /**

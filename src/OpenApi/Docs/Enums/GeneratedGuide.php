@@ -16,7 +16,7 @@ enum GeneratedGuide: string
     /** The error catalogue, written to the docs root */
     case ERROR_CATALOGUE = 'error_catalogue';
 
-    /** The enum reference, written to the docs root */
+    /** The enum reference, written per audience */
     case ENUM_REFERENCE = 'enum_reference';
 
     /** The query surface reference, written per audience */

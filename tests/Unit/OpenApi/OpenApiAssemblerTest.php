@@ -71,6 +71,7 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Concerns\CreatesDocumentTables;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
+use Tests\Fixtures\Enums\DescribedCode;
 use Tests\Fixtures\Enums\SelfDescribingPlan;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Document;
@@ -412,7 +413,27 @@ final class OpenApiAssemblerTest extends TestCase
                 'sort'   => ['key' => 'status', 'indexed' => true],
             ],
         ], $schemas['User']['properties']['status']);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+    }
+
+    /**
+     * Test that an enum's case descriptions keyed by numeric values export as
+     * an object, in a valid document.
+     *
+     * @return void
+     */
+    public function testEnumCaseDescriptionsOfNumericValuesExportAsAnObject(): void
+    {
+        $this->router()->get('codes/{code}', static fn (DescribedCode $code): string => $code->value);
+
+        $document = $this->assemble();
+
+        self::assertStringContainsString(
+            '"DescribedCode":{"title":"Described code","type":"string","enum":["0","1"],"x-enumDescriptions":{"0":"The request was refused.","1":"The request was accepted."}}',
+            (string) json_encode($document['components']['schemas']),
+        );
+
+        $this->assertValidDocument($document);
     }
 
     /**
@@ -657,7 +678,7 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($schemas);
         self::assertStringNotContainsString('UserStatus', (string) json_encode($schemas['AliasedStatusUser']));
         self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $schemas['AliasedStatusUserFilters']['properties']['status']['anyOf'][0]);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
     }
 
     /**
