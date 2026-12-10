@@ -10,9 +10,8 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 
 /**
- * Resolves the request, response and error examples an action declares, and
- * the request examples a webhook's class declares, each kind in declaration
- * order.
+ * Resolves the request, response and error examples an action declares, and the
+ * request examples a webhook's class declares, each kind in declaration order.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

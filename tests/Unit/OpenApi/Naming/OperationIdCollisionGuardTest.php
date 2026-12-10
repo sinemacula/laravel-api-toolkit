@@ -268,6 +268,24 @@ final class OperationIdCollisionGuardTest extends TestCase
     }
 
     /**
+     * Test that a route name clashing with an earlier declared id fails with
+     * the remedy for a declared id.
+     *
+     * @return void
+     */
+    public function testRouteNameClashingWithAnEarlierDeclaredIdThrows(): void
+    {
+        $this->expectDeclaredCollision(
+            sprintf('[GET /widgets (%s::index)] and [GET /listings (%s::report)]', PathOperationController::class, PathPlainController::class),
+        );
+
+        (new OperationIdCollisionGuard)->assertUnique(['public' => $this->operations(
+            self::handledBy(PathOperationController::class, 'index', ['get' => 'widgets.listing'], '/widgets', true),
+            self::handledBy(PathPlainController::class, 'report', ['get' => 'widgets.listing'], '/listings'),
+        )]);
+    }
+
+    /**
      * Test that a declared id clashing with an earlier route's name fails with
      * the remedy for a declared id.
      *

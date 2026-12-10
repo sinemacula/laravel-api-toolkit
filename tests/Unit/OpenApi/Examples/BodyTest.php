@@ -83,6 +83,7 @@ final class BodyTest extends TestCase
                     'responses'   => ['2XX' => ['description' => 'Accepted.'], 200 => ['content' => ['application/json' => $media]]],
                 ]],
                 'user.created' => 'none',
+                'user.deleted' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]]]],
             ],
             'paths' => ['/users' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]]]]],
         ]);
@@ -91,6 +92,7 @@ final class BodyTest extends TestCase
             ['POST /users request body', ['paths', '/users', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::REQUEST],
             ['webhook user.updated request body', ['webhooks', 'user.updated', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::RESPONSE],
             ['webhook user.updated response 200', ['webhooks', 'user.updated', 'post', 'responses', 200, 'content', 'application/json'], ExampleScope::RESPONSE],
+            ['webhook user.deleted request body', ['webhooks', 'user.deleted', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::RESPONSE],
         ], array_map(static fn (Body $body): array => [$body->target, $body->keys, $body->scope], $bodies));
     }
 

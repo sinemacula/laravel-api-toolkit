@@ -284,8 +284,8 @@ final class AudienceResolverTest extends TestCase
     }
 
     /**
-     * Test that a class's own directives decide its membership as they decide
-     * a controller's, and the posture decides an undirected class's.
+     * Test that a class's own directives decide its membership as they decide a
+     * controller's, and the posture decides an undirected class's.
      *
      * @return void
      */

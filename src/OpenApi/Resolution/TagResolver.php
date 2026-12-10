@@ -48,8 +48,8 @@ final readonly class TagResolver
 
     /**
      * Resolve the tag for a webhook: its class's #[Tag], else the tag of the
-     * longest configured namespace prefix the class sits under, else the
-     * schema name of its payload, else Webhooks.
+     * longest configured namespace prefix the class sits under, else the schema
+     * name of its payload, else Webhooks.
      *
      * @param  class-string  $class
      * @param  string|null  $schemaName

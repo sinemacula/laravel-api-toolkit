@@ -556,7 +556,11 @@ final class DocumentedRouteCollectorTest extends TestCase
         self::assertSame([$webhook], $this->collect(['public'], ['public' => [$webhook]])->webhooks('public'));
 
         $this->expectException(OperationIdCollisionException::class);
-        $this->expectExceptionMessage(sprintf('The operationId "users.index" is claimed by both [GET /users (%s::index)] and [webhook users.updated (%s)].', PathFixtureController::class, UserUpdatedWebhook::class));
+        $this->expectExceptionMessage(sprintf(
+            'The operationId "users.index" is claimed by both [GET /users (%s::index)] and [webhook users.updated (%s)].',
+            PathFixtureController::class,
+            UserUpdatedWebhook::class,
+        ));
 
         $this->collect(['public'], ['public' => [self::documentedWebhook('users.updated', operationId: 'users.index')]]);
     }

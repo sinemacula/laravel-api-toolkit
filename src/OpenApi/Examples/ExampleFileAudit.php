@@ -51,9 +51,9 @@ final readonly class ExampleFileAudit
     ) {}
 
     /**
-     * Assert that every example file is named by an operation or webhook of
-     * the routes' audiences: shared files first, then each audience's, then
-     * those of audiences outside the export.
+     * Assert that every example file is named by an operation or webhook of the
+     * routes' audiences: shared files first, then each audience's, then those
+     * of audiences outside the export.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return void

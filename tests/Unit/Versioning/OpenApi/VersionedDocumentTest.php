@@ -33,8 +33,8 @@ final class VersionedDocumentTest extends TestCase
 
     /**
      * Test that an operation is reshaped under every path and verb it is
-     * documented at, named by its route name or its action, and a webhook
-     * under its name.
+     * documented at, named by its route name or its action, and a webhook under
+     * its name.
      *
      * @return void
      */

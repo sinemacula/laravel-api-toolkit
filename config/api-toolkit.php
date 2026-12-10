@@ -293,8 +293,8 @@ return [
         // modules are always scanned
         'exception_namespaces' => [],
 
-        // Outgoing webhooks, documented under the document's webhooks and
-        // never sent by the toolkit
+        // Outgoing webhooks, documented under the document's webhooks and never
+        // sent by the toolkit
         'webhooks' => [
 
             // The classes carrying a #[Webhook], exported in this order

@@ -11,13 +11,13 @@ use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\SignedInShape;
 
 /**
- * Declares a tagged webhook carrying one of two shapes, kept out of the internal
- * audience.
+ * Declares a tagged webhook carrying one of two shapes, kept out of the
+ * internal audience.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[Webhook('session.started', [SignedInShape::class, MfaChallengeShape::class], id: 'sessionStarted')]
-#[Tag('Sessions')]
 #[NotDocumentedIn('internal')]
+#[Tag('Sessions')]
+#[Webhook('session.started', [SignedInShape::class, MfaChallengeShape::class], id: 'sessionStarted')]
 final class SessionStartedWebhook {}

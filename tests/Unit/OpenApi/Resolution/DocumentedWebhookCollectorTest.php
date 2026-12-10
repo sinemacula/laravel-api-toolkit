@@ -57,6 +57,7 @@ final class DocumentedWebhookCollectorTest extends TestCase
         self::assertSame(['user.updated', 'partner.synced'], self::names($collected['internal']));
         self::assertSame(['partner.synced'], self::names($collected['partner']));
         self::assertSame($collected['public'][1], $collected['internal'][0]);
+        self::assertSame(self::names($collected['public']), self::names($this->collect(['internal', 'public'])['public']));
     }
 
     /**
@@ -89,11 +90,13 @@ final class DocumentedWebhookCollectorTest extends TestCase
     {
         Config::set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class, SessionStartedWebhook::class]);
 
-        self::assertSame([null, null], array_map(static fn (DocumentedWebhook $webhook): ?string => $webhook->operationId, $this->collect(['public'])['public']));
+        $ids = fn (): array => array_map(static fn (DocumentedWebhook $webhook): ?string => $webhook->operationId, $this->collect(['public'])['public']);
+
+        self::assertSame([null, null], $ids());
 
         Config::set('api-toolkit.openapi.operation_ids', true);
 
-        self::assertSame(['user.updated', 'sessionStarted'], array_map(static fn (DocumentedWebhook $webhook): ?string => $webhook->operationId, $this->collect(['public'])['public']));
+        self::assertSame(['user.updated', 'sessionStarted'], $ids());
     }
 
     /**
@@ -155,6 +158,7 @@ final class DocumentedWebhookCollectorTest extends TestCase
 
         $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
         $this->router()->get('health', static fn (): null => null)->name('health');
+        $this->router()->get('status', static fn (): null => null);
 
         Config::set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class]);
 
@@ -218,6 +222,8 @@ final class DocumentedWebhookCollectorTest extends TestCase
      * @param  list<string>  $audiences
      * @param  array<class-string, class-string>  $resourceMap
      * @return array<string, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     private function collect(array $audiences, array $resourceMap = [User::class => UserResource::class]): array
     {

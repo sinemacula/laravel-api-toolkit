@@ -190,11 +190,14 @@ final readonly class OpenApiAssembler
         $exported  = $this->audiences->exportedAudiences($audience);
         $routes    = $this->routes->collect($exported, $this->webhooks->collect($exported));
         $versioner = $version === null ? null : Container::getInstance()->make(DocumentVersioner::class, ['version' => $version]);
-        $served    = $versioner?->served($routes->in($audience)) ?? $routes->in($audience);
-        $sent      = $versioner?->servedWebhooks($routes->webhooks($audience)) ?? $routes->webhooks($audience);
         $servers   = $this->audiences->serversFor($audience);
-        $paths     = $this->pathBuilder->build($served, $this->descriptions->for($audience, $routes), $audience, $servers);
-        $webhooks  = $this->webhookBuilder->build($sent, $this->descriptions->forWebhooks($audience, $routes), $audience);
+
+        [$served, $sent] = $versioner === null
+            ? [$routes->in($audience), $routes->webhooks($audience)]
+            : [$versioner->served($routes->in($audience)), $versioner->servedWebhooks($routes->webhooks($audience))];
+
+        $paths    = $this->pathBuilder->build($served, $this->descriptions->for($audience, $routes), $audience, $servers);
+        $webhooks = $this->webhookBuilder->build($sent, $this->descriptions->forWebhooks($audience, $routes), $audience);
 
         $document = [
             'openapi' => self::OPENAPI_VERSION,
@@ -206,10 +209,7 @@ final readonly class OpenApiAssembler
         }
 
         $document['paths'] = $paths === [] ? (object) [] : $paths;
-
-        if ($webhooks !== []) {
-            $document['webhooks'] = $webhooks;
-        }
+        $document += array_filter(['webhooks' => $webhooks]);
 
         $document['components'] = $this->buildComponents($paths, $audience, $routes, $webhooks !== []);
 

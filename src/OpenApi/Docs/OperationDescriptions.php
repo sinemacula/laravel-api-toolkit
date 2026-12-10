@@ -9,8 +9,8 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 
 /**
- * Resolves the operation descriptions filed under `operations/<id>.md`, and
- * the webhook descriptions under `webhooks/<name>.md`.
+ * Resolves the operation descriptions filed under `operations/<id>.md`, and the
+ * webhook descriptions under `webhooks/<name>.md`.
  *
  * Operation files are keyed by operationId, so any of them fails the export
  * while operation ids are off; webhook files are keyed by name, so they never

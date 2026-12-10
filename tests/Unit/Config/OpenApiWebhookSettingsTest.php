@@ -9,6 +9,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Config\OpenApiWebhookSettings;
 use Tests\Concerns\ReadsSettings;
+use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\TestCase;
 
 /**
@@ -34,8 +36,8 @@ final class OpenApiWebhookSettingsTest extends TestCase
     private const string RESPONSES = 'a non-empty map keyed by statuses, ranges such as 2XX, or default';
 
     /**
-     * Test that no webhook, header, envelope or event property is configured
-     * by default, and a receiver's acceptance is its one response.
+     * Test that no webhook, header, envelope or event property is configured by
+     * default, and a receiver's acceptance is its one response.
      *
      * @return void
      */
@@ -46,6 +48,18 @@ final class OpenApiWebhookSettingsTest extends TestCase
         self::assertNull(OpenApiWebhookSettings::envelope());
         self::assertNull(OpenApiWebhookSettings::eventProperty());
         self::assertSame(['2XX' => 'The receiver accepted the request.'], OpenApiWebhookSettings::responses());
+    }
+
+    /**
+     * Test that the webhook classes are listed in their configured order.
+     *
+     * @return void
+     */
+    public function testListsTheWebhookClassesInOrder(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.classes', [SessionStartedWebhook::class, UserUpdatedWebhook::class]);
+
+        self::assertSame([SessionStartedWebhook::class, UserUpdatedWebhook::class], OpenApiWebhookSettings::classes());
     }
 
     /**
@@ -82,22 +96,6 @@ final class OpenApiWebhookSettingsTest extends TestCase
     }
 
     /**
-     * Test that a header named outside the grammar, or one OpenAPI ignores as a
-     * header parameter, is refused.
-     *
-     * @param  array<array-key, mixed>  $headers
-     * @param  string  $given
-     * @return void
-     */
-    #[DataProvider('refusedHeaderNames')]
-    public function testRefusesAHeaderName(array $headers, string $given): void
-    {
-        Config::set('api-toolkit.openapi.webhooks.headers', $headers);
-
-        $this->assertRefused(OpenApiWebhookSettings::headers(...), sprintf('The api-toolkit.openapi.webhooks.headers setting must be %s; [%s] given.', self::HEADER_NAMES, $given));
-    }
-
-    /**
      * Provide the refused header names.
      *
      * @return iterable<string, array{array<array-key, mixed>, string}>
@@ -114,19 +112,19 @@ final class OpenApiWebhookSettingsTest extends TestCase
     }
 
     /**
-     * Test that a header holding anything but a non-empty description and a
-     * schema array is refused.
+     * Test that a header named outside the grammar, or one OpenAPI ignores as a
+     * header parameter, is refused.
      *
-     * @param  mixed  $header
+     * @param  array<array-key, mixed>  $headers
      * @param  string  $given
      * @return void
      */
-    #[DataProvider('refusedHeaders')]
-    public function testRefusesAHeader(mixed $header, string $given): void
+    #[DataProvider('refusedHeaderNames')]
+    public function testRefusesAHeaderName(array $headers, string $given): void
     {
-        Config::set('api-toolkit.openapi.webhooks.headers', ['Webhook-Id' => $header]);
+        Config::set('api-toolkit.openapi.webhooks.headers', $headers);
 
-        $this->assertRefused(OpenApiWebhookSettings::headers(...), sprintf('The api-toolkit.openapi.webhooks.headers.Webhook-Id setting must be %s; [%s] given.', self::HEADER, $given));
+        $this->assertRefused(OpenApiWebhookSettings::headers(...), sprintf('The api-toolkit.openapi.webhooks.headers setting must be %s; [%s] given.', self::HEADER_NAMES, $given));
     }
 
     /**
@@ -141,6 +139,25 @@ final class OpenApiWebhookSettingsTest extends TestCase
         yield 'empty description' => [['description' => ''], 'array'];
         yield 'null description' => [['description' => null], 'array'];
         yield 'string schema' => [['schema' => 'string'], 'array'];
+    }
+
+    /**
+     * Test that a header holding anything but a non-empty description and a
+     * schema array is refused.
+     *
+     * @param  mixed  $header
+     * @param  string  $given
+     * @return void
+     */
+    #[DataProvider('refusedHeaders')]
+    public function testRefusesAHeader(mixed $header, string $given): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.headers', ['Webhook-Id' => $header]);
+
+        $this->assertRefused(
+            OpenApiWebhookSettings::headers(...),
+            sprintf('The api-toolkit.openapi.webhooks.headers.Webhook-Id setting must be %s; [%s] given.', self::HEADER, $given),
+        );
     }
 
     /**
@@ -159,8 +176,8 @@ final class OpenApiWebhookSettingsTest extends TestCase
     }
 
     /**
-     * Test that a response keyed by anything but a status, a range or
-     * default, or described by anything but a non-empty string, is refused.
+     * Test that a response keyed by anything but a status, a range or default,
+     * or described by anything but a non-empty string, is refused.
      *
      * @return void
      */
@@ -170,7 +187,10 @@ final class OpenApiWebhookSettingsTest extends TestCase
 
             Config::set('api-toolkit.openapi.webhooks.responses', [$status => 'Accepted.']);
 
-            $this->assertRefused(OpenApiWebhookSettings::responses(...), sprintf('The api-toolkit.openapi.webhooks.responses setting must be %s; [%s] given.', self::RESPONSES, $given));
+            $this->assertRefused(
+                OpenApiWebhookSettings::responses(...),
+                sprintf('The api-toolkit.openapi.webhooks.responses setting must be %s; [%s] given.', self::RESPONSES, $given),
+            );
         }
 
         foreach ([100, 599, '1XX', '5XX', 'default'] as $status) {

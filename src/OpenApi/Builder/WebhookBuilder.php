@@ -39,7 +39,8 @@ final readonly class WebhookBuilder
     private const array CLOSED_KEYWORDS = ['allOf', 'anyOf', 'oneOf', 'not', 'if', '$ref', 'examples', 'example'];
 
     /** The message for a payload class that is neither a resource nor a shape */
-    private const string UNDESCRIBED_MESSAGE = 'The webhook [%s] on [%s] cannot be documented: its payload names a class that is neither a registered resource nor a DefinesSchema.';
+    private const string UNDESCRIBED_MESSAGE = 'The webhook [%s] on [%s] cannot be documented: its payload names a class that is neither a registered resource'
+        . ' nor a DefinesSchema.';
 
     /** The message for a header named as a parameter component the document already holds */
     private const string TAKEN_HEADER_MESSAGE = 'The webhook header [%s] in api-toolkit.openapi.webhooks.headers takes the name of a query parameter component.';
@@ -67,8 +68,8 @@ final readonly class WebhookBuilder
     ) {}
 
     /**
-     * Build the webhooks object from the webhooks, in order, each a single
-     * POST operation.
+     * Build the webhooks object from the webhooks, in order, each a single POST
+     * operation.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>  $webhooks
      * @param  array<string, string>  $descriptions
@@ -242,23 +243,37 @@ final readonly class WebhookBuilder
         }
 
         $schema = $class::schema();
+        $broken = self::brokenRule($schema);
 
-        if (($schema['type'] ?? null) !== 'object') {
-            throw new WebhookDeclarationException(sprintf(self::ENVELOPE_MESSAGE, $class, 'must be an object schema'));
-        }
-
-        foreach (self::CLOSED_KEYWORDS as $keyword) {
-            if (array_key_exists($keyword, $schema)) {
-                throw new WebhookDeclarationException(sprintf(self::ENVELOPE_MESSAGE, $class, 'must not declare ' . $keyword . ' at its top level'));
-            }
-        }
-
-        foreach (array_filter([self::DATA_PROPERTY, OpenApiWebhookSettings::eventProperty()], is_string(...)) as $property) {
-            if (!is_array($schema['properties'][$property] ?? null) || !is_array($schema['required'] ?? null) || !in_array($property, $schema['required'], true)) {
-                throw new WebhookDeclarationException(sprintf(self::ENVELOPE_MESSAGE, $class, 'must declare and require the ' . $property . ' property'));
-            }
+        if ($broken !== null) {
+            throw new WebhookDeclarationException(sprintf(self::ENVELOPE_MESSAGE, $class, $broken));
         }
 
         return $schema;
+    }
+
+    /**
+     * Name the rule of the envelope contract the schema breaks, or null when it
+     * keeps them all.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return string|null
+     */
+    private static function brokenRule(array $schema): ?string
+    {
+        $required   = is_array($schema['required'] ?? null) ? $schema['required'] : [];
+        $closed     = array_values(array_intersect(self::CLOSED_KEYWORDS, array_keys($schema)));
+        $undeclared = array_values(array_filter(
+            [self::DATA_PROPERTY, OpenApiWebhookSettings::eventProperty()],
+            static fn (?string $property): bool => $property !== null && (!is_array($schema['properties'][$property] ?? null) || !in_array($property, $required, true)),
+        ));
+
+        $broken = array_filter([
+            ($schema['type'] ?? null) === 'object' ? null : 'must be an object schema',
+            $closed                   === [] ? null : 'must not declare ' . $closed[0] . ' at its top level',
+            $undeclared               === [] ? null : 'must declare and require the ' . $undeclared[0] . ' property',
+        ]);
+
+        return array_values($broken)[0] ?? null;
     }
 }

@@ -111,8 +111,8 @@ final class OperationDescriptionsTest extends TestCase
     }
 
     /**
-     * Test that webhook descriptions resolve by name whether ids are on or
-     * off, an audience's file replacing the shared one.
+     * Test that webhook descriptions resolve by name whether ids are on or off,
+     * an audience's file replacing the shared one.
      *
      * @return void
      */
@@ -131,7 +131,10 @@ final class OperationDescriptionsTest extends TestCase
                 'internal' => [self::documentedWebhook('user.updated')],
             ]);
 
-            self::assertSame(['user.updated' => 'Sent when a user changes.', 'user.created' => 'Sent when a user signs up.'], (new OperationDescriptions)->forWebhooks('public', $routes));
+            self::assertSame(
+                ['user.updated' => 'Sent when a user changes.', 'user.created' => 'Sent when a user signs up.'],
+                (new OperationDescriptions)->forWebhooks('public', $routes),
+            );
             self::assertSame(['user.updated' => 'Sent when a user changes, for staff.'], (new OperationDescriptions)->forWebhooks('internal', $routes));
             self::assertSame([], (new OperationDescriptions)->for('public', $routes));
         }
@@ -160,7 +163,10 @@ final class OperationDescriptionsTest extends TestCase
         $dir = $this->useDocsDirectory(['audiences/partner/webhooks/user.updated.md' => 'Sent when a user changes.']);
 
         $this->expectException(OrphanedDocumentationException::class);
-        $this->expectExceptionMessage(sprintf('The webhook description [%s/audiences/partner/webhooks/user.updated.md] belongs to the [partner] audience, which is not configured.', $dir));
+        $this->expectExceptionMessage(sprintf(
+            'The webhook description [%s/audiences/partner/webhooks/user.updated.md] belongs to the [partner] audience, which is not configured.',
+            $dir,
+        ));
 
         (new OperationDescriptions)->forWebhooks('public', $routes);
     }

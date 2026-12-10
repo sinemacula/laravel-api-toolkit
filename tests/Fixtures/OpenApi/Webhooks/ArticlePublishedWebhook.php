@@ -16,7 +16,7 @@ use Tests\Fixtures\Resources\TaggedArticleResource;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[Webhook('article.published', TaggedArticleResource::class, summary: 'An article was published')]
-#[RequestExample('published', 'webhooks/article-published.json')]
 #[NotDocumentedIn('internal')]
+#[RequestExample('published', 'webhooks/article-published.json')]
+#[Webhook('article.published', TaggedArticleResource::class, summary: 'An article was published')]
 final class ArticlePublishedWebhook {}

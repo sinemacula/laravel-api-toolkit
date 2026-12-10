@@ -144,8 +144,7 @@ final class DocumentedRoutesTest extends TestCase
 
     /**
      * Test that the audience's webhooks are listed by name and add their tags
-     * after its operations', leaving its operations and description keys
-     * alone.
+     * after its operations', leaving its operations and description keys alone.
      *
      * @return void
      */

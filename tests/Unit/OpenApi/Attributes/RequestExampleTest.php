@@ -73,7 +73,10 @@ final class RequestExampleTest extends TestCase
         $target     = (new \ReflectionClass(RequestExample::class))->getAttributes(\Attribute::class)[0]->newInstance();
 
         self::assertSame(['password', 'passkey'], array_map(static fn (\ReflectionAttribute $attribute): string => $attribute->newInstance()->name, $attributes));
-        self::assertSame(['webhooks/user-created.json', 'webhooks/user-created-again.json'], array_map(static fn (\ReflectionAttribute $attribute): string => $attribute->newInstance()->file, $onClass));
+        self::assertSame(
+            ['webhooks/user-created.json', 'webhooks/user-created-again.json'],
+            array_map(static fn (\ReflectionAttribute $attribute): string => $attribute->newInstance()->file, $onClass),
+        );
         self::assertSame(\Attribute::TARGET_CLASS | \Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE, $target->flags);
     }
 }

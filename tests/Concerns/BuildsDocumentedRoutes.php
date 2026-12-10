@@ -85,8 +85,13 @@ trait BuildsDocumentedRoutes
      * @param  string|null  $since
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook
      */
-    private static function documentedWebhook(string $name, string $tag = 'Webhooks', ?string $operationId = null, string $class = UserUpdatedWebhook::class, ?string $since = null): DocumentedWebhook
-    {
+    private static function documentedWebhook(
+        string $name,
+        string $tag = 'Webhooks',
+        ?string $operationId = null,
+        string $class = UserUpdatedWebhook::class,
+        ?string $since = null,
+    ): DocumentedWebhook {
         return new DocumentedWebhook($class, new Webhook($name, UserResource::class, since: $since), $tag, $operationId);
     }
 

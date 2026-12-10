@@ -119,8 +119,8 @@ final class OpenApiWebhookSettings
     }
 
     /**
-     * Return the description of each response a receiver may answer with,
-     * keyed by status, status range or default.
+     * Return the description of each response a receiver may answer with, keyed
+     * by status, status range or default.
      *
      * @return non-empty-array<int|string, string>
      *
@@ -146,7 +146,6 @@ final class OpenApiWebhookSettings
             }
         }
 
-        /** @var non-empty-array<int|string, string> */
         return $responses;
     }
 

@@ -57,22 +57,6 @@ final class WebhookTest extends TestCase
     }
 
     /**
-     * Test that a name that could read as a path, a handler, a list index or
-     * every operation is refused.
-     *
-     * @param  string  $name
-     * @return void
-     */
-    #[DataProvider('refusedNames')]
-    public function testRefusesANameOutsideTheGrammar(string $name): void
-    {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(sprintf(self::NAME_MESSAGE, $name));
-
-        new Webhook($name, UserResource::class);
-    }
-
-    /**
      * Provide the names outside the grammar.
      *
      * @return iterable<string, array{string}>
@@ -92,6 +76,22 @@ final class WebhookTest extends TestCase
     }
 
     /**
+     * Test that a name that could read as a path, a handler, a list index or
+     * every operation is refused.
+     *
+     * @param  string  $name
+     * @return void
+     */
+    #[DataProvider('refusedNames')]
+    public function testRefusesANameOutsideTheGrammar(string $name): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf(self::NAME_MESSAGE, $name));
+
+        new Webhook($name, UserResource::class);
+    }
+
+    /**
      * Test that a class, a list of classes and an inline schema are payloads,
      * and that only the first two name classes.
      *
@@ -108,6 +108,19 @@ final class WebhookTest extends TestCase
     }
 
     /**
+     * Provide the payloads that are neither classes nor a schema.
+     *
+     * @return iterable<string, array{array<array-key, mixed>|string}>
+     */
+    public static function refusedPayloads(): iterable
+    {
+        yield 'empty class' => [''];
+        yield 'empty list' => [[]];
+        yield 'integer member' => [[1]];
+        yield 'empty member' => [[UserResource::class, '']];
+    }
+
+    /**
      * Test that a payload naming nothing, or a list holding anything but class
      * names, is refused.
      *
@@ -121,19 +134,6 @@ final class WebhookTest extends TestCase
         $this->expectExceptionMessage('A webhook payload must name a class, a list of classes or an inline schema');
 
         new Webhook('user.updated', $payload);
-    }
-
-    /**
-     * Provide the payloads that are neither classes nor a schema.
-     *
-     * @return iterable<string, array{array<array-key, mixed>|string}>
-     */
-    public static function refusedPayloads(): iterable
-    {
-        yield 'empty class' => [''];
-        yield 'empty list' => [[]];
-        yield 'integer member' => [[1]];
-        yield 'empty member' => [[UserResource::class, '']];
     }
 
     /**

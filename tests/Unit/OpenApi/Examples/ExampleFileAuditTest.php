@@ -94,7 +94,10 @@ final class ExampleFileAuditTest extends TestCase
 
         $dir = $this->useDocsDirectory(['audiences/public/examples/webhooks/user-created.json' => '{}']);
 
-        $this->expectOrphan(sprintf('The example file [%s/audiences/public/examples/webhooks/user-created.json] is named by no example declaration in the [public] audience.', $dir));
+        $this->expectOrphan(sprintf(
+            'The example file [%s/audiences/public/examples/webhooks/user-created.json] is named by no example declaration in the [public] audience.',
+            $dir,
+        ));
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [], 'internal' => []], false, ['internal' => [$webhook]]));
     }

@@ -14,6 +14,6 @@ use Tests\Fixtures\OpenApi\SignedInShape;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[Webhook('partner.synced', SignedInShape::class)]
 #[DocumentedIn('partner')]
+#[Webhook('partner.synced', SignedInShape::class)]
 final class PartnerSyncedWebhook {}

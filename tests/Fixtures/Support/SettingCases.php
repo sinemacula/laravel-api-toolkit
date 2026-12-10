@@ -455,7 +455,11 @@ final class SettingCases
             ['Webhook-Signature' => ['description' => 'The signature.']],
             ['Webhook-Signature' => ['description' => 'The signature.', 'schema' => ['type' => 'string']]],
             ['Content-Type' => []],
-            self::refused('openapi.webhooks.headers', 'a map keyed by header names of letters, digits, dots, underscores and hyphens, other than Accept, Content-Type and Authorization', '\'Content-Type\''),
+            self::refused(
+                'openapi.webhooks.headers',
+                'a map keyed by header names of letters, digits, dots, underscores and hyphens, other than Accept, Content-Type and Authorization',
+                '\'Content-Type\'',
+            ),
         ];
 
         yield 'webhook envelope' => [

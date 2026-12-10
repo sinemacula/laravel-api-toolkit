@@ -97,11 +97,11 @@ final class OpenApiGoldenDocumentTest extends TestCase
         ]);
 
         $this->useDocsDirectory([
-            '01-introduction.md'                     => "# Introduction\n\nEvery request is authenticated with a bearer token.\n",
-            'operations/articles.store.md'           => "Creates an article by the caller.\n",
-            'tags/TaggedArticle.md'                  => "Articles and the tags they carry.\n",
-            'tag-groups/Content.md'                  => "What readers publish.\n",
-            'webhooks/article.published.md'          => "Sent once an article is visible to readers.\n",
+            '01-introduction.md'                       => "# Introduction\n\nEvery request is authenticated with a bearer token.\n",
+            'operations/articles.store.md'             => "Creates an article by the caller.\n",
+            'tags/TaggedArticle.md'                    => "Articles and the tags they carry.\n",
+            'tag-groups/Content.md'                    => "What readers publish.\n",
+            'webhooks/article.published.md'            => "Sent once an article is visible to readers.\n",
             'examples/webhooks/article-published.json' => '{"id": "evt_1", "type": "article.published", "data": {"_type": "tagged_articles", "id": 1, "title": "Hello"}}',
         ]);
 

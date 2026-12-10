@@ -100,8 +100,8 @@ final class ClassSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a resource and shape union references both components, with
-     * no discriminator.
+     * Test that a resource and shape union references both components, with no
+     * discriminator.
      *
      * @return void
      */
@@ -114,8 +114,7 @@ final class ClassSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a union naming one class twice collapses to the bare
-     * reference.
+     * Test that a union naming one class twice collapses to the bare reference.
      *
      * @return void
      */
@@ -125,8 +124,8 @@ final class ClassSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a repeated member keeps its first position and does not end
-     * the union.
+     * Test that a repeated member keeps its first position and does not end the
+     * union.
      *
      * @return void
      */
@@ -200,8 +199,8 @@ final class ClassSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a union of API resources is discriminated on their type,
-     * unless one declares none.
+     * Test that a union of API resources is discriminated on their type, unless
+     * one declares none.
      *
      * @return void
      */
@@ -233,8 +232,8 @@ final class ClassSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that classes describe a shape only when all are describable and
-     * one is a DefinesSchema.
+     * Test that classes describe a shape only when all are describable and one
+     * is a DefinesSchema.
      *
      * @return void
      */
@@ -244,6 +243,7 @@ final class ClassSchemaResolverTest extends TestCase
 
         self::assertTrue($resolver->describesShape([WidgetShape::class]));
         self::assertTrue($resolver->describesShape([UserResource::class, SignedInShape::class]));
+        self::assertTrue($resolver->describesShape([SignedInShape::class, UserResource::class]));
         self::assertFalse($resolver->describesShape([UserResource::class, OrganizationResource::class]));
         self::assertFalse($resolver->describesShape([SignedInShape::class, User::class]));
         self::assertFalse($resolver->describesShape([]));
@@ -256,11 +256,9 @@ final class ClassSchemaResolverTest extends TestCase
      */
     public function testOnlyAMappedResourceIsRegistered(): void
     {
-        $resolver = $this->resolver();
+        $classes = [UserResource::class, PostResource::class, SignedInShape::class];
 
-        self::assertTrue($resolver->isRegisteredResource(UserResource::class));
-        self::assertFalse($resolver->isRegisteredResource(PostResource::class));
-        self::assertFalse($resolver->isRegisteredResource(SignedInShape::class));
+        self::assertSame([true, false, false], array_map($this->resolver()->isRegisteredResource(...), $classes));
     }
 
     /**

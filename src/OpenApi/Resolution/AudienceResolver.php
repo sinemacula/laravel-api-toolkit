@@ -36,7 +36,7 @@ final readonly class AudienceResolver
      */
     public function isInAudience(string $audience, AudiencePosture $posture, ?string $controllerClass, ?string $method, Route $route): bool
     {
-        return $this->decide($audience, $posture, [
+        return $this->isInAudienceByLevels($audience, $posture, [
             $this->routeDirectives($route),
             $this->methodDirectives($controllerClass, $method),
             $this->classDirectives($controllerClass),
@@ -54,11 +54,11 @@ final readonly class AudienceResolver
      */
     public function isClassInAudience(string $audience, AudiencePosture $posture, string $class): bool
     {
-        return $this->decide($audience, $posture, [$this->classDirectives($class)]);
+        return $this->isInAudienceByLevels($audience, $posture, [$this->classDirectives($class)]);
     }
 
     /**
-     * Decide membership by the first level naming the audience, else by the
+     * Determine membership by the first level naming the audience, else by the
      * posture.
      *
      * @param  string  $audience
@@ -66,7 +66,7 @@ final readonly class AudienceResolver
      * @param  list<array{undocumented: bool, documentedIn: list<string>, notDocumentedIn: list<string>}|null>  $levels
      * @return bool
      */
-    private function decide(string $audience, AudiencePosture $posture, array $levels): bool
+    private function isInAudienceByLevels(string $audience, AudiencePosture $posture, array $levels): bool
     {
         foreach ($levels as $level) {
 

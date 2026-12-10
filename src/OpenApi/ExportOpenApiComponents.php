@@ -107,8 +107,8 @@ final readonly class ExportOpenApiComponents
     }
 
     /**
-     * Count the operations across every path item and webhook of the
-     * assembled document.
+     * Count the operations across every path item and webhook of the assembled
+     * document.
      *
      * @param  array<string, mixed>  $document
      * @return int

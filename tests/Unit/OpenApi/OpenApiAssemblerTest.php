@@ -41,10 +41,10 @@ use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorCatalogueReader;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceReader;
 use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
-use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassNameResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ColumnTypeMapper;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentableRouteFilter;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
@@ -96,12 +96,12 @@ use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
-use Tests\Fixtures\OpenApi\WidgetShape;
-use Tests\Fixtures\Resources\AliasedStatusUserResource;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
+use Tests\Fixtures\OpenApi\WidgetShape;
+use Tests\Fixtures\Resources\AliasedStatusUserResource;
 use Tests\Fixtures\Resources\CustomNamedResource;
 use Tests\Fixtures\Resources\DocumentResource;
 use Tests\Fixtures\Resources\EnvelopeNamedResource;
@@ -1418,9 +1418,13 @@ final class OpenApiAssemblerTest extends TestCase
         $document = $this->assemble();
 
         self::assertSame(['openapi', 'info', 'paths', 'webhooks', 'components', 'tags'], array_keys($document));
+        self::assertIsArray($document['webhooks']);
         self::assertSame(['user.updated', 'session.started'], array_keys($document['webhooks']));
-        self::assertSame('Sent when a user changes.', $document['webhooks']['user.updated']['post']['description']);
-        self::assertSame(['$ref' => '#/components/schemas/User'], $document['webhooks']['user.updated']['post']['requestBody']['content']['application/json']['schema']['properties']['data']);
+
+        $updated = $document['webhooks']['user.updated']['post'];
+
+        self::assertSame('Sent when a user changes.', $updated['description']);
+        self::assertSame(['$ref' => '#/components/schemas/User'], $updated['requestBody']['content']['application/json']['schema']['properties']['data']);
         self::assertSame([['name' => 'User'], ['name' => 'Sessions']], $document['tags']);
         self::assertSame(
             ['CursorPaginationLinks', 'CursorPaginationMeta', 'MfaChallenge', 'Organization', 'PaginationLinks', 'PaginationMeta', 'SignedInShape', 'User', 'UserStatus'],
@@ -1453,8 +1457,8 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that a document sending no webhook carries no webhooks object and
-     * no webhook header components.
+     * Test that a document sending no webhook carries no webhooks object and no
+     * webhook header components.
      *
      * @return void
      */
@@ -1494,10 +1498,17 @@ final class OpenApiAssemblerTest extends TestCase
         $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
         $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
 
+        self::assertIsArray($older['webhooks']);
+        self::assertIsArray($newer['webhooks']);
         self::assertSame(['user.updated'], array_keys($older['webhooks']));
-        self::assertSame('A user changed', $older['webhooks']['user.updated']['post']['summary']);
-        self::assertArrayNotHasKey('parameters', $older['webhooks']['user.updated']['post']);
-        self::assertSame(['2XX'], array_keys($older['webhooks']['user.updated']['post']['responses']));
+
+        $updated = $older['webhooks']['user.updated']['post'];
+
+        self::assertIsArray($updated);
+        self::assertSame('A user changed', $updated['summary']);
+        self::assertArrayNotHasKey('parameters', $updated);
+        self::assertIsArray($updated['responses']);
+        self::assertSame(['2XX'], array_keys($updated['responses']));
         self::assertSame([['name' => 'User']], $older['tags']);
         self::assertSame(['user.updated', 'invoice.payment_failed'], array_keys($newer['webhooks']));
         self::assertSame([['name' => 'User'], ['name' => 'Webhooks']], $newer['tags']);
@@ -2105,7 +2116,10 @@ final class OpenApiAssemblerTest extends TestCase
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($this->router()),
-                new DeclaredExampleBuilder(new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder), new ErrorExampleBuilder($catalogue)),
+                new DeclaredExampleBuilder(
+                    new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder),
+                    new ErrorExampleBuilder($catalogue),
+                ),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($this->router())),
             new EnumSchemaBuilder,

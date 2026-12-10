@@ -12,5 +12,9 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[Webhook('invoice.payment_failed', ['type' => 'object', 'properties' => ['invoice' => ['type' => 'string', 'examples' => ['inv_1']]], 'required' => ['invoice']], since: '2027-01-01')]
+#[Webhook(
+    'invoice.payment_failed',
+    ['type' => 'object', 'properties' => ['invoice' => ['type' => 'string', 'examples' => ['inv_1']]], 'required' => ['invoice']],
+    since: '2027-01-01',
+)]
 final class PaymentFailedWebhook {}

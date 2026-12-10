@@ -137,9 +137,10 @@ final class DocumentVersionerTest extends TestCase
             $document->removeExamples('user.updated');
         }));
 
-        $media    = ['schema' => ['type' => 'object'], 'examples' => ['default' => ['value' => []]]];
-        $document = [
-            'webhooks'   => ['user.updated' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]], 'responses' => ['2XX' => ['description' => 'Accepted.']]]]],
+        $media     = ['schema' => ['type' => 'object'], 'examples' => ['default' => ['value' => []]]];
+        $responses = ['2XX' => ['description' => 'Accepted.']];
+        $document  = [
+            'webhooks'   => ['user.updated' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]], 'responses' => $responses]]],
             'components' => ['schemas' => ['FilterableUser' => ['properties' => ['id' => [], 'name' => []], 'required' => ['id', 'name']]]],
         ];
 
@@ -155,8 +156,8 @@ final class DocumentVersionerTest extends TestCase
     }
 
     /**
-     * Test that a change naming a webhook concerns the audiences sending it
-     * and lists it among its endpoints.
+     * Test that a change naming a webhook concerns the audiences sending it and
+     * lists it among its endpoints.
      *
      * @return void
      */
@@ -165,12 +166,15 @@ final class DocumentVersionerTest extends TestCase
         $this->app?->instance(ScriptedChange::class, new ScriptedChange(['user.updated']));
 
         $routes = new DocumentedRoutes(['public' => [], 'internal' => []], false, ['public' => [self::webhook('user.updated')]]);
-        $notes  = fn (string $audience): mixed => $this->versioner('2027-01-01')->describe(['components' => ['schemas' => []]], $routes, $audience)['x-api-versions'][2]['changes'];
+        $notes  = function (string $audience) use ($routes): array {
+            $changes = $this->versioner('2027-01-01')->describe(['components' => ['schemas' => []]], $routes, $audience)['x-api-versions'][2]['changes'];
 
-        self::assertSame([['title' => 'A change scripted by the test.', 'endpoints' => ['POST user.updated']]], array_map(
-            static fn (array $note): array => array_intersect_key($note, ['title' => true, 'endpoints' => true]),
-            $notes('public'),
-        ));
+            self::assertIsArray($changes);
+
+            return array_map(static fn (mixed $note): array => array_intersect_key((array) $note, ['title' => true, 'endpoints' => true]), $changes);
+        };
+
+        self::assertSame([['title' => 'A change scripted by the test.', 'endpoints' => ['POST user.updated']]], $notes('public'));
         self::assertSame([], $notes('internal'));
     }
 

@@ -85,25 +85,26 @@ final readonly class DocumentedWebhookCollector
         foreach (OpenApiWebhookSettings::classes() as $class) {
 
             $webhook = $this->declaration($class);
-            $name    = $webhook->name;
 
-            if (isset($owners[$name])) {
-                throw new WebhookDeclarationException(sprintf(self::SHARED_NAME_MESSAGE, $name, $owners[$name], $class));
-            }
-
-            if (isset($routeNames[$name])) {
-                throw new WebhookDeclarationException(sprintf(self::ROUTE_NAME_MESSAGE, $name, $class));
-            }
-
+            $this->assertUnclaimed($class, $webhook->name, $owners, $routeNames);
             $this->assertPublished($class, $webhook);
 
-            $owners[$name] = $class;
-            $documented    = new DocumentedWebhook($class, $webhook, $this->tags->resolveWebhook($class, $this->schemaName($webhook)), $idsEnabled ? ($webhook->id ?? $name) : null);
+            $owners[$webhook->name] = $class;
+
+            $documented = new DocumentedWebhook(
+                $class,
+                $webhook,
+                $this->tags->resolveWebhook($class, $this->schemaName($webhook)),
+                $idsEnabled ? ($webhook->id ?? $webhook->name) : null,
+            );
 
             foreach ($audiences as $audience) {
-                if ($this->audience->isClassInAudience($audience, $this->audiences->postureFor($audience), $class)) {
-                    $byAudience[$audience][] = $documented;
+
+                if (!$this->audience->isClassInAudience($audience, $this->audiences->postureFor($audience), $class)) {
+                    continue;
                 }
+
+                $byAudience[$audience][] = $documented;
             }
         }
 
@@ -128,9 +129,34 @@ final readonly class DocumentedWebhookCollector
 
         $attributes = (new \ReflectionClass($class))->getAttributes(Webhook::class);
 
-        return $attributes === []
-            ? throw new WebhookDeclarationException(sprintf(self::UNDECLARED_MESSAGE, $class))
-            : $attributes[0]->newInstance();
+        if ($attributes === []) {
+            throw new WebhookDeclarationException(sprintf(self::UNDECLARED_MESSAGE, $class));
+        }
+
+        return $attributes[0]->newInstance();
+    }
+
+    /**
+     * Assert that the webhook's name is taken by no earlier webhook and no
+     * route.
+     *
+     * @param  string  $class
+     * @param  string  $name
+     * @param  array<string, string>  $owners
+     * @param  array<string, int>  $routeNames
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
+     */
+    private function assertUnclaimed(string $class, string $name, array $owners, array $routeNames): void
+    {
+        if (isset($owners[$name])) {
+            throw new WebhookDeclarationException(sprintf(self::SHARED_NAME_MESSAGE, $name, $owners[$name], $class));
+        }
+
+        if (isset($routeNames[$name])) {
+            throw new WebhookDeclarationException(sprintf(self::ROUTE_NAME_MESSAGE, $name, $class));
+        }
     }
 
     /**

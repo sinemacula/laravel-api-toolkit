@@ -14,6 +14,6 @@ use Tests\Fixtures\OpenApi\SignedInShape;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[Webhook('user.created', SignedInShape::class)]
 #[RequestExample('created', 'webhooks/user-created.json')]
+#[Webhook('user.created', SignedInShape::class)]
 final class UserCreatedWebhook {}

@@ -429,6 +429,8 @@ final class DeclaredExampleBuilderTest extends TestCase
             new ErrorDescriptor(code: 20001, httpStatus: 422, title: null, detail: 'The widget is invalid.'),
         ]);
 
-        return new DeclaredExampleBuilder(new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder), new ErrorExampleBuilder($catalogue));
+        $schemas = new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder);
+
+        return new DeclaredExampleBuilder($schemas, new ErrorExampleBuilder($catalogue));
     }
 }

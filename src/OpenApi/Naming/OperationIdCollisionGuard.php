@@ -68,8 +68,8 @@ final readonly class OperationIdCollisionGuard
     }
 
     /**
-     * Describe the collision of the two claims, each a label and the remedy
-     * its cause calls for, with a webhook's remedy before a declared id's.
+     * Describe the collision of the two claims, each a label and the remedy its
+     * cause calls for, with a webhook's remedy before a declared id's.
      *
      * @param  string  $id
      * @param  array{string, string}  $first
@@ -134,8 +134,8 @@ final readonly class OperationIdCollisionGuard
     }
 
     /**
-     * List the id each webhook claims, the webhook claiming it, and the
-     * claim's label and remedy.
+     * List the id each webhook claims, the webhook claiming it, and the claim's
+     * label and remedy.
      *
      * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
      * @return list<array{string|null, string, array{string, string}}>

@@ -102,7 +102,7 @@ final class WebhookBuilderTest extends TestCase
             'session.started' => ['post' => [
                 'tags'        => ['Sessions'],
                 'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
-                    'oneOf' => [['$ref' => '#/components/schemas/SignedInShape'], ['$ref' => '#/components/schemas/MfaChallenge']],
+                    'oneOf'         => [['$ref' => '#/components/schemas/SignedInShape'], ['$ref' => '#/components/schemas/MfaChallenge']],
                     'discriminator' => ['propertyName' => 'status', 'mapping' => [
                         'signed_in'    => '#/components/schemas/SignedInShape',
                         'mfa_required' => '#/components/schemas/MfaChallenge',
@@ -159,8 +159,8 @@ final class WebhookBuilderTest extends TestCase
         ]);
 
         self::assertSame([
-            'page'       => ['name' => 'page', 'in' => 'query'],
-            'Webhook-Id' => ['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']],
+            'page'              => ['name' => 'page', 'in' => 'query'],
+            'Webhook-Id'        => ['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']],
             'Webhook-Timestamp' => [
                 'name'        => 'Webhook-Timestamp',
                 'in'          => 'header',
@@ -218,8 +218,7 @@ final class WebhookBuilderTest extends TestCase
     }
 
     /**
-     * Test that an envelope without an event property only has its data
-     * filled.
+     * Test that an envelope without an event property only has its data filled.
      *
      * @return void
      */
@@ -231,6 +230,34 @@ final class WebhookBuilderTest extends TestCase
 
         self::assertSame(['type' => 'string', 'description' => 'The event the request reports.'], $schema['properties']['type']);
         self::assertSame(['$ref' => '#/components/schemas/User'], $schema['properties']['data']);
+    }
+
+    /**
+     * Provide the envelope classes, or the schemas of an envelope, breaking
+     * their contract.
+     *
+     * @return iterable<string, array{array<string, mixed>|string, string|null, string}>
+     */
+    public static function brokenEnvelopes(): iterable
+    {
+        yield 'not a schema' => [User::class, null, 'must implement ' . DefinesSchema::class];
+        yield 'missing class' => ['App\Webhooks\Envelope', null, 'must implement ' . DefinesSchema::class];
+        yield 'not an object' => [['type' => 'array'], null, 'must be an object schema'];
+        yield 'untyped' => [['properties' => ['data' => []], 'required' => ['data']], null, 'must be an object schema'];
+
+        $filled     = ['type' => 'object', 'properties' => ['data' => []], 'required' => ['data']];
+        $undeclared = 'must declare and require the data property';
+
+        foreach (['allOf', 'anyOf', 'oneOf', 'not', 'if', '$ref', 'examples', 'example'] as $keyword) {
+            yield $keyword => [[...$filled, $keyword => []], null, 'must not declare ' . $keyword . ' at its top level'];
+        }
+
+        yield 'no data' => [[...$filled, 'properties' => []], null, $undeclared];
+        yield 'scalar data' => [[...$filled, 'properties' => ['data' => true]], null, $undeclared];
+        yield 'optional data' => [['type' => 'object', 'properties' => ['data' => []]], null, $undeclared];
+        yield 'required not a list' => [[...$filled, 'required' => 'data'], null, $undeclared];
+        yield 'no event' => [WebhookEnvelope::class, 'event', 'must declare and require the event property'];
+        yield 'optional event' => [[...$filled, 'properties' => ['data' => [], 'event' => []]], 'event', 'must declare and require the event property'];
     }
 
     /**
@@ -260,31 +287,6 @@ final class WebhookBuilderTest extends TestCase
     }
 
     /**
-     * Provide the envelope classes, or the schemas of an envelope, breaking
-     * their contract.
-     *
-     * @return iterable<string, array{array<string, mixed>|string, string|null, string}>
-     */
-    public static function brokenEnvelopes(): iterable
-    {
-        yield 'not a schema' => [User::class, null, 'must implement ' . DefinesSchema::class];
-        yield 'missing class' => ['App\Webhooks\Envelope', null, 'must implement ' . DefinesSchema::class];
-        yield 'not an object' => [['type' => 'array'], null, 'must be an object schema'];
-        yield 'untyped' => [['properties' => ['data' => []], 'required' => ['data']], null, 'must be an object schema'];
-
-        foreach (['allOf', 'anyOf', 'oneOf', 'not', 'if', '$ref', 'examples', 'example'] as $keyword) {
-            yield $keyword => [['type' => 'object', $keyword => [], 'properties' => ['data' => []], 'required' => ['data']], null, 'must not declare ' . $keyword . ' at its top level'];
-        }
-
-        yield 'no data' => [['type' => 'object', 'properties' => [], 'required' => ['data']], null, 'must declare and require the data property'];
-        yield 'scalar data' => [['type' => 'object', 'properties' => ['data' => true], 'required' => ['data']], null, 'must declare and require the data property'];
-        yield 'optional data' => [['type' => 'object', 'properties' => ['data' => []]], null, 'must declare and require the data property'];
-        yield 'required not a list' => [['type' => 'object', 'properties' => ['data' => []], 'required' => 'data'], null, 'must declare and require the data property'];
-        yield 'no event' => [WebhookEnvelope::class, 'event', 'must declare and require the event property'];
-        yield 'optional event' => [['type' => 'object', 'properties' => ['data' => [], 'event' => []], 'required' => ['data']], 'event', 'must declare and require the event property'];
-    }
-
-    /**
      * Test that a webhook's declared examples are read for the audience.
      *
      * @return void
@@ -296,10 +298,19 @@ final class WebhookBuilderTest extends TestCase
             'audiences/internal/examples/webhooks/user-created.json' => '{"status": "internal"}',
         ]);
 
-        $media = fn (string $audience): array => $this->builder()->build([self::webhook(UserCreatedWebhook::class)], [], $audience)['user.created']['post']['requestBody']['content']['application/json'];
+        $media = function (string $audience): string {
+            $webhooks = $this->builder()->build([self::webhook(UserCreatedWebhook::class)], [], $audience);
 
-        self::assertSame('{"schema":{"$ref":"#\/components\/schemas\/SignedInShape"},"examples":{"created":{"value":{"status":"signed_in"}}}}', json_encode($media('public'), JSON_THROW_ON_ERROR));
-        self::assertSame('{"created":{"value":{"status":"internal"}}}', json_encode($media('internal')['examples'], JSON_THROW_ON_ERROR));
+            return json_encode($webhooks['user.created']['post']['requestBody']['content'], JSON_THROW_ON_ERROR);
+        };
+
+        $expected = static fn (string $status): string => json_encode(
+            ['application/json' => ['schema' => ['$ref' => '#/components/schemas/SignedInShape'], 'examples' => ['created' => ['value' => ['status' => $status]]]]],
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertSame($expected('signed_in'), $media('public'));
+        self::assertSame($expected('internal'), $media('internal'));
     }
 
     /**
@@ -316,7 +327,9 @@ final class WebhookBuilderTest extends TestCase
             UndescribedWebhook::class,
         ));
 
-        $this->builder()->build([new DocumentedWebhook(UndescribedWebhook::class, new Webhook('user.undescribed', [SignedInShape::class, \stdClass::class]), 'Webhooks', null)], [], 'public');
+        $webhook = new DocumentedWebhook(UndescribedWebhook::class, new Webhook('user.undescribed', [SignedInShape::class, \stdClass::class]), 'Webhooks', null);
+
+        $this->builder()->build([$webhook], [], 'public');
     }
 
     /**
