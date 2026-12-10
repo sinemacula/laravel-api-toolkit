@@ -262,9 +262,9 @@ final class ExceptionRenderingTest extends TestCase
         assert($this->app !== null);
 
         $schemas = $this->app->make(ErrorResponseBuilder::class)->buildEnvelopeSchemas(['/errors' => ['get' => ['responses' => [
-            403 => ['content' => ['application/json' => ['examples' => ['Error10102' => ['$ref' => '#/components/examples/Error10102']]]]],
-            409 => ['content' => ['application/json' => ['examples' => ['Error10108' => ['$ref' => '#/components/examples/Error10108']]]]],
-            500 => ['content' => ['application/json' => ['examples' => ['Error10001' => ['$ref' => '#/components/examples/Error10001']]]]],
+            403 => ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error10102']]]],
+            409 => ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error10108']]]],
+            500 => ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error10001']]]],
         ]]]]);
 
         $full = (array) $this->getJson('/toolkit-exception')->json('error');

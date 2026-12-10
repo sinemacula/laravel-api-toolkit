@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
+use SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
@@ -546,6 +547,7 @@ final class ExportOpenApiComponentsTest extends TestCase
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($router),
+                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas), new ErrorExampleBuilder($catalogue)),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($router)),
             new EnumSchemaBuilder,

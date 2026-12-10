@@ -7,10 +7,10 @@ namespace SineMacula\ApiToolkit\OpenApi\Examples;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
-use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseExampleResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
 
 /**
- * Fails the export on a response example file no exported operation names.
+ * Fails the export on an example file no exported operation names.
  *
  * A shared file must be named in some audience and an audience's own file in
  * that audience. Every exported audience's files are audited, whichever one is
@@ -22,10 +22,10 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseExampleResolver;
 final readonly class ExampleFileAudit
 {
     /** The message for a shared file no audience names */
-    private const string SHARED_ORPHAN_MESSAGE = 'The example file [%s] is named by no #[ResponseExample] in any audience.';
+    private const string SHARED_ORPHAN_MESSAGE = 'The example file [%s] is named by no example declaration in any audience.';
 
     /** The message for an audience's file the audience does not name */
-    private const string AUDIENCE_ORPHAN_MESSAGE = 'The example file [%s] is named by no #[ResponseExample] in the [%s] audience.';
+    private const string AUDIENCE_ORPHAN_MESSAGE = 'The example file [%s] is named by no example declaration in the [%s] audience.';
 
     /** The message for a file under a directory of no exported audience */
     private const string UNKNOWN_AUDIENCE_MESSAGE = 'The example file [%s] belongs to the [%s] audience, which is not configured.';
@@ -34,7 +34,7 @@ final readonly class ExampleFileAudit
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory  $examples
-     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ResponseExampleResolver  $declarations
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver  $declarations
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory  $directory
      */
     public function __construct(
@@ -43,7 +43,7 @@ final readonly class ExampleFileAudit
         private ExampleDirectory $examples = new ExampleDirectory,
 
         /** The resolver of the examples each action declares. */
-        private ResponseExampleResolver $declarations = new ResponseExampleResolver,
+        private ExampleDeclarationResolver $declarations = new ExampleDeclarationResolver,
 
         /** The docs directory holding the audience directories. */
         private DocsDirectory $directory = new DocsDirectory,
@@ -99,9 +99,7 @@ final readonly class ExampleFileAudit
 
         foreach ($routes->operations($audience) as $verbs) {
             foreach ($verbs as $route) {
-                foreach ($this->declarations->forAction($route->controllerClass, $route->action) as $example) {
-                    $files[] = $example->file;
-                }
+                array_push($files, ...$this->declarations->files($route->controllerClass, $route->action));
             }
         }
 

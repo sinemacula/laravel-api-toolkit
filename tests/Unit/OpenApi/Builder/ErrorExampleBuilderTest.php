@@ -191,9 +191,64 @@ final class ErrorExampleBuilderTest extends TestCase
         $paths['/users']['get']['responses'][500]['content']['application/json']['examples'] = ['Error10001' => ['$ref' => '#/components/examples/Error10001']];
 
         self::assertSame(['Error10001', 'Error10103', 'Error10107'], array_keys($builder->build($paths)));
+    }
+
+    /**
+     * Test that the referenced codes, whose envelopes are built, are those an
+     * error schema references, alone or in a oneOf, whether or not their shared
+     * example is referenced too.
+     *
+     * @return void
+     */
+    public function testEnvelopesFollowTheSchemaReferences(): void
+    {
+        $builder = $this->builder();
+        $paths   = $this->paths(['Error10107' => ['value' => ['error' => ['status' => 429, 'code' => 10107]]]]);
+
+        $paths['/users']['get']['responses'][429]['content']['application/json']['schema'] = ['$ref' => '#/components/schemas/Error10107'];
+        $paths['/users']['get']['responses'][500]['content']['application/json']['schema'] = ['oneOf' => [
+            ['$ref' => '#/components/schemas/Error10103'],
+            ['$ref' => '#/components/schemas/Error10001'],
+            ['$ref' => '#/components/examples/Error10001'],
+        ]];
+        $paths['/users']['get']['responses'][500]['content']['application/json']['examples'] = ['Error10001' => ['$ref' => '#/components/schemas/Error10001']];
+
         self::assertSame(
             ['Error10001' => 10001, 'Error10103' => 10103, 'Error10107' => 10107],
             array_map(static fn (ErrorDescriptor $descriptor): int => $descriptor->code, $builder->referenced($paths)),
+        );
+        self::assertSame([], $builder->build($paths));
+    }
+
+    /**
+     * Test that the shared example carries the first example the code's meta
+     * schema gives as its meta.
+     *
+     * @return void
+     */
+    public function testSharedExampleCarriesTheMetaItsSchemaExemplifies(): void
+    {
+        $meta    = ['type' => 'object', 'examples' => [['fields' => ['email' => ['Taken.']], 'retry' => null], ['fields' => []]]];
+        $builder = $this->builder([
+            new ErrorDescriptor(code: 10106, httpStatus: 422, title: 'Invalid Input', detail: 'Invalid.', meta: $meta),
+            new ErrorDescriptor(code: 20001, httpStatus: 500, title: null, detail: 'Failed.', meta: ['type' => 'object', 'examples' => []]),
+        ]);
+
+        self::assertSame(
+            [
+                'Error10106' => [
+                    'summary' => 'Invalid Input',
+                    'value'   => ['error' => ['status' => 422, 'code' => 10106, 'title' => 'Invalid Input', 'detail' => 'Invalid.', 'meta' => $meta['examples'][0]]],
+                ],
+                'Error20001' => [
+                    'summary' => 'Failed.',
+                    'value'   => ['error' => ['status' => 500, 'code' => 20001, 'detail' => 'Failed.']],
+                ],
+            ],
+            $builder->build($this->paths([
+                'Error10106' => ['$ref' => '#/components/examples/Error10106'],
+                'Error20001' => ['$ref' => '#/components/examples/Error20001'],
+            ])),
         );
     }
 
@@ -216,6 +271,7 @@ final class ErrorExampleBuilderTest extends TestCase
             ]],
             $builder->build($this->paths(['Error20001' => ['$ref' => '#/components/examples/Error20001']])),
         );
+        self::assertSame('The widget failed.', $builder->summary(20001));
     }
 
     /**

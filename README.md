@@ -1168,7 +1168,8 @@ with that status as `HTTP_ERROR` (`10113`), its field errors in `meta`. Any othe
 `api-toolkit.exceptions.map` target for `ValidationException` keeps its own status.
 
 An `ApiException` declares the shape of its meta by implementing `DefinesErrorMeta`, and the exported document types
-`error.meta` for its code with it. A subclass inherits the declaration with the code:
+`error.meta` for its code with it. The first entry of the schema's `examples` keyword is the meta of the code's shared
+example, as a failed `email` field is for `InvalidInputException`. A subclass inherits the declaration with the code:
 
 ```php
 use SineMacula\ApiToolkit\Exceptions\ApiException;
@@ -1665,16 +1666,16 @@ public function downgradeOpenApi(VersionedDocument $document): void
 `operation()` reshapes an operation, by route name or `Controller@action`, wherever the audience documents it, its
 request body, parameters and responses included; `schema()` reshapes a resource's component schema; `toArray()` and
 `replace()` reach the whole document. Hand-written examples must match the downgraded schemas or the export fails,
-naming the version; a change updates them, or removes them with `removeExamples()` to have them generated. The hooks
-never see what is documented after them: on each negotiated operation, the `Api-Version` header fixed to the version,
-required unless a pin resolver or fallback stands in, the version and lifecycle response headers, and the `400` and
-`410` refusals; `info.version` as the version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and
-`x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
-notes of its changes concerning the audience: those naming nothing, or one of the audience's operations, endpoints or
-resources. Each note carries its `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an
-unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the
-document the hooks leave, with these refusals, replacing any a hook writes, so a response a hook removes takes its code
-with it.
+naming the version; a change updates them, or removes them with `removeExamples()` to have them generated, which also
+points the operation's declared error examples back at the shared ones. The hooks never see what is documented after
+them: on each negotiated operation, the `Api-Version` header fixed to the version, required unless a pin resolver or
+fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; `info.version` as the
+version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and `x-api-versions`, every published version
+newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the
+audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
+`kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
+naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
+these refusals, replacing any a hook writes, so a response a hook removes takes its code with it.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -1822,13 +1823,14 @@ are ignored. Global middleware is not read, nor are `RequireIfMatch`, `RequireJs
 documented from their route facts, and a middleware the container rebinds is read from the class the route names. Class
 names in `@throws` resolve as PHP would in the file declaring the method, so imported, aliased, same-namespace and fully
 qualified names all work, and a union such as `@throws A|B` names both. Each error code is documented once, as the
-`components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and as
-the `components.schemas` envelope `Error<code>`, which pins `error.code` and types `error.meta` as the code's exception
-declares it, else as an open object. `InvalidInputException` declares its field errors and `QueryTooExpensiveException`
-the limit it exceeded. Every error response references the examples of its exceptions, and its schema is the envelope of
-its code, or a `oneOf` of the envelopes where the status carries several codes. The export fails when a documented
-exception has no `CODE`, which the handler cannot render, when its code is not in the error catalogue (add its namespace
-to `api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
+`components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and its
+meta schema's first example, and as the `components.schemas` envelope `Error<code>`, which pins `error.code` and types
+`error.meta` as the code's exception declares it, else as an open object. `InvalidInputException` declares its field
+errors and `QueryTooExpensiveException` the limit it exceeded. Every error response references the examples of its
+exceptions, unless the operation declares its own with `#[ErrorExample]`, and its schema is the envelope of its code, or
+a `oneOf` of the envelopes where the status carries several codes. The export fails when a documented exception has no
+`CODE`, which the handler cannot render, when its code is not in the error catalogue (add its namespace to
+`api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
 declaring another meta.
 
 Each path parameter is typed from what the router enforces on its segment. A `where` constraint comes first:
@@ -2013,7 +2015,7 @@ example sends every field that can be sent with the values it picks, so its pres
 repeats the field it confirms. To document another branch of a condition, give the field it reads a value with
 `fieldExamples()`. A response example holds each resource's required and default fields. A body that may take several
 shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
-per shape, named by its title or component. A multipart body takes none.
+per shape, named by its title or component. A multipart body takes no generated example.
 
 Each resource's component schema carries the same value under `examples`: the resource its responses hold at `data`, for
 a docs site to show beside the schema. Fields only an `include` or `fields` selection returns are not in it, a resource
@@ -2064,6 +2066,24 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 #[ResponseExample(HttpStatus::OK, 'signed-in', 'auth/signed-in.json')]
 #[ResponseExample(HttpStatus::OK, 'mfa-challenge', 'auth/mfa-challenge.json')]
 public function signIn(): JsonResponse {}
+```
+
+`#[RequestExample]` names a request body example and its file, read from the same directories, and replaces the
+generated one wherever the operation documents the body, so a body taking several shapes can show one of each.
+`#[ErrorExample]` names an error status, its code and a file holding the error body as sent, and replaces the code's
+shared `Error<code>` example on that operation's response, under the same name; the file's `error.status` and
+`error.code` must be those declared. Each is validated against the schema beside it. The export fails on a request
+example on a route sending no body or a `POST`, `PUT` or `PATCH` operation documenting none, an error example for a
+status or code the operation does not answer, and a name, or an error status and code, declared twice:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
+use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
+
+#[RequestExample('password', 'auth/sign-in-password.json')]
+#[RequestExample('passkey', 'auth/sign-in-passkey.json')]
+#[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
+public function signIn(SignIn $input): JsonResponse {}
 ```
 
 Every example the document carries, generated, declared or an error example, is validated against the schema beside it,

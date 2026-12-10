@@ -19,6 +19,9 @@ use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
  */
 final class VersionedDocument
 {
+    /** The path prefix under which example components are referenced */
+    private const string EXAMPLE_REF_PREFIX = '#/components/examples/';
+
     /**
      * Constructor.
      *
@@ -66,7 +69,8 @@ final class VersionedDocument
 
     /**
      * Remove the examples declared on the operation's request body and success
-     * responses, so the export generates them from the downgraded schemas.
+     * responses, so the export generates them from the downgraded schemas, and
+     * restore the shared example of each error it declares its own for.
      *
      * @param  string  $operation
      * @return void
@@ -79,17 +83,8 @@ final class VersionedDocument
                 $entry['requestBody'] = self::withoutExamples($entry['requestBody']);
             }
 
-            if (!is_array($entry['responses'] ?? null)) {
-                return $entry;
-            }
-
-            foreach ($entry['responses'] as $status => $response) {
-
-                if (preg_match('/^2(?:\d\d|XX)$/', (string) $status) !== 1 || !is_array($response)) {
-                    continue;
-                }
-
-                $entry['responses'][$status] = self::withoutExamples($response);
+            if (is_array($entry['responses'] ?? null)) {
+                $entry['responses'] = self::withoutResponseExamples($entry['responses']);
             }
 
             return $entry;
@@ -143,6 +138,52 @@ final class VersionedDocument
         $node[$key] = $child;
 
         return $node;
+    }
+
+    /**
+     * Remove the examples of the success responses and restore the shared ones
+     * of the error responses.
+     *
+     * @param  array<array-key, mixed>  $responses
+     * @return array<array-key, mixed>
+     */
+    private static function withoutResponseExamples(array $responses): array
+    {
+        foreach ($responses as $status => $response) {
+
+            if (!is_array($response)) {
+                continue;
+            }
+
+            $responses[$status] = preg_match('/^2(?:\d\d|XX)$/', (string) $status) === 1
+                ? self::withoutExamples($response)
+                : self::withSharedErrorExamples($response);
+        }
+
+        return $responses;
+    }
+
+    /**
+     * Point each error example a response carries back at its code's shared
+     * example component.
+     *
+     * @param  array<array-key, mixed>  $response
+     * @return array<array-key, mixed>
+     */
+    private static function withSharedErrorExamples(array $response): array
+    {
+        foreach (is_array($response['content'] ?? null) ? $response['content'] : [] as $type => $media) {
+            foreach (array_keys(is_array($media) && is_array($media['examples'] ?? null) ? $media['examples'] : []) as $name) {
+
+                if (preg_match('/^Error\d+$/', (string) $name) !== 1) {
+                    continue;
+                }
+
+                $response['content'][$type]['examples'][$name] = ['$ref' => self::EXAMPLE_REF_PREFIX . $name];
+            }
+        }
+
+        return $response;
     }
 
     /**

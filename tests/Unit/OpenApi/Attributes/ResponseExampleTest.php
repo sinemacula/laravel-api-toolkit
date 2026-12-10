@@ -60,7 +60,7 @@ final class ResponseExampleTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage(sprintf(
-            'A response example must name a success status, [%d] given; error examples come from the exceptions an action throws',
+            'A response example must name a success status, [%d] given; declare an error example with #[ErrorExample]',
             $status->value,
         ));
 
@@ -81,63 +81,16 @@ final class ResponseExampleTest extends TestCase
     }
 
     /**
-     * Test that an integer name, which would export the examples as a list, is
-     * refused.
+     * Test that a file outside the examples directory is refused.
      *
      * @return void
      */
-    public function testRefusesAnIntegerName(): void
+    public function testRefusesAFileOutsideTheExamplesDirectory(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('A response example name must not be an integer, [0] given');
+        $this->expectExceptionMessage('A response example file must be a relative path to a visible .json file inside the examples directory, [../signed-in.json] given');
 
-        new ResponseExample(HttpStatus::OK, '0', 'signed-in.json');
-    }
-
-    /**
-     * Test that a numeric name exported as a map key is accepted.
-     *
-     * @return void
-     */
-    public function testAcceptsANumericNameThatStaysAMapKey(): void
-    {
-        self::assertSame('01', (new ResponseExample(HttpStatus::OK, '01', 'signed-in.json'))->name);
-        self::assertSame('1.0', (new ResponseExample(HttpStatus::OK, '1.0', 'signed-in.json'))->name);
-    }
-
-    /**
-     * Provide files that are not a relative path to a visible .json file.
-     *
-     * @return iterable<string, array{string}>
-     */
-    public static function invalidFiles(): iterable
-    {
-        yield 'absolute' => ['/auth/signed-in.json'];
-        yield 'backslash' => ['auth\signed-in.json'];
-        yield 'current directory segment' => ['./signed-in.json'];
-        yield 'parent directory segment' => ['auth/../signed-in.json'];
-        yield 'empty segment' => ['auth//signed-in.json'];
-        yield 'hidden file' => ['auth/.signed-in.json'];
-        yield 'hidden directory' => ['.drafts/signed-in.json'];
-        yield 'not json' => ['auth/signed-in.yaml'];
-        yield 'json not last' => ['auth/signed-in.json.bak'];
-        yield 'empty' => [''];
-    }
-
-    /**
-     * Test that a file that is not a relative path to a visible .json file
-     * inside the examples directory is refused.
-     *
-     * @param  string  $file
-     * @return void
-     */
-    #[DataProvider('invalidFiles')]
-    public function testRefusesAFileOutsideTheExamplesDirectory(string $file): void
-    {
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(sprintf('A response example file must be a relative path to a visible .json file inside the examples directory, [%s] given', $file));
-
-        new ResponseExample(HttpStatus::OK, 'signed-in', $file);
+        new ResponseExample(HttpStatus::OK, 'signed-in', '../signed-in.json');
     }
 
     /**

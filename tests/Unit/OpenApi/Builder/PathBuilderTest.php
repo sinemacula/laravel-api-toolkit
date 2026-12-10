@@ -17,6 +17,7 @@ use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
+use SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
@@ -2876,6 +2877,7 @@ final class PathBuilderTest extends TestCase
                 new ResponseStatusResolver,
             ),
             new RouteMiddlewareResolver($this->router()),
+            new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry), new ErrorExampleBuilder($catalogue)),
         );
     }
 
