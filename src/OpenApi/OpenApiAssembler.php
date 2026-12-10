@@ -201,6 +201,7 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     public function build(?string $audience = null, ?ApiVersion $version = null): AssembledDocument
     {
