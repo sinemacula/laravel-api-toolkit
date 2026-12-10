@@ -501,7 +501,9 @@ class UserResource extends ApiResource
 ```
 
 **Date fields** - `Field::timestamp()` renders an ISO 8601 date-time and `Field::date()` a calendar date, from a cast
-date or a date string an uncast column holds. A non-null value that is neither throws, rather than rendering as null.
+date or a date string an uncast column holds. A date-time keeps the offset of its own timezone, the application's for a
+cast or a string without one, such as `2026-01-01T10:00:00+00:00`. A non-null value that is neither throws, rather than
+rendering as null.
 
 **Relation aggregates** - six helpers load an aggregate over a relation in the same query, through Laravel's
 `withAggregate()`. Each has one key, which names it in the declaration, the `?aggregates` request, the response and the
@@ -2065,6 +2067,12 @@ silently. A `date_format` field is a `date` or `date-time` only when every forma
 example is rendered in its own format. A resource schema's example is held to the same rules, so one needing an
 undocumented field gets none and is warned about, and one with no valid value fails the export, even when the resource
 is only ever nested.
+
+A response's date or date-time example is the value sent for midnight on 1 January 2025 in the application timezone. A
+date cast read straight from the model shows it as the application encodes dates to JSON, `2025-01-01T00:00:00.000000Z`
+in UTC unless `Date::serializeUsing()` changes it, and in ISO 8601 should that encoding not be an RFC 3339 date-time. A
+`Field::timestamp()` or `Field::date()` field shows it as the field renders it. A model's `serializeDate()` plays no
+part, as attributes are read rather than converted with `toArray()`.
 
 #### Operation Ids, Summaries and Descriptions
 

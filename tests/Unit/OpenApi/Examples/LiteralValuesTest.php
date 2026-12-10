@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Examples;
 
+use Carbon\CarbonInterface;
+use Illuminate\Support\DateFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +22,38 @@ use SineMacula\ApiToolkit\OpenApi\Examples\LiteralValues;
 #[CoversClass(LiteralValues::class)]
 final class LiteralValuesTest extends TestCase
 {
+    /** @var string The default timezone before the test */
+    private string $timezone;
+
+    /**
+     * Pin the default timezone to UTC.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->timezone = date_default_timezone_get();
+
+        date_default_timezone_set('UTC');
+    }
+
+    /**
+     * Restore the default timezone and date serializer.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function tearDown(): void
+    {
+        date_default_timezone_set($this->timezone);
+        (new DateFactory)->serializeUsing(null);
+
+        parent::tearDown();
+    }
+
     /**
      * Provide nodes and the values they list, in order.
      *
@@ -60,7 +94,7 @@ final class LiteralValuesTest extends TestCase
         yield 'uuid' => ['string', ['format' => 'uuid'], '123e4567-e89b-42d3-a456-426614174000'];
         yield 'ulid' => ['string', ['format' => 'ulid'], '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
         yield 'date' => ['string', ['format' => 'date'], '2025-01-01'];
-        yield 'date-time' => ['string', ['format' => 'date-time'], '2025-01-01T00:00:00Z'];
+        yield 'date-time' => ['string', ['format' => 'date-time'], '2025-01-01T00:00:00.000000Z'];
         yield 'time' => ['string', ['format' => 'time'], '00:00:00Z'];
         yield 'ipv4' => ['string', ['format' => 'ipv4'], '192.0.2.1'];
         yield 'ipv6' => ['string', ['format' => 'ipv6'], '2001:db8::1'];
@@ -109,6 +143,19 @@ final class LiteralValuesTest extends TestCase
     public function testScalarTypeBuildsItsValueWithinTheBounds(string $type, array $node, mixed $expected): void
     {
         self::assertSame($expected, (new LiteralValues)->scalar($type, $node));
+    }
+
+    /**
+     * Test that a date-time is the example date as the application's serializer
+     * encodes it.
+     *
+     * @return void
+     */
+    public function testDateTimeFollowsTheDateSerializer(): void
+    {
+        (new DateFactory)->serializeUsing(static fn (CarbonInterface $date): string => $date->format(DATE_ATOM));
+
+        self::assertSame('2025-01-01T00:00:00+00:00', (new LiteralValues)->scalar('string', ['format' => 'date-time']));
     }
 
     /**

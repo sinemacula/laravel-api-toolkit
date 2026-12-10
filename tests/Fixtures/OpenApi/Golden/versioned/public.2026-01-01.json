@@ -1658,6 +1658,9 @@
                             "null"
                         ],
                         "format": "date-time",
+                        "examples": [
+                            "2025-01-01T00:00:00+00:00"
+                        ],
                         "x-query-surface": {
                             "sort": {
                                 "key": "created_at",
@@ -1947,14 +1950,20 @@
                             "string",
                             "null"
                         ],
-                        "format": "date-time"
+                        "format": "date-time",
+                        "examples": [
+                            "2025-01-01T00:00:00+00:00"
+                        ]
                     },
                     "updated_at": {
                         "type": [
                             "string",
                             "null"
                         ],
-                        "format": "date-time"
+                        "format": "date-time",
+                        "examples": [
+                            "2025-01-01T00:00:00+00:00"
+                        ]
                     },
                     "aggregates": {
                         "type": "object",
@@ -2108,14 +2117,20 @@
                             "string",
                             "null"
                         ],
-                        "format": "date-time"
+                        "format": "date-time",
+                        "examples": [
+                            "2025-01-01T00:00:00+00:00"
+                        ]
                     },
                     "updated_at": {
                         "type": [
                             "string",
                             "null"
                         ],
-                        "format": "date-time"
+                        "format": "date-time",
+                        "examples": [
+                            "2025-01-01T00:00:00+00:00"
+                        ]
                     },
                     "user": {
                         "oneOf": [
