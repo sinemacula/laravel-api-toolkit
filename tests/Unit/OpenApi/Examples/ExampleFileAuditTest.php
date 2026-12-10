@@ -89,6 +89,21 @@ final class ExampleFileAuditTest extends TestCase
     }
 
     /**
+     * Test that an Example Object file no declaration names is an orphan,
+     * though a raw file of the same name is named.
+     *
+     * @return void
+     */
+    public function testExampleObjectFileNamedNowhereFails(): void
+    {
+        $dir = $this->useDocsDirectory(['examples/auth/signed-in.json' => '{}', 'examples/auth/signed-in.example.json' => '{}']);
+
+        $this->expectOrphan(sprintf('The example file [%s/examples/auth/signed-in.example.json] is named by no example declaration in any audience.', $dir));
+
+        (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [$this->route('/sign-in', 'signIn')]], false));
+    }
+
+    /**
      * Test that an audience's file named only by another audience fails.
      *
      * @return void

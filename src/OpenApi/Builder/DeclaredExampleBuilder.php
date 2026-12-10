@@ -136,7 +136,7 @@ final readonly class DeclaredExampleBuilder
         $media = array_key_first($content);
 
         foreach ($examples as $example) {
-            $operation['requestBody']['content'][$media]['examples'][$example->name] = ['value' => $this->files->read($example->file, $audience)];
+            $operation['requestBody']['content'][$media]['examples'][$example->name] = $this->files->read($example->file, $audience)->toArray();
         }
 
         return $operation;
@@ -202,14 +202,14 @@ final readonly class DeclaredExampleBuilder
             throw new ExampleDeclarationException(sprintf(self::BODYLESS_EXAMPLE_MESSAGE, $example->name, $controllerClass, $action, $status));
         }
 
-        $responses[$status]['content'][self::MEDIA_TYPE]['examples'][$example->name] = ['value' => $this->files->read($example->file, $audience)];
+        $responses[$status]['content'][self::MEDIA_TYPE]['examples'][$example->name] = $this->files->read($example->file, $audience)->toArray();
 
         return $responses;
     }
 
     /**
      * Replace the shared example of each declared error with the declared one,
-     * under the same name and summary.
+     * under the same name and its file's summary, else the shared one's.
      *
      * @param  array<string, mixed>  $operation
      * @param  class-string|null  $controllerClass
@@ -231,14 +231,16 @@ final readonly class DeclaredExampleBuilder
                 throw new ExampleDeclarationException(sprintf(self::UNANSWERED_ERROR_MESSAGE, $example->file, $controllerClass, $action, $status, $code));
             }
 
-            $value = $this->files->read($example->file, $audience);
-            $error = (array) (((array) $value)['error'] ?? []);
+            $declared = $this->files->read($example->file, $audience);
+            $error    = (array) (((array) $declared->value)['error'] ?? []);
 
             if ([$error['status'] ?? null, $error['code'] ?? null] !== [$status, $code]) {
                 throw new ExampleDeclarationException(sprintf(self::MISMATCHED_ERROR_MESSAGE, $example->file, $controllerClass, $action, $status, $code));
             }
 
-            $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$name] = ['summary' => $this->errorExamples->summary($code), 'value' => $value];
+            $summary = $declared->summary ?? $this->errorExamples->summary($code);
+
+            $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$name] = ['summary' => $summary] + $declared->toArray();
         }
 
         return $operation;

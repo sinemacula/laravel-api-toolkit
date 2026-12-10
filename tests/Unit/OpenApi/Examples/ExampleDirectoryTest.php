@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Examples;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\OpenApi\Examples\DeclaredExample;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use Tests\Concerns\WritesDocsDirectories;
@@ -39,9 +40,9 @@ final class ExampleDirectoryTest extends TestCase
 
         $examples = new ExampleDirectory;
 
-        self::assertEquals((object) ['token' => 'shared'], $examples->read('auth/signed-in.json', 'public'));
-        self::assertEquals((object) ['token' => 'internal'], $examples->read('auth/signed-in.json', 'internal'));
-        self::assertEquals((object) ['token' => 'partner'], $examples->read('staff.json', 'partner'));
+        self::assertEquals((object) ['token' => 'shared'], $examples->read('auth/signed-in.json', 'public')->value);
+        self::assertEquals((object) ['token' => 'internal'], $examples->read('auth/signed-in.json', 'internal')->value);
+        self::assertEquals((object) ['token' => 'partner'], $examples->read('staff.json', 'partner')->value);
     }
 
     /**
@@ -54,7 +55,75 @@ final class ExampleDirectoryTest extends TestCase
     {
         $this->useDocsDirectory(['examples/empty.json' => '{"meta": {}, "data": []}']);
 
-        self::assertSame('{"meta":{},"data":[]}', json_encode((new ExampleDirectory)->read('empty.json', 'public'), JSON_THROW_ON_ERROR));
+        self::assertSame('{"meta":{},"data":[]}', json_encode((new ExampleDirectory)->read('empty.json', 'public')->value, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Test that a `.example.json` file is read as the Example Object it holds,
+     * and any other file as the body it holds, whatever its keys.
+     *
+     * @return void
+     */
+    public function testSuffixDecidesWhetherAFileHoldsAnExampleObject(): void
+    {
+        $contents = '{"summary": "Signed in", "description": "By passkey.", "value": {"token": "t"}}';
+
+        $this->useDocsDirectory(['examples/auth/signed-in.example.json' => $contents, 'examples/auth/signed-in.json' => $contents]);
+
+        $examples = new ExampleDirectory;
+
+        self::assertEquals(new DeclaredExample((object) ['token' => 't'], 'Signed in', 'By passkey.'), $examples->read('auth/signed-in.example.json', 'public'));
+        self::assertEquals(
+            new DeclaredExample((object) ['summary' => 'Signed in', 'description' => 'By passkey.', 'value' => (object) ['token' => 't']]),
+            $examples->read('auth/signed-in.json', 'public'),
+        );
+    }
+
+    /**
+     * Test that a malformed `.example.json` file fails rather than being read
+     * as a body.
+     *
+     * @return void
+     */
+    public function testMalformedExampleObjectFileFails(): void
+    {
+        $dir = $this->useDocsDirectory(['examples/auth/signed-in.example.json' => '{"token": "t"}']);
+
+        $this->expectException(ExampleDeclarationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The example file [%s/examples/auth/signed-in.example.json] must hold an Example Object: a JSON object with a summary and a value.',
+            $dir,
+        ));
+
+        (new ExampleDirectory)->read('auth/signed-in.example.json', 'public');
+    }
+
+    /**
+     * Test that an audience's `.example.json` copy replaces the shared one, and
+     * a malformed copy fails rather than falling back to the shared file.
+     *
+     * @return void
+     */
+    public function testAudienceExampleObjectCopyReplacesTheSharedFile(): void
+    {
+        $dir = $this->useDocsDirectory([
+            'examples/auth/signed-in.example.json'                    => '{"summary": "Shared", "value": 1}',
+            'audiences/internal/examples/auth/signed-in.example.json' => '{"summary": "Internal", "value": 2}',
+            'audiences/partner/examples/auth/signed-in.example.json'  => '{"value": 3}',
+        ]);
+
+        $examples = new ExampleDirectory;
+
+        self::assertEquals(new DeclaredExample(1, 'Shared'), $examples->read('auth/signed-in.example.json', 'public'));
+        self::assertEquals(new DeclaredExample(2, 'Internal'), $examples->read('auth/signed-in.example.json', 'internal'));
+
+        $this->expectException(ExampleDeclarationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The example file [%s/audiences/partner/examples/auth/signed-in.example.json] must hold an Example Object: a JSON object with a summary and a value.',
+            $dir,
+        ));
+
+        $examples->read('auth/signed-in.example.json', 'partner');
     }
 
     /**
@@ -120,6 +189,7 @@ final class ExampleDirectoryTest extends TestCase
         $dir = $this->useDocsDirectory([
             'examples/users/b.json'                  => '{}',
             'examples/users/a.json'                  => '{}',
+            'examples/users/a.example.json'          => '{}',
             'examples/c.json'                        => '{}',
             'examples/a.json'                        => '{}',
             'examples/b.json'                        => '{}',
@@ -135,11 +205,12 @@ final class ExampleDirectoryTest extends TestCase
         $examples = new ExampleDirectory;
 
         self::assertSame([
-            'a.json'       => $dir . '/examples/a.json',
-            'b.json'       => $dir . '/examples/b.json',
-            'c.json'       => $dir . '/examples/c.json',
-            'users/a.json' => $dir . '/examples/users/a.json',
-            'users/b.json' => $dir . '/examples/users/b.json',
+            'a.json'               => $dir . '/examples/a.json',
+            'b.json'               => $dir . '/examples/b.json',
+            'c.json'               => $dir . '/examples/c.json',
+            'users/a.example.json' => $dir . '/examples/users/a.example.json',
+            'users/a.json'         => $dir . '/examples/users/a.json',
+            'users/b.json'         => $dir . '/examples/users/b.json',
         ], $examples->files(null));
         self::assertSame(['staff.json' => $dir . '/audiences/internal/examples/staff.json'], $examples->files('internal'));
         self::assertSame([], $examples->files('public'));
