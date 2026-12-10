@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
+use SineMacula\ApiToolkit\Exceptions\UnhandledException;
 use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
@@ -19,6 +21,7 @@ use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Providers\Registrars\MiddlewareRegistrar;
 use Tests\Concerns\RegistersApiExceptionHandler;
+use Tests\Concerns\UsesEncryptionKeys;
 use Tests\Fixtures\Input\StorePayload;
 use Tests\Fixtures\Middleware\BindCurrentTenant;
 use Tests\Fixtures\Models\User;
@@ -38,7 +41,7 @@ use Tests\TestCase;
 #[CoversClass(MiddlewareRegistrar::class)]
 final class IdempotencyKeyRequestTest extends TestCase
 {
-    use RegistersApiExceptionHandler;
+    use RegistersApiExceptionHandler, UsesEncryptionKeys;
 
     /** @var int The number of documents created */
     private int $runs = 0;
@@ -71,6 +74,8 @@ final class IdempotencyKeyRequestTest extends TestCase
 
         Route::post('/plain', $create);
         Route::post('/documents', $create)->middleware('idempotent');
+        Route::post('/keys', fn (): JsonResponse => new JsonResponse(['secret' => 'sk_live_' . ++$this->runs], 201, ['Location' => '/keys/' . $this->runs]))
+            ->middleware('idempotent');
         Route::post('/payments', $create)->middleware(['idempotent', 'idempotent:required']);
         Route::post('/validated', fn (Request $request): JsonResponse => new JsonResponse(['title' => StorePayload::from($request)->title], 201))->middleware('idempotent');
         Route::post('/limited', $create)->middleware(['idempotent', 'throttle:1,1']);
@@ -105,6 +110,63 @@ final class IdempotencyKeyRequestTest extends TestCase
         $this->send('/documents', 'key-1')->assertCreated()->assertJsonPath('run', 1)->assertHeader('Idempotent-Replayed', 'true');
 
         self::assertSame(1, $this->runs);
+    }
+
+    /**
+     * Test that a retry is answered with the first response when it is kept
+     * encrypted.
+     *
+     * @return void
+     */
+    public function testEncryptedResponseIsReplayed(): void
+    {
+        $this->useEncryptionKey('a');
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $first = $this->send('/keys', 'key-1')->assertCreated();
+
+        $this->send('/keys', 'key-1')
+            ->assertCreated()
+            ->assertHeader('Idempotent-Replayed', 'true')
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Location', '/keys/1')
+            ->assertContent((string) $first->baseResponse->getContent());
+
+        self::assertSame(1, $this->runs);
+    }
+
+    /**
+     * Test that a retry whose kept response no key decrypts is answered with
+     * the unhandled error, reported once, without running again.
+     *
+     * @return void
+     */
+    public function testUndecryptableResponseAnswersA500(): void
+    {
+        /** @var \ArrayObject<int, \Throwable> $reported */
+        $reported = new \ArrayObject;
+
+        $this->exceptionConfiguration()->report(static function (\Throwable $exception) use ($reported): void {
+            $reported->append($exception);
+        });
+
+        $this->useEncryptionKey('a');
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $this->send('/keys', 'key-1')->assertCreated();
+
+        $this->useEncryptionKey('b');
+
+        $this->send('/keys', 'key-1')
+            ->assertStatus(500)
+            ->assertJsonPath('error.code', UnhandledException::getInternalErrorCode())
+            ->assertJsonPath('error.title', 'Unknown Error');
+
+        self::assertSame(1, $this->runs);
+        self::assertCount(1, $reported);
+        self::assertInstanceOf(IdempotencyStoreException::class, $reported[0]);
     }
 
     /**

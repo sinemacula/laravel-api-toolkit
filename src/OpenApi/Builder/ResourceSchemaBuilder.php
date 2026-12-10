@@ -14,11 +14,13 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use SineMacula\ApiToolkit\Contracts\ApiResourceInterface;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Examples\ExampleDate;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
 use SineMacula\ApiToolkit\Schema\CompiledFieldDefinition;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
+use SineMacula\ApiToolkit\Schema\DateAccessor;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
 use SineMacula\ApiToolkit\Schema\RelationLimit;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
@@ -206,7 +208,9 @@ final readonly class ResourceSchemaBuilder
      * Resolve the schema that replaces a field's inferred one, if any.
      *
      * A declared shape wins, and a transformer changes the value, so an
-     * undeclared one is undocumented.
+     * undeclared one is undocumented. A date helper's declared shape carries
+     * the example the helper renders, unless the field transforms the date or
+     * declares another format or an enum.
      *
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $field
      * @return array<string, mixed>|null
@@ -215,11 +219,22 @@ final readonly class ResourceSchemaBuilder
     {
         $declared = $field->openApi;
 
-        if ($declared !== null && !$declared->annotatesOnly()) {
-            return $declared->toArray();
+        if ($declared === null || $declared->annotatesOnly()) {
+            return $field->transformers === [] ? null : OpenApiFieldSchema::undocumented()->toArray();
         }
 
-        return $field->transformers === [] ? null : OpenApiFieldSchema::undocumented()->toArray();
+        $schema   = $declared->toArray();
+        $accessor = $field->accessor;
+
+        if (!$accessor instanceof DateAccessor || $field->transformers !== [] || isset($schema['enum'])) {
+            return $schema;
+        }
+
+        $format = $accessor->dateOnly ? 'date' : 'date-time';
+
+        return ($schema['format'] ?? null) === $format
+            ? [...$schema, 'examples' => [$accessor->render(ExampleDate::date())]]
+            : $schema;
     }
 
     /**

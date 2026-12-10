@@ -52,9 +52,6 @@ final class ApiServiceProvider extends ServiceProvider
     /** @var array<int, string> The console commands that build the config cache */
     private const array CONFIG_CACHING_COMMANDS = ['config:cache', 'optimize'];
 
-    /** @var string The console command that runs schema validation itself */
-    private const string VALIDATING_COMMAND = 'api-toolkit:validate-schemas';
-
     /**
      * Bootstrap any application services.
      *
@@ -235,22 +232,16 @@ final class ApiServiceProvider extends ServiceProvider
     }
 
     /**
-     * Validate all registered resource schemas.
+     * Validate all registered resource schemas when booting to serve requests.
      *
-     * Skipped for the validation command, so it reports what it found itself,
-     * and for the commands that boot without the discovered resources.
+     * Skipped in the console, so the commands that bring the database in line
+     * with the code still run; api-toolkit:validate-schemas validates there.
      *
      * @return void
      */
     private function validateSchemas(): void
     {
-        $command = $this->consoleCommand();
-
-        if (
-            !ResourceSettings::shouldValidateSchemas()
-            || $command === self::VALIDATING_COMMAND
-            || in_array($command, self::MERGE_SKIPPING_COMMANDS, true)
-        ) {
+        if (!ResourceSettings::shouldValidateSchemas() || $this->app->runningInConsole()) {
             return;
         }
 

@@ -280,9 +280,9 @@ so a SQLite development connection must be listed before a searchable field is s
 ],
 ```
 
-With `validate_schemas` on (the default outside production), an unlisted connection fails application boot, not just
-the search request: every route and every Artisan command, including `php artisan migrate` on a fresh checkout with
-no database file yet. List the connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
+With `validate_schemas` on (the default outside production), an unlisted connection fails every request at boot, not
+just the search request. Artisan commands boot without schema validation, so `php artisan migrate` still runs. List the
+connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
 
 Entries are connection names as `config/database.php` keys them, not engines. A stock application names each
 connection after its engine, so listing `mysql` waives the connection that usually serves production. A listed
@@ -501,7 +501,9 @@ class UserResource extends ApiResource
 ```
 
 **Date fields** - `Field::timestamp()` renders an ISO 8601 date-time and `Field::date()` a calendar date, from a cast
-date or a date string an uncast column holds. A non-null value that is neither throws, rather than rendering as null.
+date or a date string an uncast column holds. A date-time keeps the offset of its own timezone, the application's for a
+cast or a string without one, such as `2026-01-01T10:00:00+00:00`. A non-null value that is neither throws, rather than
+rendering as null.
 
 **Relation aggregates** - six helpers load an aggregate over a relation in the same query, through Laravel's
 `withAggregate()`. Each has one key, which names it in the declaration, the `?aggregates` request, the response and the
@@ -689,9 +691,12 @@ new UserResource($user, excluded: ['email']);          // field set minus exclus
 (new UserResource($user))->withAll();                 // all schema fields
 ```
 
-**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema at boot. It is on
-by default outside production (`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. The
-`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag, so it can gate CI.
+**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema when the
+application boots to serve a request. It is on by default outside production
+(`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. Artisan commands, including
+`migrate` and `db:wipe`, boot without it, so they run while the database lags the code. The
+`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag: run it after migrating,
+in CI or a deploy step, to fail on a schema the database does not match.
 
 Validation checks that:
 
@@ -1391,6 +1396,12 @@ above the slowest action, or a retry can run it again. `store` names the cache s
 support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
 eventually consistent, a retry can miss a response just kept and run again.
 
+Set `encrypt` when a response carries a value shown once, such as a new API key: each kept entry, its status, headers,
+body and request fingerprint, is encrypted with the application's encrypter. A retry decrypts it with `app.key` or any
+of `app.previous_keys`, so keep a rotated key there for at least `ttl` after the last process using it stops; an entry
+no key decrypts answers its retries with a `500` rather than run the action again. Entries kept before the setting
+changed stay readable. With `encrypt` on and no valid application key, the configuration is refused at boot.
+
 When one sign-in can act as several principals or in several tenants, bind `ResolvesIdempotencyContext` so a key sent as
 one is never replayed to another. It runs after the route's authentication and returns a list of strings, integers or
 nulls naming what the request acts as; any other value is a server fault. Read the values from the context the action
@@ -2063,6 +2074,12 @@ silently. A `date_format` field is a `date` or `date-time` only when every forma
 example is rendered in its own format. A resource schema's example is held to the same rules, so one needing an
 undocumented field gets none and is warned about, and one with no valid value fails the export, even when the resource
 is only ever nested.
+
+A response's date or date-time example is the value sent for midnight on 1 January 2025 in the application timezone. A
+date cast read straight from the model shows it as the application encodes dates to JSON, `2025-01-01T00:00:00.000000Z`
+in UTC unless `Date::serializeUsing()` changes it, and in ISO 8601 should that encoding not be an RFC 3339 date-time. A
+`Field::timestamp()` or `Field::date()` field shows it as the field renders it. A model's `serializeDate()` plays no
+part, as attributes are read rather than converted with `toArray()`.
 
 #### Operation Ids, Summaries and Descriptions
 

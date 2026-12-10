@@ -74,6 +74,34 @@ final class DateAccessorTest extends TestCase
     }
 
     /**
+     * Test that a date or date string renders as the accessor renders its
+     * attribute, keeping the value's own timezone.
+     *
+     * @param  \DateTimeInterface|string  $value
+     * @param  string  $timestamp
+     * @param  string  $date
+     * @return void
+     */
+    #[TestWith([new Carbon('2025-01-01 00:00:00', 'UTC'), '2025-01-01T00:00:00+00:00', '2025-01-01'])]
+    #[TestWith([new Carbon('2025-01-01 00:00:00', 'Europe/Paris'), '2025-01-01T00:00:00+01:00', '2025-01-01'])]
+    #[TestWith([new CarbonImmutable('2025-01-01 23:30:00', 'Asia/Tokyo'), '2025-01-01T23:30:00+09:00', '2025-01-01'])]
+    #[TestWith(['2025-01-01T00:00:00-05:00', '2025-01-01T00:00:00-05:00', '2025-01-01'])]
+    #[TestWith(['2025-01-01 00:00:00', '2025-01-01T00:00:00+00:00', '2025-01-01'])]
+    public function testRendersAValueAsItRendersTheAttribute(\DateTimeInterface|string $value, string $timestamp, string $date): void
+    {
+        $timezone = date_default_timezone_get();
+
+        date_default_timezone_set('UTC');
+
+        try {
+            self::assertSame($timestamp, DateAccessor::timestamp('created_at')->render($value));
+            self::assertSame($date, DateAccessor::date('born_on')->render($value));
+        } finally {
+            date_default_timezone_set($timezone);
+        }
+    }
+
+    /**
      * Test that a null attribute renders null.
      *
      * @return void

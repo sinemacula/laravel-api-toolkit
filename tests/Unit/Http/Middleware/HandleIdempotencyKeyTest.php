@@ -6,6 +6,8 @@ namespace Tests\Unit\Http\Middleware;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Encryption\EncryptException;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,6 +31,7 @@ use SineMacula\ApiToolkit\Http\Idempotency\RequestFingerprint;
 use SineMacula\ApiToolkit\Http\Idempotency\StoredResponse;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Tests\Concerns\UsesEncryptionKeys;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Support\ClosureIdempotencyContext;
 use Tests\Fixtures\Support\FaultyCacheStore;
@@ -45,6 +48,8 @@ use Tests\TestCase;
 #[CoversClass(HandleIdempotencyKey::class)]
 final class HandleIdempotencyKeyTest extends TestCase
 {
+    use UsesEncryptionKeys;
+
     /** The body of the reference write */
     private const string BODY = '{"title":"Draft"}';
 
@@ -628,6 +633,114 @@ final class HandleIdempotencyKeyTest extends TestCase
     }
 
     /**
+     * Test that a retry whose kept response no key decrypts is refused without
+     * running the action again, and leaves the key free.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testUndecryptableResponseRefusesTheRetryWithoutRunning(): void
+    {
+        $this->keepEncryptedThenRotate();
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The undecryptable response was answered.');
+        } catch (IdempotencyStoreException $exception) {
+            self::assertSame('The response kept for an idempotency key could not be read.', $exception->getMessage());
+        }
+
+        self::assertSame(1, $this->runs);
+        $this->holdLock(self::request());
+    }
+
+    /**
+     * Test that a retry whose kept response no key decrypts is refused while
+     * the key's lock is held, leaving that lock held.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testUndecryptableResponseRefusesARetryWhileTheLockIsHeld(): void
+    {
+        $this->keepEncryptedThenRotate();
+        $this->holdLock(self::request());
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The undecryptable response was answered.');
+        } catch (IdempotencyStoreException) {
+            self::assertSame(1, $this->runs);
+        }
+
+        self::assertFalse($this->lock(self::request())->get());
+    }
+
+    /**
+     * Test that a response that fails to encrypt is reported and returned, and
+     * nothing is kept, so a retry runs again.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testEncryptionFailureIsReportedAndNothingIsKept(): void
+    {
+        Exceptions::fake();
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $encrypter = \Mockery::mock(StringEncrypter::class);
+
+        $encrypter->shouldReceive('encryptString')->andThrow(new EncryptException('Could not encrypt the data.'));
+
+        $this->app?->instance('encrypter', $encrypter);
+
+        self::assertSame(201, $this->handle(self::request())->getStatusCode());
+        self::assertNull((new IdempotencyStore)->find($this->scopeOf(self::request())));
+        self::assertSame(201, $this->handle(self::request())->getStatusCode());
+        self::assertSame(2, $this->runs);
+
+        Exceptions::assertReported(static fn (EncryptException $exception): bool => $exception->getMessage() === 'Could not encrypt the data.');
+    }
+
+    /**
+     * Test that a key reused for another request is refused when its response
+     * is kept encrypted.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    public function testEncryptedResponseToAnotherRequestIsRefused(): void
+    {
+        $this->useEncryptionKey('a');
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $this->handle(self::request());
+
+        $this->expectException(IdempotencyKeyReusedException::class);
+
+        $this->handle(self::request(body: '{"title":"Final"}'));
+    }
+
+    /**
      * Test that a lock release that fails is reported, not thrown.
      *
      * @return void
@@ -784,6 +897,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
      */
     private function handle(Request $request, ?\Closure $action = null, string ...$parameters): SymfonyResponse
@@ -803,6 +917,28 @@ final class HandleIdempotencyKeyTest extends TestCase
         $this->runs++;
 
         return new JsonResponse(['run' => $this->runs], 201, ['Location' => '/documents/' . $this->runs, 'X-Run' => (string) $this->runs]);
+    }
+
+    /**
+     * Keep the reference write's response encrypted, then rotate the key past
+     * every key it decrypts with.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    private function keepEncryptedThenRotate(): void
+    {
+        $this->useEncryptionKey('a');
+
+        Config::set('api-toolkit.idempotency.encrypt', true);
+
+        $this->handle(self::request());
+
+        $this->useEncryptionKey('b');
     }
 
     /**
