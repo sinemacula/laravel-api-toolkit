@@ -257,7 +257,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         self::assertIsArray($examples);
         self::assertSame(['$ref' => '#/components/examples/Error10106'], $examples['Error10106'] ?? null);
         self::assertSame(
-            $this->resolveReference($this->document, '#/components/examples/Error10106/value/error'),
+            Arr::except((array) $this->resolveReference($this->document, '#/components/examples/Error10106/value/error'), ['meta']),
             Arr::only((array) $response->json('error'), ['status', 'code', 'title', 'detail']),
         );
 

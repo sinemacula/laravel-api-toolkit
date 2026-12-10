@@ -24,7 +24,8 @@ final class InvalidInputException extends ApiException implements DefinesErrorMe
     public const HttpStatus HTTP_STATUS = HttpStatus::UNPROCESSABLE_CONTENT;
 
     /**
-     * Return the schema of the meta, the messages keyed by each failed field.
+     * Return the schema of the meta, the messages keyed by each failed field,
+     * with an example the code's shared example carries.
      *
      * @return array<string, mixed>
      */
@@ -35,6 +36,7 @@ final class InvalidInputException extends ApiException implements DefinesErrorMe
             'type'                 => 'object',
             'minProperties'        => 1,
             'additionalProperties' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string']],
+            'examples'             => [['email' => ['The email field is required.']]],
         ];
     }
 }

@@ -21,7 +21,7 @@ final class InvalidInputExceptionTest extends TestCase
 {
     /**
      * Test that the meta schema types the meta as the messages of each failed
-     * field.
+     * field, exemplified by one failed field.
      *
      * @return void
      */
@@ -31,6 +31,7 @@ final class InvalidInputExceptionTest extends TestCase
             'type'                 => 'object',
             'minProperties'        => 1,
             'additionalProperties' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string']],
+            'examples'             => [['email' => ['The email field is required.']]],
         ], InvalidInputException::metaSchema());
     }
 }

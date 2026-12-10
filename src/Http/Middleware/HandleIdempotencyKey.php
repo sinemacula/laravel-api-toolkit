@@ -73,6 +73,7 @@ final readonly class HandleIdempotencyKey
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
      */

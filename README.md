@@ -280,9 +280,9 @@ so a SQLite development connection must be listed before a searchable field is s
 ],
 ```
 
-With `validate_schemas` on (the default outside production), an unlisted connection fails application boot, not just
-the search request: every route and every Artisan command, including `php artisan migrate` on a fresh checkout with
-no database file yet. List the connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
+With `validate_schemas` on (the default outside production), an unlisted connection fails every request at boot, not
+just the search request. Artisan commands boot without schema validation, so `php artisan migrate` still runs. List the
+connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
 
 Entries are connection names as `config/database.php` keys them, not engines. A stock application names each
 connection after its engine, so listing `mysql` waives the connection that usually serves production. A listed
@@ -501,7 +501,9 @@ class UserResource extends ApiResource
 ```
 
 **Date fields** - `Field::timestamp()` renders an ISO 8601 date-time and `Field::date()` a calendar date, from a cast
-date or a date string an uncast column holds. A non-null value that is neither throws, rather than rendering as null.
+date or a date string an uncast column holds. A date-time keeps the offset of its own timezone, the application's for a
+cast or a string without one, such as `2026-01-01T10:00:00+00:00`. A non-null value that is neither throws, rather than
+rendering as null.
 
 **Relation aggregates** - six helpers load an aggregate over a relation in the same query, through Laravel's
 `withAggregate()`. Each has one key, which names it in the declaration, the `?aggregates` request, the response and the
@@ -689,9 +691,12 @@ new UserResource($user, excluded: ['email']);          // field set minus exclus
 (new UserResource($user))->withAll();                 // all schema fields
 ```
 
-**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema at boot. It is on
-by default outside production (`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. The
-`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag, so it can gate CI.
+**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema when the
+application boots to serve a request. It is on by default outside production
+(`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. Artisan commands, including
+`migrate` and `db:wipe`, boot without it, so they run while the database lags the code. The
+`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag: run it after migrating,
+in CI or a deploy step, to fail on a schema the database does not match.
 
 Validation checks that:
 
@@ -1163,7 +1168,8 @@ with that status as `HTTP_ERROR` (`10113`), its field errors in `meta`. Any othe
 `api-toolkit.exceptions.map` target for `ValidationException` keeps its own status.
 
 An `ApiException` declares the shape of its meta by implementing `DefinesErrorMeta`, and the exported document types
-`error.meta` for its code with it. A subclass inherits the declaration with the code:
+`error.meta` for its code with it. The first entry of the schema's `examples` keyword is the meta of the code's shared
+example, as a failed `email` field is for `InvalidInputException`. A subclass inherits the declaration with the code:
 
 ```php
 use SineMacula\ApiToolkit\Exceptions\ApiException;
@@ -1390,6 +1396,12 @@ admission checks of your own before it. A request holds its key for `lock_timeou
 above the slowest action, or a retry can run it again. `store` names the cache store, the default one when null. It must
 support atomic locks and be shared by every server, so the `null` store is refused; on DynamoDB, whose reads are
 eventually consistent, a retry can miss a response just kept and run again.
+
+Set `encrypt` when a response carries a value shown once, such as a new API key: each kept entry, its status, headers,
+body and request fingerprint, is encrypted with the application's encrypter. A retry decrypts it with `app.key` or any
+of `app.previous_keys`, so keep a rotated key there for at least `ttl` after the last process using it stops; an entry
+no key decrypts answers its retries with a `500` rather than run the action again. Entries kept before the setting
+changed stay readable. With `encrypt` on and no valid application key, the configuration is refused at boot.
 
 When one sign-in can act as several principals or in several tenants, bind `ResolvesIdempotencyContext` so a key sent as
 one is never replayed to another. It runs after the route's authentication and returns a list of strings, integers or
@@ -1654,14 +1666,15 @@ public function downgradeOpenApi(VersionedDocument $document): void
 `operation()` reshapes an operation, by route name or `Controller@action`, wherever the audience documents it, its
 request body, parameters and responses included; `schema()` reshapes a resource's component schema; `toArray()` and
 `replace()` reach the whole document. Hand-written examples must match the downgraded schemas or the export fails,
-naming the version; a change updates them, or removes them with `removeExamples()` to have them generated. The hooks
-never see what is documented after them: on each negotiated operation, the `Api-Version` header fixed to the version,
-required unless a pin resolver or fallback stands in, the version and lifecycle response headers, and the `400` and
-`410` refusals; `info.version` as the version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and
-`x-api-versions`, every published version newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the
-notes of its changes concerning the audience: those naming nothing, or one of the audience's operations, endpoints or
-resources. Each note carries its `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an
-unset one `null` or `[]`; a note naming only a misspelt endpoint concerns no audience.
+naming the version; a change updates them, or removes them with `removeExamples()` to have them generated, which also
+points the operation's declared error examples back at the shared ones. The hooks never see what is documented after
+them: on each negotiated operation, the `Api-Version` header fixed to the version, required unless a pin resolver or
+fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; `info.version` as the
+version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and `x-api-versions`, every published version
+newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the
+audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
+`kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
+naming only a misspelt endpoint concerns no audience.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -1809,13 +1822,14 @@ are ignored. Global middleware is not read, nor are `RequireIfMatch`, `RequireJs
 documented from their route facts, and a middleware the container rebinds is read from the class the route names. Class
 names in `@throws` resolve as PHP would in the file declaring the method, so imported, aliased, same-namespace and fully
 qualified names all work, and a union such as `@throws A|B` names both. Each error code is documented once, as the
-`components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and as
-the `components.schemas` envelope `Error<code>`, which pins `error.code` and types `error.meta` as the code's exception
-declares it, else as an open object. `InvalidInputException` declares its field errors and `QueryTooExpensiveException`
-the limit it exceeded. Every error response references the examples of its exceptions, and its schema is the envelope of
-its code, or a `oneOf` of the envelopes where the status carries several codes. The export fails when a documented
-exception has no `CODE`, which the handler cannot render, when its code is not in the error catalogue (add its namespace
-to `api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
+`components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and its
+meta schema's first example, and as the `components.schemas` envelope `Error<code>`, which pins `error.code` and types
+`error.meta` as the code's exception declares it, else as an open object. `InvalidInputException` declares its field
+errors and `QueryTooExpensiveException` the limit it exceeded. Every error response references the examples of its
+exceptions, unless the operation declares its own with `#[ErrorExample]`, and its schema is the envelope of its code, or
+a `oneOf` of the envelopes where the status carries several codes. The export fails when a documented exception has no
+`CODE`, which the handler cannot render, when its code is not in the error catalogue (add its namespace to
+`api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
 declaring another meta.
 
 Each path parameter is typed from what the router enforces on its segment. A `where` constraint comes first:
@@ -2016,7 +2030,7 @@ example sends every field that can be sent with the values it picks, so its pres
 repeats the field it confirms. To document another branch of a condition, give the field it reads a value with
 `fieldExamples()`. A response example holds each resource's required and default fields. A body that may take several
 shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
-per shape, named by its title or component. A multipart body takes none.
+per shape, named by its title or component. A multipart body takes no generated example.
 
 Each resource's component schema carries the same value under `examples`: the resource its responses hold at `data`, for
 a docs site to show beside the schema. Fields only an `include` or `fields` selection returns are not in it, a resource
@@ -2069,6 +2083,24 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 public function signIn(): JsonResponse {}
 ```
 
+`#[RequestExample]` names a request body example and its file, read from the same directories, and replaces the
+generated one wherever the operation documents the body, so a body taking several shapes can show one of each.
+`#[ErrorExample]` names an error status, its code and a file holding the error body as sent, and replaces the code's
+shared `Error<code>` example on that operation's response, under the same name; the file's `error.status` and
+`error.code` must be those declared. Each is validated against the schema beside it. The export fails on a request
+example on a route sending no body or a `POST`, `PUT` or `PATCH` operation documenting none, an error example for a
+status or code the operation does not answer, and a name, or an error status and code, declared twice:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
+use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
+
+#[RequestExample('password', 'auth/sign-in-password.json')]
+#[RequestExample('passkey', 'auth/sign-in-passkey.json')]
+#[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
+public function signIn(SignIn $input): JsonResponse {}
+```
+
 Every example the document carries, generated, declared or an error example, is validated against the schema beside it,
 offline. A mismatch fails the export, naming the example and where it fails, and so does a required field the exporter
 finds no value for. A body needing an undocumented field, such as an uncast column exported without a database, gets no
@@ -2077,6 +2109,12 @@ silently. A `date_format` field is a `date` or `date-time` only when every forma
 example is rendered in its own format. A resource schema's example is held to the same rules, so one needing an
 undocumented field gets none and is warned about, and one with no valid value fails the export, even when the resource
 is only ever nested.
+
+A response's date or date-time example is the value sent for midnight on 1 January 2025 in the application timezone. A
+date cast read straight from the model shows it as the application encodes dates to JSON, `2025-01-01T00:00:00.000000Z`
+in UTC unless `Date::serializeUsing()` changes it, and in ISO 8601 should that encoding not be an RFC 3339 date-time. A
+`Field::timestamp()` or `Field::date()` field shows it as the field renders it. A model's `serializeDate()` plays no
+part, as attributes are read rather than converted with `toArray()`.
 
 #### Operation Ids, Summaries and Descriptions
 

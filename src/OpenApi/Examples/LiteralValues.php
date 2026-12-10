@@ -15,17 +15,16 @@ final readonly class LiteralValues
 {
     /** The value of a string in each format with a fixed example */
     private const array FORMATTED_STRINGS = [
-        'email'     => 'user@example.com',
-        'uri'       => 'https://example.com',
-        'uuid'      => '123e4567-e89b-42d3-a456-426614174000',
-        'ulid'      => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
-        'date'      => '2025-01-01',
-        'date-time' => '2025-01-01T00:00:00Z',
-        'time'      => '00:00:00Z',
-        'ipv4'      => '192.0.2.1',
-        'ipv6'      => '2001:db8::1',
-        'hostname'  => 'example.com',
-        'byte'      => 'c3RyaW5n',
+        'email'    => 'user@example.com',
+        'uri'      => 'https://example.com',
+        'uuid'     => '123e4567-e89b-42d3-a456-426614174000',
+        'ulid'     => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+        'date'     => '2025-01-01',
+        'time'     => '00:00:00Z',
+        'ipv4'     => '192.0.2.1',
+        'ipv6'     => '2001:db8::1',
+        'hostname' => 'example.com',
+        'byte'     => 'c3RyaW5n',
     ];
 
     /**
@@ -116,6 +115,10 @@ final readonly class LiteralValues
     private function string(array $node, int $ordinal): string
     {
         $format = $node['format'] ?? null;
+
+        if ($format === 'date-time') {
+            return ExampleDate::json();
+        }
 
         if (is_string($format) && array_key_exists($format, self::FORMATTED_STRINGS)) {
             return self::FORMATTED_STRINGS[$format];

@@ -15,6 +15,7 @@ use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
 use SineMacula\ApiToolkit\Http\Middleware\HandleIdempotencyKey;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
 use SineMacula\ApiToolkit\Http\Middleware\RequireJsonBody;
+use SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
@@ -1380,7 +1381,7 @@ final class OpenApiAssemblerTest extends TestCase
         $this->registerUserRoutes();
 
         $this->expectException(OrphanedDocumentationException::class);
-        $this->expectExceptionMessage(sprintf('The example file [%s/audiences/internal/examples/user.json] is named by no #[ResponseExample] in the [internal] audience.', $dir));
+        $this->expectExceptionMessage(sprintf('The example file [%s/audiences/internal/examples/user.json] is named by no example declaration in the [internal] audience.', $dir));
 
         $this->makeAssembler()->assemble('public');
     }
@@ -1857,6 +1858,7 @@ final class OpenApiAssemblerTest extends TestCase
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($this->router()),
+                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas), new ErrorExampleBuilder($catalogue)),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($this->router())),
             new EnumSchemaBuilder,

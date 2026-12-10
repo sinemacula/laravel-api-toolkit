@@ -9,7 +9,8 @@ namespace SineMacula\ApiToolkit\OpenApi\Contracts;
  *
  * The exported component of the exception's error code types `error.meta` with
  * this schema, else as an open object. Every exception sharing the code must
- * declare the same schema, as a subclass inheriting it does.
+ * declare the same schema, as a subclass inheriting it does. The first entry of
+ * the schema's `examples` is the meta of the code's shared example.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

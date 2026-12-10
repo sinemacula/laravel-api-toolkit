@@ -13,11 +13,12 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use Tests\Concerns\WritesDocsDirectories;
+use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
 use Tests\TestCase;
 
 /**
- * Tests for the audit of the declared response example files.
+ * Tests for the audit of the declared example files.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -56,6 +57,24 @@ final class ExampleFileAuditTest extends TestCase
     }
 
     /**
+     * Test that files named only by request and error examples pass.
+     *
+     * @return void
+     */
+    public function testFilesNamedByRequestAndErrorExamplesPass(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        $this->useDocsDirectory([
+            'examples/auth/sign-in-password.json' => '{}',
+            'examples/auth/sign-in-passkey.json'  => '{}',
+            'examples/auth/sign-in-422.json'      => '{}',
+        ]);
+
+        (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [$this->route('/sign-in', 'signIn', PathDeclaredExampleController::class)]], false));
+    }
+
+    /**
      * Test that a shared file no audience names fails.
      *
      * @return void
@@ -64,7 +83,7 @@ final class ExampleFileAuditTest extends TestCase
     {
         $dir = $this->useDocsDirectory(['examples/auth/signed-in.json' => '{}', 'examples/auth/stale.json' => '{}']);
 
-        $this->expectOrphan(sprintf('The example file [%s/examples/auth/stale.json] is named by no #[ResponseExample] in any audience.', $dir));
+        $this->expectOrphan(sprintf('The example file [%s/examples/auth/stale.json] is named by no example declaration in any audience.', $dir));
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [], 'internal' => [$this->route('/sign-in', 'signIn')]], false));
     }
@@ -78,7 +97,7 @@ final class ExampleFileAuditTest extends TestCase
     {
         $dir = $this->useDocsDirectory(['audiences/public/examples/auth/pending.json' => '{}']);
 
-        $this->expectOrphan(sprintf('The example file [%s/audiences/public/examples/auth/pending.json] is named by no #[ResponseExample] in the [public] audience.', $dir));
+        $this->expectOrphan(sprintf('The example file [%s/audiences/public/examples/auth/pending.json] is named by no example declaration in the [public] audience.', $dir));
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes([
             'internal' => [$this->route('/challenge', 'challenge')],
@@ -96,7 +115,7 @@ final class ExampleFileAuditTest extends TestCase
     {
         $dir = $this->useDocsDirectory(['examples/auth/pending.json' => '{}', 'examples/auth/signed-in.json' => '{}']);
 
-        $this->expectOrphan(sprintf('The example file [%s/examples/auth/pending.json] is named by no #[ResponseExample] in any audience.', $dir));
+        $this->expectOrphan(sprintf('The example file [%s/examples/auth/pending.json] is named by no example declaration in any audience.', $dir));
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [$this->route('/auth', 'challenge'), $this->route('/auth', 'queue')]], false));
     }
@@ -124,7 +143,7 @@ final class ExampleFileAuditTest extends TestCase
     {
         $dir = $this->useDocsDirectory(['audiences/public/examples/a.json' => '{}', 'examples/z.json' => '{}']);
 
-        $this->expectOrphan(sprintf('The example file [%s/examples/z.json] is named by no #[ResponseExample] in any audience.', $dir));
+        $this->expectOrphan(sprintf('The example file [%s/examples/z.json] is named by no example declaration in any audience.', $dir));
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => []], false));
     }
@@ -158,18 +177,19 @@ final class ExampleFileAuditTest extends TestCase
     }
 
     /**
-     * Build a documented GET route dispatching to an action of the example
+     * Build a documented GET route dispatching to an action of an example
      * controller.
      *
      * @param  string  $path
      * @param  string  $action
+     * @param  class-string  $controller
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
      */
-    private function route(string $path, string $action): DocumentedRoute
+    private function route(string $path, string $action, string $controller = PathResponseExampleController::class): DocumentedRoute
     {
-        $route = new Route(['GET'], ltrim($path, '/'), [PathResponseExampleController::class, $action]);
+        $route = new Route(['GET'], ltrim($path, '/'), [$controller, $action]);
         $form  = (new RoutePathFormResolver)->resolve($route)[0];
 
-        return new DocumentedRoute($route, PathResponseExampleController::class, $action, $form, ['get'], null, 'Auth', [], null, false, $form->path, null);
+        return new DocumentedRoute($route, $controller, $action, $form, ['get'], null, 'Auth', [], null, false, $form->path, null);
     }
 }
