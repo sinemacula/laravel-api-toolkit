@@ -649,6 +649,27 @@ final class ValueResolverTest extends TestCase
     }
 
     /**
+     * Test that a property holding a list of pure enum cases resolves to their
+     * wire names.
+     *
+     * @return void
+     */
+    public function testResolveFieldValueReturnsAListOfPureEnumsAsTheirWireNames(): void
+    {
+        $model = new class {
+            /** @var \Illuminate\Support\Collection<int, \Tests\Fixtures\Enums\Platform>|null */
+            public ?Collection $platforms = null;
+        };
+
+        $model->platforms = new Collection([Platform::WEB, Platform::MOBILE_APP]);
+
+        $result = $this->resolver->resolveFieldValue('platforms', $this->makeFieldDefinition(), new JsonResource($model), null);
+
+        self::assertInstanceOf(Collection::class, $result);
+        self::assertSame(['web', 'mobile_app'], $result->all());
+    }
+
+    /**
      * Test that a property holding a backed enum case is left as the case, so
      * it serialises as its backing value.
      *

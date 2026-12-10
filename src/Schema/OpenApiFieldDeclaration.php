@@ -12,6 +12,9 @@ namespace SineMacula\ApiToolkit\Schema;
  */
 final class OpenApiFieldDeclaration
 {
+    /** @var list<string> The JSON Schema types an item may declare */
+    private const array ITEM_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
+
     /** @var string|null Declared JSON Schema type */
     private ?string $type = null;
 
@@ -29,6 +32,9 @@ final class OpenApiFieldDeclaration
 
     /** @var string|null Declared description */
     private ?string $description = null;
+
+    /** @var \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema|null Declared schema of each list item */
+    private ?OpenApiFieldSchema $items = null;
 
     /**
      * Constructor.
@@ -94,6 +100,29 @@ final class OpenApiFieldDeclaration
     }
 
     /**
+     * Declare the schema of each item of a list field, which makes the field an
+     * array: a JSON Schema type with an optional format, or an enum referenced
+     * by its component.
+     *
+     * @param  string  $type
+     * @param  string|null  $format
+     * @return self
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function items(string $type, ?string $format = null): self
+    {
+        $this->items = match (true) {
+            enum_exists($type) && $format === null  => new OpenApiFieldSchema(enumClass: $type),
+            enum_exists($type)                      => throw new \InvalidArgumentException('An enum item takes no format'),
+            in_array($type, self::ITEM_TYPES, true) => new OpenApiFieldSchema(type: $type, format: $format),
+            default                                 => throw new \InvalidArgumentException(sprintf('An item type must be a JSON Schema type or an enum, "%s" given', $type)),
+        };
+
+        return $this;
+    }
+
+    /**
      * Declare an example value for the field.
      *
      * Without a type, format, enum or nullability, the field keeps its inferred
@@ -136,16 +165,29 @@ final class OpenApiFieldDeclaration
      * Freeze the declared values into an immutable resolved schema.
      *
      * @return \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema
+     *
+     * @throws \LogicException
      */
     public function toSchema(): OpenApiFieldSchema
     {
+        $type = $this->type ?? ($this->items === null ? null : 'array');
+
+        if ($this->items !== null && $type !== 'array') {
+            throw new \LogicException('A field declaring items must be an array');
+        }
+
+        if ($this->enum !== null && $type === 'array') {
+            throw new \LogicException('enum() describes a single value; declare an array field\'s items with items()');
+        }
+
         return new OpenApiFieldSchema(
-            type       : $this->type,
+            type       : $type,
             format     : $this->format,
             nullable   : $this->nullable,
             enum       : $this->enum,
             examples   : $this->examples,
             description: $this->description,
+            items      : $this->items,
         );
     }
 }

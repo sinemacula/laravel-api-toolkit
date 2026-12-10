@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Support;
 
+use Illuminate\Database\Eloquent\Casts\ArrayObject;
+use Illuminate\Support\Collection;
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Enums\LetterCase;
 
@@ -37,6 +39,25 @@ final readonly class PureEnumName
         self::cases($case::class, $letterCase);
 
         return self::convert($case->name, $letterCase);
+    }
+
+    /**
+     * Replace a pure enum case, or each one a list holds, with its wire name,
+     * leaving any other value as it is.
+     *
+     * @param  mixed  $value
+     * @return mixed
+     *
+     * @throws \LogicException
+     */
+    public static function encode(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof Collection  => $value->map(self::encodeCase(...)),
+            $value instanceof ArrayObject => new ArrayObject(array_map(self::encodeCase(...), $value->getArrayCopy()), $value->getFlags()),
+            is_array($value)              => array_map(self::encodeCase(...), $value),
+            default                       => self::encodeCase($value),
+        };
     }
 
     /**
@@ -80,6 +101,20 @@ final readonly class PureEnumName
         }
 
         return $cases;
+    }
+
+    /**
+     * Replace a pure enum case with its wire name, leaving any other value as
+     * it is.
+     *
+     * @param  mixed  $value
+     * @return mixed
+     *
+     * @throws \LogicException
+     */
+    private static function encodeCase(mixed $value): mixed
+    {
+        return $value instanceof \UnitEnum && !$value instanceof \BackedEnum ? self::of($value) : $value;
     }
 
     /**
