@@ -6,7 +6,7 @@ namespace SineMacula\ApiToolkit\OpenApi\Attributes;
 
 /**
  * Declare a named example of an action's request body, read from a JSON file
- * holding the body as sent.
+ * holding the body as sent, or an Example Object in a `.example.json` file.
  *
  * The file is relative to `<docs_path>/examples/`; an audience's copy under
  * `audiences/<name>/examples/` replaces it for that audience.

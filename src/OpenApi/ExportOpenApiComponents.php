@@ -91,9 +91,9 @@ final readonly class ExportOpenApiComponents
      */
     private function compose(string $audience, ?ApiVersion $version): ExportResult
     {
-        $assembled   = $this->assembler->assemble($audience, $version);
-        $resources   = $this->resourceSchemaNames($assembled);
-        $composition = $this->examples->compose($assembled, $audience, $resources);
+        $assembled   = $this->assembler->build($audience, $version);
+        $resources   = $this->resourceSchemaNames($assembled->document);
+        $composition = $this->examples->compose($assembled->document, $audience, $resources, $assembled->cursorColumns);
         $document    = $composition->document;
 
         return new ExportResult(
