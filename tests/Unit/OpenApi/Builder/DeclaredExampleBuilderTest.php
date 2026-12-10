@@ -250,9 +250,11 @@ final class DeclaredExampleBuilderTest extends TestCase
      */
     public function testVerbSendingNoBodyBesideOneThatDoesMayDocumentNoBody(): void
     {
+        $operation = ['tags' => ['Auth'], ...self::OPERATION];
+
         self::assertSame(
-            self::OPERATION,
-            $this->builder()->withExamples(self::OPERATION, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'post']), 'get', 'public'),
+            $operation,
+            $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'undocumented', ['get', 'post']), 'get', 'public'),
         );
     }
 
