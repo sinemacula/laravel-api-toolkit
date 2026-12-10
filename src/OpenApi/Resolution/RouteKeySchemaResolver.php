@@ -22,7 +22,8 @@ use SineMacula\ApiToolkit\Schema\SchemaCompiler;
  * A model whose binding lookup is overridden yields no schema, since the column
  * no longer states what the segment accepts. So do an abstract model, a model
  * bound in the container, and a key cast to an enum Eloquent does not store by
- * its backing value.
+ * its backing value. A resource field emitting the key unchanged lays its
+ * description and non-null examples over the schema.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -73,10 +74,13 @@ final readonly class RouteKeySchemaResolver
             return null;
         }
 
-        $model = new $modelClass;
-        $key   = $field ?? $model->getRouteKeyName();
+        $model    = new $modelClass;
+        $key      = $field ?? $model->getRouteKeyName();
+        $resource = $this->resourceField($modelClass, $key);
+        $declared = $this->fields->columnDeclaration($key, $modelClass, $resource);
+        $schema   = $this->uniqueIdSchema($model, $key) ?? $this->columnSchema($model, $key, $resource);
 
-        return $this->uniqueIdSchema($model, $key) ?? $this->columnSchema($model, $key);
+        return $schema === null || $declared === null ? $schema : $declared->withoutNull()->annotate($schema);
     }
 
     /**
@@ -135,9 +139,10 @@ final readonly class RouteKeySchemaResolver
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  string  $key
+     * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition|null  $field
      * @return array<string, mixed>|null
      */
-    private function columnSchema(Model $model, string $key): ?array
+    private function columnSchema(Model $model, string $key, ?CompiledFieldDefinition $field): ?array
     {
         $cast = $model->getCasts()[$key] ?? null;
         $enum = is_string($cast) && enum_exists($cast) ? $cast : null;
@@ -146,7 +151,7 @@ final readonly class RouteKeySchemaResolver
             return null;
         }
 
-        $schema = $this->fields->resolveColumn($key, $model::class, $this->resourceField($model::class, $key));
+        $schema = $this->fields->resolveColumn($key, $model::class, $field);
 
         if ($schema->ref === null && in_array($schema->type, self::SCALAR_TYPES, true)) {
             return $schema->withoutNull()->toArray();

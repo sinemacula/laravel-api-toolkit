@@ -511,7 +511,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"

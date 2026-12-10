@@ -102,17 +102,18 @@ final class ExampleGenerator
     }
 
     /**
-     * Generate the example of the component schema at a JSON pointer: the value
-     * a response referencing it holds, its own scalars varied by an ordinal, as
-     * each record of a page differs.
+     * Generate the one example of the schema at a JSON pointer, as the scope
+     * holds it: a component's for a response, a parameter's for a request. An
+     * ordinal varies the schema's own scalars, as each record of a page differs.
      *
      * @param  string  $pointer
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
      * @param  int  $ordinal
      * @return mixed
      */
-    public function component(string $pointer, int $ordinal = 0): mixed
+    public function example(string $pointer, ExampleScope $scope, int $ordinal = 0): mixed
     {
-        $this->scope   = ExampleScope::RESPONSE;
+        $this->scope   = $scope;
         $this->held    = null;
         $this->ordinal = $ordinal;
 

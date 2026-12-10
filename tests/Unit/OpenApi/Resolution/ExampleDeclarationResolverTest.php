@@ -14,6 +14,7 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
 use SineMacula\Http\Enums\HttpStatus;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
+use Tests\Fixtures\OpenApi\PathParameterExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
 
 /**
@@ -54,6 +55,20 @@ final class ExampleDeclarationResolverTest extends TestCase
             [new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')],
             $resolver->errors(PathDeclaredExampleController::class, 'signIn'),
         );
+    }
+
+    /**
+     * Test that the path parameter examples are resolved by name, and that an
+     * action declaring none resolves none.
+     *
+     * @return void
+     */
+    public function testResolvesPathParameterExamplesByName(): void
+    {
+        $resolver = new ExampleDeclarationResolver;
+
+        self::assertSame(['document' => 'annual-report', 'page' => 2], $resolver->pathParameters(PathParameterExampleController::class, 'page'));
+        self::assertSame([], $resolver->pathParameters(PathResponseExampleController::class, 'bare'));
     }
 
     /**
@@ -122,6 +137,18 @@ final class ExampleDeclarationResolverTest extends TestCase
         ));
 
         (new ExampleDeclarationResolver)->errors(PathDeclaredExampleController::class, 'duplicatedError');
+    }
+
+    /**
+     * Test that a path parameter example name declared twice fails.
+     *
+     * @return void
+     */
+    public function testPathParameterNameDeclaredTwiceFails(): void
+    {
+        $this->expectDuplicate(sprintf('The path parameter example [value] is declared more than once on %s::duplicated.', PathParameterExampleController::class));
+
+        (new ExampleDeclarationResolver)->pathParameters(PathParameterExampleController::class, 'duplicated');
     }
 
     /**

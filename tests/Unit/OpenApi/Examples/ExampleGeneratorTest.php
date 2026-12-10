@@ -821,7 +821,7 @@ final class ExampleGeneratorTest extends TestCase
             ], 'required' => ['id'], 'x-default-fields' => ['manager']]],
         );
 
-        $component = $this->decoded($generator->component(self::NODE_POINTER));
+        $component = $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE));
 
         self::assertSame(['id' => 1, 'manager' => null], $component);
         self::assertSame(['default' => ['data' => $component]], $this->values($generator->generate(self::BODY, ExampleScope::RESPONSE)));
@@ -839,7 +839,7 @@ final class ExampleGeneratorTest extends TestCase
         $generator = $this->generator(['$ref' => self::NODE], ['Node' => $node]);
 
         self::assertSame(['default' => ['id' => 1, 'nickname' => 'string']], $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
-        self::assertSame(['id' => 1], $this->decoded($generator->component(self::NODE_POINTER)));
+        self::assertSame(['id' => 1], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
     }
 
     /**
@@ -859,7 +859,58 @@ final class ExampleGeneratorTest extends TestCase
             ['Alternative1' => ['data' => ['kind' => 'a']], 'Alternative2' => ['data' => ['kind' => 'b']]],
             $this->values($generator->generate(self::BODY, ExampleScope::RESPONSE)),
         );
-        self::assertSame(['kind' => 'a'], $this->decoded($generator->component(self::NODE_POINTER)));
+        self::assertSame(['kind' => 'a'], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
+    }
+
+    /**
+     * Provide parameter schemas, the components they reference and the value
+     * each generates.
+     *
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>, mixed}>
+     */
+    public static function parameterProvider(): iterable
+    {
+        yield 'listed example before the enum' => [['type' => 'string', 'enum' => ['draft', 'published'], 'examples' => ['published']], [], 'published'];
+        yield 'enum reference' => [['$ref' => self::NODE], ['Node' => ['type' => 'string', 'enum' => ['low', 'high']]], 'low'];
+        yield 'uuid' => [['type' => 'string', 'format' => 'uuid'], [], '123e4567-e89b-42d3-a456-426614174000'];
+        yield 'ulid' => [['type' => 'string', 'format' => 'ulid', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$'], [], '01ARZ3NDEKTSV4RRFFQ69G5FA0'];
+        yield 'non-negative integer' => [['type' => 'integer', 'minimum' => 0], [], 1];
+        yield 'string' => [['type' => 'string'], [], 'string'];
+        yield 'unsatisfiable pattern' => [['type' => 'string', 'pattern' => '^[A-Z]{3}$'], [], new MissingValue(self::BODY)];
+        yield 'unknown format with a pattern' => [['type' => 'string', 'format' => 'duration', 'pattern' => '^P'], [], new MissingValue(self::BODY)];
+    }
+
+    /**
+     * Test that a parameter takes the first value its schema yields, else
+     * reports its schema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  array<string, mixed>  $components
+     * @param  mixed  $expected
+     * @return void
+     */
+    #[DataProvider('parameterProvider')]
+    public function testParameterTakesItsSchemasFirstValue(array $schema, array $components, mixed $expected): void
+    {
+        self::assertEquals($expected, $this->generator($schema, $components)->example(self::BODY, ExampleScope::REQUEST));
+    }
+
+    /**
+     * Test that a parameter is generated as a request sends it, not held to the
+     * shape a body generated before it last held.
+     *
+     * @return void
+     */
+    public function testParameterIsGeneratedFreshAfterABody(): void
+    {
+        $node      = ['type' => 'object', 'properties' => ['kind' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]], 'note' => ['type' => 'string']], 'required' => ['kind']];
+        $generator = $this->generator(['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE]], 'required' => ['data']], ['Node' => $node]);
+
+        self::assertSame(
+            ['Alternative1' => ['data' => ['kind' => 'a']], 'Alternative2' => ['data' => ['kind' => 'b']]],
+            $this->values($generator->generate(self::BODY, ExampleScope::RESPONSE)),
+        );
+        self::assertSame(['kind' => 'a', 'note' => 'string'], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::REQUEST)));
     }
 
     /**
@@ -898,7 +949,7 @@ final class ExampleGeneratorTest extends TestCase
             'after'  => $number,
         ];
 
-        self::assertSame([$record(3), $record(4)], [$this->decoded($generator->component(self::BODY, 2)), $this->decoded($generator->component(self::BODY, 3))]);
+        self::assertSame([$record(3), $record(4)], [$this->decoded($generator->example(self::BODY, ExampleScope::RESPONSE, 2)), $this->decoded($generator->example(self::BODY, ExampleScope::RESPONSE, 3))]);
     }
 
     /**
@@ -920,19 +971,19 @@ final class ExampleGeneratorTest extends TestCase
         $fresh     = $this->generator($schema, $components);
         $expected  = $this->values($fresh->generate(self::BODY, ExampleScope::REQUEST));
 
-        self::assertEquals(new MissingValue('/components/schemas/Code'), $generator->component('/components/schemas/Code', 2));
+        self::assertEquals(new MissingValue('/components/schemas/Code'), $generator->example('/components/schemas/Code', ExampleScope::RESPONSE, 2));
         self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
 
         try {
-            $generator->component('/components/schemas/Broken', 2);
+            $generator->example('/components/schemas/Broken', ExampleScope::RESPONSE, 2);
             self::fail('A component its schema cannot be checked against must fail.');
         } catch (\Throwable $exception) {
             self::assertInstanceOf(InvalidKeywordException::class, $exception);
         }
 
         self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
-        self::assertSame(['id' => 3], $this->decoded($generator->component(self::NODE_POINTER, 2)));
-        self::assertSame($this->decoded($fresh->component(self::NODE_POINTER)), $this->decoded($generator->component(self::NODE_POINTER)));
+        self::assertSame(['id' => 3], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE, 2)));
+        self::assertSame($this->decoded($fresh->example(self::NODE_POINTER, ExampleScope::RESPONSE)), $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
     }
 
     /**

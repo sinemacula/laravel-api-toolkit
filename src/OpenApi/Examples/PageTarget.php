@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Examples;
 
+use SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope;
 /**
  * The operation a page example is drawn for: its URL, the column its cursors
  * seek by and the most records its page may hold.
@@ -71,7 +72,7 @@ final readonly class PageTarget
             }
 
             $schema = $parameter . '/schema';
-            $value  = $schemas->node($parameter . '/example') ?? (is_array($schemas->node($schema)) ? $generator->component($schema) : null);
+            $value  = $schemas->node($parameter . '/example') ?? (is_array($schemas->node($schema)) ? $generator->example($schema, ExampleScope::REQUEST) : null);
 
             return is_scalar($value) ? rawurlencode((string) $value) : null;
         });

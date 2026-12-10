@@ -120,7 +120,7 @@ final readonly class ExamplePager
     private function paged(string $pointer, string $shape, string $links, mixed $value, PageTarget $target): mixed
     {
         $page    = new PageExample($target);
-        $records = array_map(fn (int $ordinal): mixed => $this->generator->component($this->items($shape), $ordinal), $page->ordinals());
+        $records = array_map(fn (int $ordinal): mixed => $this->generator->example($this->items($shape), ExampleScope::RESPONSE, $ordinal), $page->ordinals());
 
         if (array_filter($records, static fn (mixed $record): bool => $record instanceof MissingValue) !== [] || !$page->ascends($records)) {
             return $value;
