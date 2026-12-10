@@ -381,17 +381,17 @@ final class DeclaredExampleBuilderTest extends TestCase
         $query     = ['name' => 'document', 'in' => 'query', 'schema' => ['type' => 'string']];
         $reference = ['$ref' => '#/components/parameters/Include'];
         $operation = ['parameters' => [
-            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
-            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
             $query,
+            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
             $reference,
+            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
         ], ...self::OPERATION];
 
         $expected = [
-            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'annual-report'],
-            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 2],
             $query,
+            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'annual-report'],
             $reference,
+            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 2],
         ];
 
         foreach (['get', 'put'] as $verb) {
