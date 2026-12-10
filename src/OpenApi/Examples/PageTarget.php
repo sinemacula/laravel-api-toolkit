@@ -72,7 +72,7 @@ final readonly class PageTarget
             }
 
             $schema = $parameter . '/schema';
-            $value  = $schemas->node($parameter . '/example') ?? (is_array($schemas->node($schema)) ? $generator->example($schema, ExampleScope::REQUEST) : null);
+            $value  = $schemas->node($parameter . '/example') ?? self::named($schemas, $parameter) ?? (is_array($schemas->node($schema)) ? $generator->example($schema, ExampleScope::REQUEST) : null);
 
             return is_scalar($value) ? rawurlencode((string) $value) : null;
         });
@@ -142,6 +142,25 @@ final readonly class PageTarget
         }
 
         return null;
+    }
+
+    /**
+     * Read the value of a parameter's first named example, through its
+     * reference.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
+     * @param  string  $parameter
+     * @return mixed
+     */
+    private static function named(SchemaDocument $schemas, string $parameter): mixed
+    {
+        $names = array_keys((array) $schemas->node($parameter . '/examples'));
+
+        if ($names === []) {
+            return null;
+        }
+
+        return $schemas->node($schemas->target(SchemaDocument::append($parameter . '/examples', (string) $names[0])) . '/value');
     }
 
     /**

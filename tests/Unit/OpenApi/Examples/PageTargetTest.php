@@ -74,14 +74,15 @@ final class PageTargetTest extends TestCase
 
     /**
      * Test that each path parameter, declared on the operation over its path
-     * item and through a reference, takes its example, else its schema's value,
-     * encoded, while one without a value or a schema is left as it is.
+     * item and through a reference, takes its example, else its first named
+     * example, else its schema's value, encoded, while one without a value or a
+     * schema is left as it is.
      *
      * @return void
      */
     public function testPathParametersTakeTheirExamplesEncoded(): void
     {
-        $path   = '/teams/{team}/members/{member}/{badge}/{content}/{missing}';
+        $path   = '/teams/{team}/members/{member}/{badge}/{content}/{missing}/{named}/{shared}';
         $target = $this->target([
             'paths' => [$path => [
                 'parameters' => [['$ref' => '#/components/parameters/Team'], ['name' => 'member', 'in' => 'path', 'example' => 9]],
@@ -90,12 +91,17 @@ final class PageTargetTest extends TestCase
                     ['name' => 'member', 'in' => 'path', 'example' => 7, 'schema' => ['type' => 'integer']],
                     ['name' => 'badge', 'in' => 'path', 'schema' => ['type' => 'object']],
                     ['name' => 'content', 'in' => 'path', 'content' => ['application/json' => ['schema' => ['type' => 'integer']]]],
+                    ['name' => 'named', 'in' => 'path', 'schema' => ['type' => 'integer'], 'examples' => ['chosen' => ['value' => 42], 'other' => ['value' => 43]]],
+                    ['name' => 'shared', 'in' => 'path', 'schema' => ['type' => 'integer'], 'examples' => ['shared' => ['$ref' => '#/components/examples/Shared']]],
                 ]],
             ]],
-            'components' => ['parameters' => ['Team' => ['name' => 'team', 'in' => 'path', 'schema' => ['type' => 'string', 'examples' => ['a b/c']]]]],
+            'components' => [
+                'parameters' => ['Team' => ['name' => 'team', 'in' => 'path', 'schema' => ['type' => 'string', 'examples' => ['a b/c']]]],
+                'examples'   => ['Shared' => ['value' => 5]],
+            ],
         ], $path);
 
-        self::assertSame('https://example.com/teams/a%20b%2Fc/members/7/{badge}/{content}/{missing}', $target->url);
+        self::assertSame('https://example.com/teams/a%20b%2Fc/members/7/{badge}/{content}/{missing}/42/5', $target->url);
     }
 
     /**
