@@ -15,7 +15,7 @@ final class OpenApiFieldDeclaration
     /** @var list<string> The JSON Schema types a field or item may declare */
     private const array TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
 
-    /** @var string|null Declared JSON Schema type */
+    /** @var string|null Declared JSON Schema type or enum class */
     private ?string $type = null;
 
     /** @var string|null Declared JSON Schema format */

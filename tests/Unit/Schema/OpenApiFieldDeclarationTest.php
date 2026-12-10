@@ -321,6 +321,7 @@ final class OpenApiFieldDeclarationTest extends TestCase
      * @return void
      */
     #[TestWith(['App\Missing'])]
+    #[TestWith([\stdClass::class])]
     #[TestWith(['null'])]
     public function testRefusesATypeThatCannotBeExported(string $type): void
     {
