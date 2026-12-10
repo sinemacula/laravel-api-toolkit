@@ -602,7 +602,7 @@ final class ApiServiceProviderTest extends TestCase
             User::class => BrokenResource::class,
         ]);
 
-        $statements = $this->recordStatements(fn () => $this->bootWithArgv(null));
+        $statements = $this->recordStatements(fn () => $this->serve());
 
         self::assertStatementCount(0, $statements);
         self::assertSame([User::class => BrokenResource::class], $this->getConfig()->get('api-toolkit.resources.resource_map'));
@@ -638,7 +638,7 @@ final class ApiServiceProviderTest extends TestCase
 
         $this->expectException(InvalidSchemaException::class);
 
-        $this->bootWithArgv(null);
+        $this->serve();
     }
 
     /**
@@ -677,10 +677,10 @@ final class ApiServiceProviderTest extends TestCase
         $this->getConfig()->set('api-toolkit.resources.validate_schemas', true);
         $this->getConfig()->set('api-toolkit.resources.resource_map', $resourceMap);
 
-        $this->bootWithArgv(null);
+        $this->serve();
         $this->getApplication()->make(CacheManager::class)->flush();
 
-        $statements = $this->recordStatements(fn () => $this->bootWithArgv(null));
+        $statements = $this->recordStatements(fn () => $this->serve());
 
         self::assertStatementCount($sortable, $statements);
 
@@ -704,7 +704,7 @@ final class ApiServiceProviderTest extends TestCase
         $this->useIsolatedBootstrapPath();
         $this->writeCompiledMap([Tag::class => TagResource::class]);
 
-        $statements = $this->recordStatements(fn () => $this->bootWithArgv(null));
+        $statements = $this->recordStatements(fn () => $this->serve());
 
         self::assertStatementCount(0, $statements);
         self::assertSame([User::class => UserResource::class, Tag::class => TagResource::class], $this->getConfig()->get('api-toolkit.resources.resource_map'));
@@ -729,7 +729,7 @@ final class ApiServiceProviderTest extends TestCase
 
         $this->expectException(InvalidSchemaException::class);
 
-        $provider->boot();
+        $this->outsideTheConsole(static fn () => $provider->boot());
     }
 
     /**
@@ -752,7 +752,24 @@ final class ApiServiceProviderTest extends TestCase
         $this->expectException(InvalidSchemaException::class);
         $this->expectExceptionMessage(sprintf('[%s] Field "tags": Relation "tags" renders %s', UnboundPostResource::class, TagResource::class));
 
-        $provider->boot();
+        $this->outsideTheConsole(static fn () => $provider->boot());
+    }
+
+    /**
+     * Test that a request boot with no resources to validate leaves the
+     * validator unresolved.
+     *
+     * @return void
+     */
+    public function testValidateSchemasSkipsAnApplicationWithoutResources(): void
+    {
+        $this->getConfig()->set('api-toolkit.resources.validate_schemas', true);
+        $this->getConfig()->set('api-toolkit.resources.paths', []);
+        $this->getConfig()->set('api-toolkit.resources.resource_map', []);
+
+        $this->serve();
+
+        self::assertFalse($this->getApplication()->resolved(SchemaValidator::class));
     }
 
     /**
@@ -770,7 +787,7 @@ final class ApiServiceProviderTest extends TestCase
             CatalogueRow::class => CatalogueRowResource::class,
         ]);
 
-        $this->bootWithArgv(null);
+        $this->serve();
 
         self::assertSame([CatalogueRow::class => CatalogueRowResource::class], $this->getConfig()->get('api-toolkit.resources.resource_map'));
     }
@@ -828,20 +845,41 @@ final class ApiServiceProviderTest extends TestCase
     }
 
     /**
-     * Test that boot still validates schemas for every other command.
+     * Provide the arguments of console commands that boot against a database
+     * the code may not match yet.
      *
+     * @return iterable<string, array{0: array<int, string>|null}>
+     */
+    public static function consoleCommandArgvProvider(): iterable
+    {
+        yield 'migrate' => [['artisan', 'migrate', '--force']];
+        yield 'fresh migration' => [['artisan', 'migrate:fresh', '--force']];
+        yield 'database wipe' => [['artisan', 'db:wipe', '--force']];
+        yield 'schema dump' => [['artisan', 'schema:dump']];
+        yield 'queue worker' => [['artisan', 'queue:work']];
+        yield 'application command' => [['artisan', 'app:import']];
+        yield 'no command' => [null];
+    }
+
+    /**
+     * Test that a console command boots without validating schemas or reading
+     * the database, leaving validation to the validation command.
+     *
+     * @param  array<int, string>|null  $argv
      * @return void
      */
-    public function testValidateSchemasStillRunsForOtherCommands(): void
+    #[DataProvider('consoleCommandArgvProvider')]
+    public function testConsoleCommandsBootWithoutSchemaValidation(?array $argv): void
     {
         $this->getConfig()->set('api-toolkit.resources.validate_schemas', true);
         $this->getConfig()->set('api-toolkit.resources.resource_map', [
             User::class => BrokenResource::class,
         ]);
 
-        $this->expectException(InvalidSchemaException::class);
+        $statements = $this->recordStatements(fn () => $this->bootWithArgv($argv));
 
-        $this->bootWithArgv(['artisan', 'migrate']);
+        self::assertStatementCount(0, $statements);
+        self::assertSame([User::class => BrokenResource::class], $this->getConfig()->get('api-toolkit.resources.resource_map'));
     }
 
     /**
@@ -1619,7 +1657,7 @@ final class ApiServiceProviderTest extends TestCase
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('The api-toolkit.resources.resource_map setting must be an array; [\'not-an-array\'] given.');
 
-        $this->bootWithArgv(null);
+        $this->serve();
     }
 
     /**
@@ -1836,6 +1874,16 @@ final class ApiServiceProviderTest extends TestCase
         } finally {
             $_SERVER['argv'] = $original;
         }
+    }
+
+    /**
+     * Boot the provider as when serving a request.
+     *
+     * @return void
+     */
+    private function serve(): void
+    {
+        $this->outsideTheConsole(fn () => $this->bootWithArgv(null));
     }
 
     /**

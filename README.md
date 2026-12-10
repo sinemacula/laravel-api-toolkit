@@ -280,9 +280,9 @@ so a SQLite development connection must be listed before a searchable field is s
 ],
 ```
 
-With `validate_schemas` on (the default outside production), an unlisted connection fails application boot, not just
-the search request: every route and every Artisan command, including `php artisan migrate` on a fresh checkout with
-no database file yet. List the connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
+With `validate_schemas` on (the default outside production), an unlisted connection fails every request at boot, not
+just the search request. Artisan commands boot without schema validation, so `php artisan migrate` still runs. List the
+connection, or set `API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` until you do.
 
 Entries are connection names as `config/database.php` keys them, not engines. A stock application names each
 connection after its engine, so listing `mysql` waives the connection that usually serves production. A listed
@@ -691,9 +691,12 @@ new UserResource($user, excluded: ['email']);          // field set minus exclus
 (new UserResource($user))->withAll();                 // all schema fields
 ```
 
-**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema at boot. It is on
-by default outside production (`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. The
-`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag, so it can gate CI.
+**Schema validation** - `api-toolkit.resources.validate_schemas` validates every registered schema when the
+application boots to serve a request. It is on by default outside production
+(`API_TOOLKIT_RESOURCES_VALIDATE_SCHEMAS=false` turns it off) and off in production. Artisan commands, including
+`migrate` and `db:wipe`, boot without it, so they run while the database lags the code. The
+`api-toolkit:validate-schemas` Artisan command runs the same validation regardless of the flag: run it after migrating,
+in CI or a deploy step, to fail on a schema the database does not match.
 
 Validation checks that:
 
