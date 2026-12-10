@@ -1675,7 +1675,8 @@ newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the n
 audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
 `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
 naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
-these refusals, replacing any a hook writes, so a response a hook removes takes its code with it.
+these refusals, replacing any a hook writes, so a response a hook removes takes its code with it; the codes a request
+can get before it reaches an operation stay while the document has paths.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -2278,6 +2279,11 @@ toolkit's own codes:
 `group` names the mapped group where the document's `x-tagGroups` lists it, and is `null` for a code that is ungrouped
 in that document. A key that is not an enum implementing `ErrorCodeInterface`, or a group not in
 `api-toolkit.openapi.tag_groups`, is refused at boot and on export.
+
+A document with paths also lists the codes a request can get before it reaches an operation: the router's not-found and
+method-not-allowed codes, and the code of the maintenance middleware in the global stack, `10200` with the toolkit's,
+else the code Laravel's `503` renders as. The maintenance code is listed even where
+`api-toolkit.maintenance_mode.except` spares every route.
 
 #### Schema Descriptions
 
