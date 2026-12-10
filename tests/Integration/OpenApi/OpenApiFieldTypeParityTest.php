@@ -167,6 +167,7 @@ final class OpenApiFieldTypeParityTest extends TestCase
         $float      = ['type' => $postgres && PHP_VERSION_ID < 80400 ? 'string' : 'number'];
         $json       = $nativeJson ? self::UNDOCUMENTED : ['type' => 'string'];
         $status     = ['$ref' => '#/components/schemas/UserStatus'];
+        $statuses   = ['type' => 'array', 'items' => $status];
 
         return [
             'id'                                => ['type' => 'integer'],
@@ -236,6 +237,11 @@ final class OpenApiFieldTypeParityTest extends TestCase
             'cast_encrypted_object'             => self::UNDOCUMENTED,
             'cast_array_object'                 => self::UNDOCUMENTED,
             'cast_custom'                       => self::UNDOCUMENTED,
+            'statuses'                          => $statuses,
+            'nullable_statuses'                 => [...$statuses, 'type' => ['array', 'null']],
+            'undeclared_statuses'               => self::UNDOCUMENTED,
+            'levels'                            => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserLevel']],
+            'platforms'                         => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Platform']],
             'created_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
             'updated_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
         ];
@@ -299,6 +305,11 @@ final class OpenApiFieldTypeParityTest extends TestCase
             'cast_encrypted_object'             => ['c' => 3],
             'cast_array_object'                 => ['d' => 4],
             'cast_custom'                       => 'custom',
+            'statuses'                          => ['active', 'banned'],
+            'nullable_statuses'                 => $filled ? ['inactive'] : null,
+            'undeclared_statuses'               => ['active'],
+            'levels'                            => [1, 3],
+            'platforms'                         => ['WEB', 'MOBILE_APP'],
         ]);
     }
 

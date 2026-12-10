@@ -778,6 +778,12 @@ abstract class TestCase extends OrchestraTestCase
             $table->json('cast_array_object');
             $table->string('cast_custom');
 
+            $table->json('statuses');
+            $table->json('nullable_statuses')->nullable();
+            $table->json('undeclared_statuses');
+            $table->json('levels');
+            $table->json('platforms');
+
             $table->timestamps();
 
             $table->index('user_id');
