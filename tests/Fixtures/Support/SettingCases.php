@@ -7,16 +7,19 @@ namespace Tests\Fixtures\Support;
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Config\LifecycleSettings;
 use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
+use SineMacula\ApiToolkit\Config\OpenApiGuideSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Config\QuerySettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
+use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\Enums\FlushStrategy;
 use SineMacula\ApiToolkit\Enums\LetterCase;
 use SineMacula\ApiToolkit\Enums\MiddlewareScope;
 use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\Enums\RenderStrategy;
 use SineMacula\ApiToolkit\Http\Middleware\ThrottleRequests;
+use SineMacula\ApiToolkit\OpenApi\Docs\Enums\GeneratedGuide;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Resources\PostResource;
@@ -374,6 +377,16 @@ final class SettingCases
             self::refused('openapi.default_tag_group', 'a non-empty string', 'array'),
         ];
 
+        yield 'error code groups' => [
+            OpenApiExtensionSettings::class,
+            'openapi.error_code_groups',
+            OpenApiExtensionSettings::errorCodeGroups(...),
+            [],
+            [],
+            [ErrorCode::class => 'Billing'],
+            self::refused('openapi.error_code_groups.' . ErrorCode::class, 'a group in api-toolkit.openapi.tag_groups', '\'Billing\''),
+        ];
+
         yield 'audiences' => [
             OpenApiSettings::class,
             'openapi.audiences',
@@ -412,6 +425,16 @@ final class SettingCases
             [],
             'App',
             self::refused('openapi.exception_namespaces', self::LIST, '\'App\''),
+        ];
+
+        yield 'generated guides' => [
+            OpenApiGuideSettings::class,
+            'openapi.generated_guides',
+            OpenApiGuideSettings::generatedGuides(...),
+            ['query_surface', 'error_catalogue'],
+            [GeneratedGuide::QUERY_SURFACE, GeneratedGuide::ERROR_CATALOGUE],
+            ['errors'],
+            self::refused('openapi.generated_guides.0', 'one of error_catalogue, enum_reference, query_surface', '\'errors\''),
         ];
 
         yield 'parser alias' => [

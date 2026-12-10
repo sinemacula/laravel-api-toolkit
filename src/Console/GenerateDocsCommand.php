@@ -5,11 +5,13 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\Console;
 
 use Illuminate\Console\Command;
+use SineMacula\ApiToolkit\Config\OpenApiGuideSettings;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\AudienceQuerySurfaceCollector;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory;
 use SineMacula\ApiToolkit\OpenApi\Docs\EnumReferenceDocGenerator;
+use SineMacula\ApiToolkit\OpenApi\Docs\Enums\GeneratedGuide;
 use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCatalogueDocGenerator;
 use SineMacula\ApiToolkit\OpenApi\Docs\QuerySurfaceDocGenerator;
 use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
@@ -25,15 +27,6 @@ use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
  */
 final class GenerateDocsCommand extends Command
 {
-    /** @var string The generated error catalogue filename */
-    private const string ERROR_FILE = '40-error-catalogue.md';
-
-    /** @var string The generated enum reference filename, written per audience */
-    private const string ENUM_FILE = '50-enum-reference.md';
-
-    /** @var string The generated query surface reference filename, written per audience */
-    private const string SURFACE_FILE = '60-query-surface-reference.md';
-
     /** @var string The console command signature */
     protected $signature = 'api-toolkit:docs:generate';
 
@@ -43,9 +36,9 @@ final class GenerateDocsCommand extends Command
     /**
      * Execute the console command.
      *
-     * Every section is generated before any is written, so a failed export
-     * leaves the docs directory untouched and a section that cannot be staged
-     * replaces no file.
+     * Only the configured guides are generated, each before any is written, so
+     * a failed export leaves the docs directory untouched and a section that
+     * cannot be staged replaces no file.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\ErrorCatalogueDocGenerator  $errors
@@ -67,13 +60,24 @@ final class GenerateDocsCommand extends Command
         DocumentWriter $writer,
         DocsDirectory $docs,
     ): int {
-        $directory = rtrim($docs->root(), '/');
+        $guides = OpenApiGuideSettings::generatedGuides();
 
-        $files = [
-            $directory . '/' . self::ERROR_FILE => $errors->generate($catalogue->getErrorCatalogue()),
-            ...$this->enumReferences($docs, $enums, $collector),
-            ...$this->surfaceReferences($docs, $catalogue, $surface, $surfaces),
-        ];
+        if ($guides === []) {
+            $this->components->info('No guide is enabled in api-toolkit.openapi.generated_guides.');
+
+            return self::SUCCESS;
+        }
+
+        $directory = rtrim($docs->root(), '/') . '/';
+        $files     = [];
+
+        foreach ($guides as $guide) {
+            $files += match ($guide) {
+                GeneratedGuide::ERROR_CATALOGUE => [$directory . $guide->file() => $errors->generate($catalogue->getErrorCatalogue())],
+                GeneratedGuide::ENUM_REFERENCE  => $this->enumReferences($docs, $enums, $collector),
+                GeneratedGuide::QUERY_SURFACE   => $this->surfaceReferences($docs, $catalogue, $surface, $surfaces),
+            };
+        }
 
         $writer->write($files);
 
@@ -97,7 +101,7 @@ final class GenerateDocsCommand extends Command
         $references = [];
 
         foreach ($collector->collect() as $audience => $carried) {
-            $references[$docs->audienceRoot($audience) . '/' . self::ENUM_FILE] = $enums->generate($carried);
+            $references[$docs->audienceRoot($audience) . '/' . GeneratedGuide::ENUM_REFERENCE->file()] = $enums->generate($carried);
         }
 
         return $references;
@@ -119,7 +123,7 @@ final class GenerateDocsCommand extends Command
         $references = [];
 
         foreach ($surfaces->collect() as $audience => $reached) {
-            $references[$docs->audienceRoot($audience) . '/' . self::SURFACE_FILE] = $surface->generate($reached, $limits, $bounds);
+            $references[$docs->audienceRoot($audience) . '/' . GeneratedGuide::QUERY_SURFACE->file()] = $surface->generate($reached, $limits, $bounds);
         }
 
         return $references;

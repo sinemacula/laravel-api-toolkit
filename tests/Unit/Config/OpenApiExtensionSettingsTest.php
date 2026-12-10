@@ -9,8 +9,12 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Enums\AudiencePosture;
+use SineMacula\ApiToolkit\Enums\ErrorCode;
+use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
 use Tests\Concerns\ReadsSettings;
+use Tests\Fixtures\Enums\AppErrorCode;
 use Tests\Fixtures\Enums\SerialisedStatus;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\TestCase;
 
 /**
@@ -199,6 +203,53 @@ final class OpenApiExtensionSettingsTest extends TestCase
         Config::set('api-toolkit.openapi.tag_extensions', $extensions);
 
         $this->assertRefused(OpenApiExtensionSettings::tagExtensions(...), $message);
+    }
+
+    /**
+     * Test that the error code groups map error-code enums to configured
+     * groups, a numeric group named as a string however it is written.
+     *
+     * @return void
+     */
+    public function testErrorCodeGroupsMapErrorCodeEnumsToConfiguredGroups(): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders'], 2024 => ['Reports']]);
+        Config::set('api-toolkit.openapi.error_code_groups', [ErrorCode::class => 2024, AppErrorCode::class => 'Billing']);
+
+        self::assertSame([ErrorCode::class => '2024', AppErrorCode::class => 'Billing'], OpenApiExtensionSettings::errorCodeGroups());
+    }
+
+    /**
+     * Provide malformed error code groups, with the message each fails with.
+     *
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function malformedErrorCodeGroupProvider(): iterable
+    {
+        $keys  = 'The api-toolkit.openapi.error_code_groups setting must be a map keyed by enums implementing SineMacula\ApiToolkit\Contracts\ErrorCodeInterface; [%s] given.';
+        $group = 'The api-toolkit.openapi.error_code_groups.%s setting must be a group in api-toolkit.openapi.tag_groups; [%s] given.';
+
+        yield 'a list' => [['Billing'], sprintf($keys, '0')];
+        yield 'a class that is not an enum' => [[ErrorDescriptor::class => 'Billing'], sprintf($keys, '\'' . ErrorDescriptor::class . '\'')];
+        yield 'an enum of no error code' => [[UserStatus::class => 'Billing'], sprintf($keys, '\'' . UserStatus::class . '\'')];
+        yield 'an unconfigured group' => [[AppErrorCode::class => 'Shipping'], sprintf($group, AppErrorCode::class, '\'Shipping\'')];
+        yield 'a group that is not a name' => [[AppErrorCode::class => ['Billing']], sprintf($group, AppErrorCode::class, 'array')];
+    }
+
+    /**
+     * Test that malformed error code groups are refused, naming the key.
+     *
+     * @param  mixed  $groups
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('malformedErrorCodeGroupProvider')]
+    public function testErrorCodeGroupsRefuseMalformedEntries(mixed $groups, string $message): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.error_code_groups', $groups);
+
+        $this->assertRefused(OpenApiExtensionSettings::errorCodeGroups(...), $message);
     }
 
     /**

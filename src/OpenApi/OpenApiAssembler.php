@@ -18,6 +18,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
+use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\SchemaDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagGroupList;
@@ -82,6 +83,7 @@ final readonly class OpenApiAssembler
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions  $descriptions
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\TagList  $tags
      * @param  \SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder  $filterBuilder
+     * @param  \SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList  $errorCodes
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit  $exampleFiles
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\SchemaDescriptions  $schemaDescriptions
      */
@@ -131,6 +133,9 @@ final readonly class OpenApiAssembler
 
         /** The builder of each resource's filter document schema. */
         private FilterSchemaBuilder $filterBuilder,
+
+        /** The builder of the x-error-codes extension. */
+        private ErrorCodeList $errorCodes,
 
         /** The audit of the declared response example files. */
         private ExampleFileAudit $exampleFiles = new ExampleFileAudit,
@@ -209,6 +214,9 @@ final readonly class OpenApiAssembler
             $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
+
+        unset($document['x-error-codes']);
+        $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
 
         $document['paths'] = self::orderPaths($document['paths']);
 

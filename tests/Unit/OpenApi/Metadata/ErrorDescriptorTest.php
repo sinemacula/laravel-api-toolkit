@@ -75,4 +75,18 @@ final class ErrorDescriptorTest extends TestCase
         self::assertNull($descriptor->title);
         self::assertSame(10113, $descriptor->code);
     }
+
+    /**
+     * Test that the name is the title, else one derived from the code.
+     *
+     * @return void
+     */
+    public function testNameIsTheTitleElseDerivedFromTheCode(): void
+    {
+        $titled   = new ErrorDescriptor(code: 10103, httpStatus: 404, title: 'Not Found', detail: 'Missing');
+        $untitled = new ErrorDescriptor(code: 10113, httpStatus: 500, title: null, detail: 'Failed');
+
+        self::assertSame('Not Found', $titled->name());
+        self::assertSame('Error 10113', $untitled->name());
+    }
 }
