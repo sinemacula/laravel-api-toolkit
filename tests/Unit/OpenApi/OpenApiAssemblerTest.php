@@ -745,6 +745,8 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($codes);
         self::assertIsArray($components);
+        self::assertIsArray($components['schemas']);
+        self::assertIsArray($components['examples']);
         self::assertSame('x-error-codes', array_key_last($document));
         self::assertSame([10001, 10102, 10103, 10104, 10106, 10108, 10200], array_column($codes, 'code'));
         self::assertSame(['Error10001', 'Error10102', 'Error10103', 'Error10106', 'Error10108'], array_values(preg_grep('/^Error\d+$/', array_keys($components['schemas'])) ?: []));

@@ -45,16 +45,16 @@ final class GlobalErrorResolverTest extends TestCase
     /**
      * Provide global stacks, with the maintenance refusal each gives.
      *
-     * @return iterable<string, array{list<string>, class-string|null}>
+     * @return iterable<string, array{list<string>, list<class-string>}>
      */
     public static function stackProvider(): iterable
     {
-        yield 'the toolkit middleware' => [[HandleCors::class, PreventRequestsDuringMaintenance::class, ValidatePostSize::class], MaintenanceModeException::class];
-        yield 'Laravel middleware' => [[HandleCors::class, FrameworkMaintenance::class], ServiceUnavailableException::class];
-        yield 'a subclass of Laravel middleware' => [[PreventRequestsDuringUpgrade::class], ServiceUnavailableException::class];
-        yield 'the toolkit middleware first' => [[PreventRequestsDuringMaintenance::class, FrameworkMaintenance::class], MaintenanceModeException::class];
-        yield 'Laravel middleware first' => [[FrameworkMaintenance::class, PreventRequestsDuringMaintenance::class], ServiceUnavailableException::class];
-        yield 'no maintenance middleware' => [[HandleCors::class, ValidatePostSize::class], null];
+        yield 'the toolkit middleware' => [[HandleCors::class, PreventRequestsDuringMaintenance::class, ValidatePostSize::class], [MaintenanceModeException::class]];
+        yield 'Laravel middleware' => [[HandleCors::class, FrameworkMaintenance::class], [ServiceUnavailableException::class]];
+        yield 'a subclass of Laravel middleware' => [[PreventRequestsDuringUpgrade::class], [ServiceUnavailableException::class]];
+        yield 'the toolkit middleware first' => [[PreventRequestsDuringMaintenance::class, FrameworkMaintenance::class], [MaintenanceModeException::class]];
+        yield 'Laravel middleware first' => [[FrameworkMaintenance::class, PreventRequestsDuringMaintenance::class], [ServiceUnavailableException::class]];
+        yield 'no maintenance middleware' => [[HandleCors::class, ValidatePostSize::class], []];
     }
 
     /**
@@ -62,16 +62,13 @@ final class GlobalErrorResolverTest extends TestCase
      * maintenance middleware in the global stack, as the handler renders it.
      *
      * @param  list<string>  $stack
-     * @param  class-string|null  $maintenance
+     * @param  list<class-string>  $maintenance
      * @return void
      */
     #[DataProvider('stackProvider')]
-    public function testListsTheRoutersRefusalsAndTheMaintenanceRefusal(array $stack, ?string $maintenance): void
+    public function testListsTheRoutersRefusalsAndTheMaintenanceRefusal(array $stack, array $maintenance): void
     {
-        self::assertSame(
-            array_values(array_filter([NotFoundException::class, NotAllowedException::class, $maintenance])),
-            $this->resolver($stack)->exceptions(),
-        );
+        self::assertSame([NotFoundException::class, NotAllowedException::class, ...$maintenance], $this->resolver($stack)->exceptions());
     }
 
     /**
@@ -84,9 +81,21 @@ final class GlobalErrorResolverTest extends TestCase
     {
         yield 'route not found' => [NotFoundHttpException::class, [], [ConflictException::class, NotAllowedException::class]];
         yield 'method not allowed' => [MethodNotAllowedHttpException::class, [], [NotFoundException::class, ConflictException::class]];
-        yield 'a 503 under Laravel middleware' => [ServiceUnavailableHttpException::class, [FrameworkMaintenance::class], [NotFoundException::class, NotAllowedException::class, ConflictException::class]];
-        yield 'an HTTP exception under Laravel middleware' => [SymfonyHttpException::class, [FrameworkMaintenance::class], [NotFoundException::class, NotAllowedException::class, ConflictException::class]];
-        yield 'an HTTP exception under the toolkit middleware' => [SymfonyHttpException::class, [PreventRequestsDuringMaintenance::class], [NotFoundException::class, NotAllowedException::class, MaintenanceModeException::class]];
+        yield 'a 503 under Laravel middleware' => [
+            ServiceUnavailableHttpException::class,
+            [FrameworkMaintenance::class],
+            [NotFoundException::class, NotAllowedException::class, ConflictException::class],
+        ];
+        yield 'an HTTP exception under Laravel middleware' => [
+            SymfonyHttpException::class,
+            [FrameworkMaintenance::class],
+            [NotFoundException::class, NotAllowedException::class, ConflictException::class],
+        ];
+        yield 'an HTTP exception under the toolkit middleware' => [
+            SymfonyHttpException::class,
+            [PreventRequestsDuringMaintenance::class],
+            [NotFoundException::class, NotAllowedException::class, MaintenanceModeException::class],
+        ];
     }
 
     /**

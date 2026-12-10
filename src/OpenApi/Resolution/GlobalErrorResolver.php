@@ -51,11 +51,10 @@ final readonly class GlobalErrorResolver
      */
     public function exceptions(): array
     {
-        return [
-            $this->map->targetFor(NotFoundHttpException::class),
-            $this->map->targetFor(MethodNotAllowedHttpException::class),
-            ...array_filter([$this->maintenanceException()]),
-        ];
+        $router      = [$this->map->targetFor(NotFoundHttpException::class), $this->map->targetFor(MethodNotAllowedHttpException::class)];
+        $maintenance = $this->maintenanceException();
+
+        return $maintenance === null ? $router : [...$router, $maintenance];
     }
 
     /**
@@ -74,7 +73,7 @@ final readonly class GlobalErrorResolver
                 return MaintenanceModeException::class;
             }
 
-            if (is_string($entry) && is_a($entry, FrameworkMaintenance::class, true)) {
+            if (is_a($entry, FrameworkMaintenance::class, true)) {
                 return $this->frameworkMaintenanceException();
             }
         }
