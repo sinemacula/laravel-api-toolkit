@@ -91,6 +91,7 @@ final class ExamplePagerTest extends TestCase
         $listed = [...$single, 'meta' => ['continue' => true]];
         $data   = static fn (array $schema): array => [...$page, 'properties' => [...$fields, 'data' => ['type' => 'array', ...$schema]]];
         $node   = ['$ref' => '#/components/schemas/Node'];
+        $fixed  = ['$ref' => '#/components/schemas/Fixed'];
 
         self::assertSame(['default' => ['value' => $single]], $this->decoded($this->page($page, ExampleScope::REQUEST)));
         self::assertSame(['default' => ['value' => $listed]], $this->decoded($this->page([...$page, 'examples' => [$listed]])));
@@ -98,7 +99,7 @@ final class ExamplePagerTest extends TestCase
         self::assertSame(['default' => ['value' => [...$single, 'data' => ['string']]]], $this->decoded($this->page($data([]))));
         self::assertSame(['default' => ['value' => [...$single, 'data' => []]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Code']]))));
         self::assertSame(['default' => ['value' => [...$single, 'data' => []]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Pointer']]))));
-        self::assertSame(['default' => ['value' => [...$single, 'data' => [['id' => 42]]]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Fixed']]))));
+        self::assertSame(['default' => ['value' => [...$single, 'data' => [['id' => 42]]]]], $this->decoded($this->page($data(['items' => $fixed]))));
     }
 
     /**
