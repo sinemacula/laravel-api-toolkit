@@ -376,6 +376,18 @@ final class OpenApiFieldSchemaTest extends TestCase
     }
 
     /**
+     * Test that dropping null drops a null example, keeping the others in
+     * order, and leaves no examples when only null was declared.
+     *
+     * @return void
+     */
+    public function testWithoutNullDropsNullExamples(): void
+    {
+        self::assertSame(['a', 'b'], (new OpenApiFieldSchema(type: 'string', nullable: true, examples: ['a', null, 'b']))->withoutNull()->examples);
+        self::assertNull((new OpenApiFieldSchema(type: 'string', nullable: true, examples: [null]))->withoutNull()->examples);
+    }
+
+    /**
      * Test that a nullable reference becomes a bare reference.
      *
      * @return void

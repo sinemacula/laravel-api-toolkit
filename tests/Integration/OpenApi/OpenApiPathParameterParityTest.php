@@ -7,6 +7,7 @@ namespace Tests\Integration\OpenApi;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -18,7 +19,11 @@ use SineMacula\ApiToolkit\OpenApi\Schema\RoutePatternTranslator;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Fixtures\Enums\DocumentFormat;
 use Tests\Fixtures\Models\Ticket;
+use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Models\Voucher;
 use Tests\Fixtures\OpenApi\PathBindingController;
+use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\Resources\ExampledUserResource;
 use Tests\TestCase;
 
 /**
@@ -37,6 +42,19 @@ use Tests\TestCase;
 final class OpenApiPathParameterParityTest extends TestCase
 {
     use ValidatesOpenApiDocuments;
+
+    /** The paths whose example reaches the action, leaving out a key cast to a pure enum, which exports a plain string */
+    private const array EXAMPLED_PATHS = [
+        '/uuids/{value}',
+        '/numbers/{value}',
+        '/states/{value}',
+        '/codes/{value}',
+        '/ulids/{value}',
+        '/statuses/{status}',
+        '/tickets/{ticket}',
+        '/vouchers/{voucher}',
+        '/users/{user}',
+    ];
 
     /**
      * Set up each test.
@@ -58,6 +76,9 @@ final class OpenApiPathParameterParityTest extends TestCase
             $router->get('statuses/{status}', [PathBindingController::class, 'status']);
             $router->get('tickets/{ticket}', [PathBindingController::class, 'ticket']);
             $router->get('formats/{ticket:format}', [PathBindingController::class, 'ticket']);
+            $router->get('ulids/{value}', [PathBindingController::class, 'value'])->whereUlid('value');
+            $router->get('vouchers/{voucher}', [PathBindingController::class, 'voucher']);
+            $router->get('users/{user}', [PathBindingController::class, 'user']);
         });
     }
 
@@ -139,6 +160,46 @@ final class OpenApiPathParameterParityTest extends TestCase
     }
 
     /**
+     * Test that every operation's URL built from its path parameter examples
+     * reaches its action once a record is seeded under each bound model's
+     * example key.
+     *
+     * @return void
+     */
+    public function testExampleUrlsReachTheirAction(): void
+    {
+        $paths = $this->export()['paths'];
+
+        Ticket::query()->forceCreate(['id' => $this->exampleOf($paths, '/tickets/{ticket}'), 'code' => 'A1']);
+        Voucher::query()->forceCreate(['id' => $this->exampleOf($paths, '/vouchers/{voucher}')]);
+        User::query()->forceCreate(['id' => $this->exampleOf($paths, '/users/{user}'), 'name' => 'Ada', 'email' => 'ada@example.com']);
+
+        foreach (self::EXAMPLED_PATHS as $path) {
+            $this->get($this->uri($path, (string) $this->exampleOf($paths, $path)))->assertOk();
+        }
+    }
+
+    /**
+     * Test that a model-bound parameter takes the example its key field
+     * declares, the key the resource's own example holds.
+     *
+     * @return void
+     */
+    public function testKeyFieldExampleIsThePathExample(): void
+    {
+        assert($this->app !== null);
+
+        Config::set('api-toolkit.resources.resource_map', [User::class => ExampledUserResource::class]);
+
+        $this->app->make(Router::class)->get('users', [PathFixtureController::class, 'index']);
+
+        $document = $this->export();
+
+        self::assertSame(42, $this->exampleOf($document['paths'], '/users/{user}'));
+        self::assertSame(42, $document['components']['schemas']['ExampledUser']['examples'][0]->id);
+    }
+
+    /**
      * Define the database migrations, adding the tickets table.
      *
      * @return void
@@ -156,6 +217,36 @@ final class OpenApiPathParameterParityTest extends TestCase
             $table->string('format')->nullable();
             $table->timestamps();
         });
+
+        Schema::dropIfExists('vouchers');
+        Schema::create('vouchers', static function (Blueprint $table): void {
+            $table->ulid('id')->primary();
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Export the document.
+     *
+     * @return array<string, mixed>
+     */
+    private function export(): array
+    {
+        assert($this->app !== null);
+
+        return $this->app->make(ExportOpenApiComponents::class)->export()->document;
+    }
+
+    /**
+     * Read the example of the one path parameter of a path's read operation.
+     *
+     * @param  array<string, mixed>  $paths
+     * @param  string  $path
+     * @return mixed
+     */
+    private function exampleOf(array $paths, string $path): mixed
+    {
+        return $paths[$path]['get']['parameters'][0]['example'];
     }
 
     /**
@@ -171,9 +262,7 @@ final class OpenApiPathParameterParityTest extends TestCase
     {
         assert($this->app !== null);
 
-        /** @var \SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents $exporter */
-        $exporter = $this->app->make(ExportOpenApiComponents::class);
-        $document = $exporter->export()->document;
+        $document = $this->export();
 
         /** @var array{schema: array<string, mixed>} $parameter */
         $parameter = $document['paths'][$path]['get']['parameters'][0];

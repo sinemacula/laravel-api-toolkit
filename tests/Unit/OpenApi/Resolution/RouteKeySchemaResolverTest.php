@@ -27,6 +27,7 @@ use Tests\Fixtures\Models\Shipment;
 use Tests\Fixtures\Models\Ticket;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Models\Voucher;
+use Tests\Fixtures\Resources\KeyExampleTicketResource;
 use Tests\Fixtures\Resources\TicketResource;
 
 /**
@@ -240,6 +241,57 @@ final class RouteKeySchemaResolverTest extends TestCase
         ], [Ticket::class => TicketResource::class]);
 
         self::assertSame(['type' => 'integer'], $resolver->resolve(Ticket::class, 'reference', false));
+    }
+
+    /**
+     * Test that a key field only annotating its column lays its description
+     * and examples over the key's schema, whatever types it, leaving out a null
+     * example.
+     *
+     * @return void
+     */
+    public function testKeyFieldAnnotationsLayOverTheKeySchema(): void
+    {
+        $resolver = $this->resolver([
+            'serial' => new ColumnDefinition(name: 'serial', typeName: 'bigint', nullable: true),
+        ], [Ticket::class => KeyExampleTicketResource::class]);
+
+        self::assertSame(
+            ['type' => 'string', 'format' => 'uuid', 'examples' => ['0b5c7a3e-9f1d-4c2b-8e6a-1d2f3a4b5c6d'], 'description' => 'The ticket key.'],
+            $resolver->resolve(Ticket::class, null, false),
+        );
+        self::assertSame(['type' => 'integer', 'examples' => [1042]], $resolver->resolve(Ticket::class, 'serial', false));
+        self::assertSame(['$ref' => '#/components/schemas/TicketPriority', 'examples' => ['high']], $resolver->resolve(Ticket::class, 'priority', false));
+    }
+
+    /**
+     * Test that a key field declaring a nullable shape keeps it without null,
+     * nor a null example.
+     *
+     * @return void
+     */
+    public function testDeclaredNullableKeyShapeDropsItsNullExample(): void
+    {
+        $resolver = $this->resolver([], [Ticket::class => KeyExampleTicketResource::class]);
+
+        self::assertSame(['type' => 'string', 'examples' => ['A1']], $resolver->resolve(Ticket::class, 'code', false));
+    }
+
+    /**
+     * Test that a key field not emitting its column lays nothing over the key's
+     * schema.
+     *
+     * @return void
+     */
+    public function testKeyFieldNotEmittingItsColumnLaysNothing(): void
+    {
+        $resolver = $this->resolver([
+            'reference' => new ColumnDefinition(name: 'reference', typeName: 'bigint', nullable: false),
+            'label'     => new ColumnDefinition(name: 'label', typeName: 'varchar', nullable: false),
+        ], [Ticket::class => KeyExampleTicketResource::class]);
+
+        self::assertSame(['type' => 'integer'], $resolver->resolve(Ticket::class, 'reference', false));
+        self::assertSame(['type' => 'string'], $resolver->resolve(Ticket::class, 'label', false));
     }
 
     /**

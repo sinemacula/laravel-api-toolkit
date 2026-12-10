@@ -68,6 +68,7 @@ final readonly class RoutePatternTranslator
         return match (true) {
             $pattern === ''             => null,
             $pattern === $this->uuid    => $this->uuidSchema(),
+            $pattern === $this->ulid    => $this->ulidSchema(),
             $pattern === $this->number  => ['type' => 'integer', 'minimum' => 0],
             $literals !== null          => ['type' => 'string', 'enum' => $literals],
             $this->isPortable($pattern) => $this->patternSchema($pattern),
@@ -106,7 +107,7 @@ final readonly class RoutePatternTranslator
      */
     public function ulidSchema(): array
     {
-        return $this->patternSchema($this->ulid);
+        return ['type' => 'string', 'format' => 'ulid'] + $this->patternSchema($this->ulid);
     }
 
     /**

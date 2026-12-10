@@ -75,17 +75,20 @@ final readonly class OpenApiFieldSchema
     }
 
     /**
-     * Return a copy of this schema that does not admit null.
+     * Return a copy of this schema that does not admit null, nor show it as an
+     * example.
      *
      * @return self
      */
     public function withoutNull(): self
     {
+        $examples = array_values(array_filter($this->examples ?? [], static fn (mixed $example): bool => $example !== null));
+
         return new self(
             type        : $this->type,
             format      : $this->format,
             enum        : $this->enum,
-            examples    : $this->examples,
+            examples    : $examples === [] ? null : $examples,
             description : $this->description,
             undocumented: $this->undocumented,
             ref         : $this->ref,

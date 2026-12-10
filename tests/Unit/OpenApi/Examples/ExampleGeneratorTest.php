@@ -857,6 +857,57 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Provide parameter schemas, the components they reference and the value
+     * each generates.
+     *
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>, mixed}>
+     */
+    public static function parameterProvider(): iterable
+    {
+        yield 'listed example before the enum' => [['type' => 'string', 'enum' => ['draft', 'published'], 'examples' => ['published']], [], 'published'];
+        yield 'enum reference' => [['$ref' => self::NODE], ['Node' => ['type' => 'string', 'enum' => ['low', 'high']]], 'low'];
+        yield 'uuid' => [['type' => 'string', 'format' => 'uuid'], [], '123e4567-e89b-42d3-a456-426614174000'];
+        yield 'ulid' => [['type' => 'string', 'format' => 'ulid', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$'], [], '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
+        yield 'non-negative integer' => [['type' => 'integer', 'minimum' => 0], [], 1];
+        yield 'string' => [['type' => 'string'], [], 'string'];
+        yield 'unsatisfiable pattern' => [['type' => 'string', 'pattern' => '^[A-Z]{3}$'], [], new MissingValue(self::BODY)];
+        yield 'unknown format with a pattern' => [['type' => 'string', 'format' => 'duration', 'pattern' => '^P'], [], new MissingValue(self::BODY)];
+    }
+
+    /**
+     * Test that a parameter takes the first value its schema yields, else
+     * reports its schema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  array<string, mixed>  $components
+     * @param  mixed  $expected
+     * @return void
+     */
+    #[DataProvider('parameterProvider')]
+    public function testParameterTakesItsSchemasFirstValue(array $schema, array $components, mixed $expected): void
+    {
+        self::assertEquals($expected, $this->generator($schema, $components)->parameter(self::BODY));
+    }
+
+    /**
+     * Test that a parameter is generated as a request sends it, not held to
+     * the shape a body generated before it last held.
+     *
+     * @return void
+     */
+    public function testParameterIsGeneratedFreshAfterABody(): void
+    {
+        $node      = ['type' => 'object', 'properties' => ['kind' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]], 'note' => ['type' => 'string']], 'required' => ['kind']];
+        $generator = $this->generator(['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE]], 'required' => ['data']], ['Node' => $node]);
+
+        self::assertSame(
+            ['Alternative 1' => ['data' => ['kind' => 'a']], 'Alternative 2' => ['data' => ['kind' => 'b']]],
+            $this->decoded($generator->generate(self::BODY, ExampleScope::RESPONSE)),
+        );
+        self::assertSame(['kind' => 'a', 'note' => 'string'], $this->decoded($generator->parameter(self::NODE_POINTER)));
+    }
+
+    /**
      * Build a condition on the method field holding a value.
      *
      * @param  string  $method

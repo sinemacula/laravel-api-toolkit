@@ -34,7 +34,7 @@ final class ExampledUserResource extends ApiResource
     public static function schema(): array
     {
         return Field::set(
-            Field::scalar('id'),
+            Field::scalar('id')->openapi()->example(42)->end(),
             Field::scalar('name')->openapi()->example('Ada Lovelace')->end(),
             Field::timestamp('created_at')->openapi()->example('2025-01-01T00:00:00Z')->end(),
             Field::compute('initials', static fn ($resource): string => 'AL')->openapi()->example('AL')->end(),

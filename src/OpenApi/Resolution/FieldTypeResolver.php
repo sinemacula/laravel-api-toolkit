@@ -105,11 +105,27 @@ final readonly class FieldTypeResolver
      */
     public function resolveColumn(string $column, string $modelClass, ?CompiledFieldDefinition $field = null): OpenApiFieldSchema
     {
-        if ($field?->openApi !== null && !$field->openApi->annotatesOnly() && $this->emitsColumn($field, $column, $modelClass)) {
-            return $field->openApi;
+        $declared = $this->columnDeclaration($column, $modelClass, $field);
+
+        if ($declared !== null && !$declared->annotatesOnly()) {
+            return $declared;
         }
 
         return $this->inferColumn(new $modelClass, $column);
+    }
+
+    /**
+     * Read the declaration of a field that emits the column unchanged, null for
+     * any other field.
+     *
+     * @param  string  $column
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $modelClass
+     * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition|null  $field
+     * @return \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema|null
+     */
+    public function columnDeclaration(string $column, string $modelClass, ?CompiledFieldDefinition $field): ?OpenApiFieldSchema
+    {
+        return $field?->openApi !== null && $this->emitsColumn($field, $column, $modelClass) ? $field->openApi : null;
     }
 
     /**

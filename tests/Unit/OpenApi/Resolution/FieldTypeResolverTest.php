@@ -774,6 +774,49 @@ final class FieldTypeResolverTest extends TestCase
     }
 
     /**
+     * Test that a column's declaration is the one a field emitting the column
+     * unchanged declares, a guarded or only annotating one included.
+     *
+     * @return void
+     */
+    public function testColumnDeclarationIsThatOfAFieldEmittingTheColumn(): void
+    {
+        $declared   = new OpenApiFieldSchema(type: 'string', format: 'email');
+        $annotation = new OpenApiFieldSchema(examples: ['a@example.com']);
+        $resolver   = $this->makeResolver([]);
+
+        self::assertSame($declared, $resolver->columnDeclaration('email', User::class, $this->field(openApi: $declared)));
+        self::assertSame($declared, $resolver->columnDeclaration('email', User::class, $this->field(guards: [static fn () => true], openApi: $declared)));
+        self::assertSame($annotation, $resolver->columnDeclaration('email', User::class, $this->field(openApi: $annotation)));
+    }
+
+    /**
+     * Test that a column has no declaration without a field, from a field
+     * declaring none or not emitting the column, or through a model accessor.
+     *
+     * @return void
+     */
+    public function testColumnDeclarationIsNullForAnyOtherField(): void
+    {
+        $declared = new OpenApiFieldSchema(examples: ['a@example.com']);
+        $resolver = $this->makeResolver([]);
+        $fields   = [
+            'none'        => null,
+            'undeclared'  => $this->field(),
+            'accessor'    => $this->field(accessor: 'email', openApi: $declared),
+            'compute'     => $this->field(compute: static fn () => 1, openApi: $declared),
+            'relation'    => $this->field(relation: 'posts', openApi: $declared),
+            'transformer' => $this->field(transformers: [static fn ($resource, $value) => $value], openApi: $declared),
+        ];
+
+        foreach ($fields as $label => $field) {
+            self::assertNull($resolver->columnDeclaration('email', User::class, $field), $label);
+        }
+
+        self::assertNull($resolver->columnDeclaration('full_label', User::class, $this->field(openApi: $declared)));
+    }
+
+    /**
      * Test that an enum-cast column references and registers the enum.
      *
      * @return void

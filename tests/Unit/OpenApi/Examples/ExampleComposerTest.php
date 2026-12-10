@@ -302,4 +302,172 @@ final class ExampleComposerTest extends TestCase
         );
         self::assertSame('[{"kind":"a"}]', json_encode($composition->document['components']['schemas']['Node']['examples'], JSON_THROW_ON_ERROR));
     }
+
+    /**
+     * Test that every path parameter without an example gets the one its
+     * schema yields, after any body, while a path parameter carrying one and
+     * every query or header parameter keep theirs.
+     *
+     * @return void
+     */
+    public function testPathParametersGetAnExample(): void
+    {
+        $declared = ['name' => 'version', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 3];
+        $listed   = ['name' => 'format', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['pdf' => ['value' => 'pdf']]];
+        $query    = ['name' => 'include', 'in' => 'query', 'schema' => ['type' => 'string']];
+        $header   = ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string']];
+
+        $composition = (new ExampleComposer)->compose(['paths' => ['/documents/{document}/{page}/{version}/{format}' => ['put' => [
+            'parameters' => [
+                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']],
+                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0]],
+                $declared,
+                $listed,
+                $query,
+                $header,
+            ],
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'boolean']]]],
+        ]]]], 'public');
+
+        $operation = $composition->document['paths']['/documents/{document}/{page}/{version}/{format}']['put'];
+
+        self::assertSame(
+            [
+                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => '123e4567-e89b-42d3-a456-426614174000'],
+                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0], 'example' => 1],
+                $declared,
+                $listed,
+                $query,
+                $header,
+            ],
+            $operation['parameters'],
+        );
+        self::assertSame(['default' => ['value' => true]], $operation['requestBody']['content']['application/json']['examples']);
+        self::assertSame([], $composition->skipped);
+    }
+
+    /**
+     * Test that a path parameter a path item or the components declare gets
+     * its example where it is declared.
+     *
+     * @return void
+     */
+    public function testSharedPathParametersGetAnExampleWhereDeclared(): void
+    {
+        $parameter = ['name' => 'code', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']];
+
+        $composition = (new ExampleComposer)->compose([
+            'paths'      => ['/codes/{code}' => ['parameters' => [$parameter]]],
+            'components' => ['parameters' => ['Code' => $parameter]],
+        ], 'public');
+
+        self::assertSame(
+            [
+                'paths'      => ['/codes/{code}' => ['parameters' => [[...$parameter, 'example' => 1]]]],
+                'components' => ['parameters' => ['Code' => [...$parameter, 'example' => 1]]],
+            ],
+            $composition->document,
+        );
+    }
+
+    /**
+     * Test that a path parameter the generator finds no value for fails, naming
+     * its pointer and the attribute declaring one.
+     *
+     * @return void
+     */
+    public function testUnsatisfiedPathParameterFails(): void
+    {
+        $this->expectException(ExampleGenerationException::class);
+        $this->expectExceptionMessage(
+            'The exporter could not generate an example for GET /codes/{code} path parameter code in the [public] audience: none of its values satisfies the schema at'
+            . ' #/paths/~1codes~1{code}/get/parameters/0/schema. Declare one with #[PathParameterExample] on the action.',
+        );
+
+        (new ExampleComposer)->compose($this->pathParameterDocument(['type' => 'string', 'pattern' => '^[A-Z]{3}$']), 'public');
+    }
+
+    /**
+     * Test that a path parameter whose schema admits no value fails, naming
+     * that schema rather than a remedy.
+     *
+     * @return void
+     */
+    public function testEmptyEnumPathParameterFailsWithoutTheRemedy(): void
+    {
+        $this->expectException(ExampleGenerationException::class);
+        $this->expectExceptionMessage(
+            'The exporter could not generate an example for GET /codes/{code} path parameter code in the [public] audience: the schema at #/components/schemas/Code admits no value.',
+        );
+
+        (new ExampleComposer)->compose(
+            [...$this->pathParameterDocument(['$ref' => '#/components/schemas/Code']), 'components' => ['schemas' => ['Code' => ['type' => 'string', 'enum' => []]]]],
+            'public',
+        );
+    }
+
+    /**
+     * Test that an undocumented path parameter is reported and left without an
+     * example.
+     *
+     * @return void
+     */
+    public function testUndocumentedPathParameterIsReported(): void
+    {
+        $document    = $this->pathParameterDocument(['x-undocumented' => true]);
+        $composition = (new ExampleComposer)->compose($document, 'public');
+
+        self::assertSame(
+            ['No example for GET /codes/{code} path parameter code in the [public] audience: the value at #/paths/~1codes~1{code}/get/parameters/0/schema is undocumented.'],
+            $composition->skipped,
+        );
+        self::assertSame($document, $composition->document);
+    }
+
+    /**
+     * Test that a generated path parameter example its schema rejects fails, as
+     * an ambiguous union does.
+     *
+     * @return void
+     */
+    public function testGeneratedPathParameterExampleItsSchemaRejectsFails(): void
+    {
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The generated example [0] for GET /codes/{code} path parameter code in the [public] audience does not match its schema',
+        );
+
+        (new ExampleComposer)->compose($this->pathParameterDocument(['oneOf' => [['type' => 'string'], ['type' => 'string', 'minLength' => 1]]]), 'public');
+    }
+
+    /**
+     * Test that a declared path parameter example its schema rejects fails.
+     *
+     * @return void
+     */
+    public function testDeclaredPathParameterExampleItsSchemaRejectsFails(): void
+    {
+        $document = $this->pathParameterDocument(['type' => 'integer']);
+
+        $document['paths']['/codes/{code}']['get']['parameters'][0]['example'] = 'abc';
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The declared example [example] for GET /codes/{code} path parameter code in the [public] audience does not match its schema',
+        );
+
+        (new ExampleComposer)->compose($document, 'public');
+    }
+
+    /**
+     * Build a document whose one operation takes a code path parameter of the
+     * schema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private function pathParameterDocument(array $schema): array
+    {
+        return ['paths' => ['/codes/{code}' => ['get' => ['parameters' => [['name' => 'code', 'in' => 'path', 'required' => true, 'schema' => $schema]]]]]];
+    }
 }

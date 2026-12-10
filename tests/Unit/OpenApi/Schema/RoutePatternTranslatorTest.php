@@ -33,7 +33,7 @@ final class RoutePatternTranslatorTest extends TestCase
         yield 'in' => [static fn (Route $route): Route => $route->whereIn('p', ['draft', 'published']), ['type' => 'string', 'enum' => ['draft', 'published']]];
         yield 'alpha' => [static fn (Route $route): Route => $route->whereAlpha('p'), ['type' => 'string', 'pattern' => '^[a-zA-Z]+$']];
         yield 'alphanumeric' => [static fn (Route $route): Route => $route->whereAlphaNumeric('p'), ['type' => 'string', 'pattern' => '^[a-zA-Z0-9]+$']];
-        yield 'ulid' => [static fn (Route $route): Route => $route->whereUlid('p'), ['type' => 'string', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$']];
+        yield 'ulid' => [static fn (Route $route): Route => $route->whereUlid('p'), ['type' => 'string', 'format' => 'ulid', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$']];
     }
 
     /**
@@ -234,14 +234,15 @@ final class RoutePatternTranslatorTest extends TestCase
     }
 
     /**
-     * Test that the ULID schema anchors the pattern whereUlid applies.
+     * Test that the ULID schema is a ulid anchoring the pattern whereUlid
+     * applies.
      *
      * @return void
      */
-    public function testUlidSchemaAnchorsTheUlidPattern(): void
+    public function testUlidSchemaIsAUlidAnchoringTheUlidPattern(): void
     {
         self::assertSame(
-            ['type' => 'string', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$'],
+            ['type' => 'string', 'format' => 'ulid', 'pattern' => '^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$'],
             (new RoutePatternTranslator)->ulidSchema(),
         );
     }

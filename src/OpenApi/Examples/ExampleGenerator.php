@@ -112,6 +112,21 @@ final class ExampleGenerator
     }
 
     /**
+     * Generate the example of the parameter schema at a JSON pointer: the value
+     * a request sends.
+     *
+     * @param  string  $pointer
+     * @return mixed
+     */
+    public function parameter(string $pointer): mixed
+    {
+        $this->scope = ExampleScope::REQUEST;
+        $this->held  = null;
+
+        return $this->value($pointer, []);
+    }
+
+    /**
      * Take the first candidate the node accepts, else fall back.
      *
      * @param  string  $pointer

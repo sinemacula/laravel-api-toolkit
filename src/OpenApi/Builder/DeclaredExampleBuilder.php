@@ -14,8 +14,9 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 
 /**
  * Attaches the examples an action declares to its operation: request examples
- * to its request body, response examples to its success body, and each error
- * example in place of its code's shared one.
+ * to its request body, response examples to its success body, each error
+ * example in place of its code's shared one, and each path parameter example
+ * to its parameter.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -46,6 +47,9 @@ final readonly class DeclaredExampleBuilder
 
     /** The message for an error example file rendering another error */
     private const string MISMATCHED_ERROR_MESSAGE = 'The error example [%s] on %s::%s must carry status %d and error code %d, as declared.';
+
+    /** The message for a path parameter example naming no parameter of the route's path */
+    private const string UNKNOWN_PARAMETER_MESSAGE = 'The path parameter example [%s] on %s::%s cannot be declared: its route has no such path parameter.';
 
     /**
      * Constructor.
@@ -86,8 +90,9 @@ final readonly class DeclaredExampleBuilder
     {
         $operation = $this->withRequestExamples($operation, $route, $verb, $audience);
         $operation = $this->withResponseExamples($operation, $route->controllerClass, $route->action, $audience);
+        $operation = $this->withErrorExamples($operation, $route->controllerClass, $route->action, $audience);
 
-        return $this->withErrorExamples($operation, $route->controllerClass, $route->action, $audience);
+        return $this->withPathParameterExamples($operation, $route);
     }
 
     /**
@@ -234,6 +239,38 @@ final readonly class DeclaredExampleBuilder
             }
 
             $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$name] = ['summary' => $this->errorExamples->summary($code), 'value' => $value];
+        }
+
+        return $operation;
+    }
+
+    /**
+     * Attach the declared path parameter examples to the operation's path
+     * parameters; a form omitting an optional parameter has none to carry it.
+     *
+     * @param  array<string, mixed>  $operation
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
+     * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     */
+    private function withPathParameterExamples(array $operation, DocumentedRoute $route): array
+    {
+        $examples = $this->declarations->pathParameters($route->controllerClass, $route->action);
+        $names    = $route->route->toSymfonyRoute()->compile()->getPathVariables();
+        $unknown  = array_values(array_diff(array_keys($examples), $names));
+
+        if ($unknown !== []) {
+            throw new ExampleDeclarationException(sprintf(self::UNKNOWN_PARAMETER_MESSAGE, $unknown[0], $route->controllerClass, $route->action));
+        }
+
+        /** @var array<int, array<string, mixed>> $parameters */
+        $parameters = $operation['parameters'] ?? [];
+
+        foreach ($parameters as $index => $parameter) {
+            if (($parameter['in'] ?? null) === 'path' && array_key_exists($parameter['name'], $examples)) {
+                $operation['parameters'][$index]['example'] = $examples[$parameter['name']];
+            }
         }
 
         return $operation;
