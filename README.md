@@ -1674,7 +1674,8 @@ version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and `
 newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the
 audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
 `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
-naming only a misspelt endpoint concerns no audience.
+naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
+these refusals, replacing any a hook writes, so a response a hook removes takes its code with it.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -1855,6 +1856,27 @@ a string-backed enum bound to a route parameter, becomes one named component lis
 backing values of a backed enum, or the wire names of a pure enum's cases. Fields reference the component, except a
 field narrowed by `only()` or `except()`, which lists its accepted values inline (an empty list when it accepts none).
 
+The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
+`#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
+adds the case's entry to `x-enumDescriptions`, which maps each described value to its Markdown description for
+documentation renderers to table beside the values. Neither attribute accepts a blank string. Here the component is
+titled `Second factor` and describes `sms` alone:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\Description;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Title;
+
+#[Title('Second factor')]
+#[Description('How a user proves they own the account when signing in.')]
+enum VerificationMethod: string
+{
+    #[Description('A one-time code sent by **text message**.')]
+    case SMS = 'sms';
+
+    case EMAIL = 'email';
+}
+```
+
 A request field's presence rules shape its object's schema:
 
 - A `confirmed` field documents its confirmation field (`<field>_confirmation`, or the one `confirmed:` names), required
@@ -1991,15 +2013,21 @@ public function export(): JsonResponse {}
 `api-toolkit:docs:generate` writes the generated reference sections into the Markdown docs directory
 (`api-toolkit.openapi.docs_path`) that is assembled into the document's description: the error catalogue, the enum
 reference, and the query surface reference, which tables each resource's queryable columns alongside the request
-bounds, and names the resource governing each traversable relation. The surface reference is written per audience,
-under `audiences/<audience>/`, so it only reaches documents that already carry the resource's schema, and the
-resources their filters reach through a relation that is not a `MorphTo`:
+bounds, and names the resource governing each traversable relation. The enum and surface references are written per
+audience, under `audiences/<audience>/`: the enum reference lists the enums the audience's document carries, and the
+surface reference only reaches documents that already carry the resource's schema, and the resources their filters
+reach through a relation that is not a `MorphTo`:
 
 ```bash
 php artisan api-toolkit:docs:generate
 ```
 
 With versioning enabled the guides describe the version a bare export writes, the newest not retired.
+
+`api-toolkit.openapi.generated_guides` lists the guides written: `error_catalogue`, `enum_reference` and
+`query_surface`, all by default. A site rendering `x-error-codes`, the enum schemas and `x-query-surface` itself can
+leave them out. The command never deletes a file, so delete a guide's committed file once it is no longer written, or
+it still joins the description.
 
 #### Examples
 
@@ -2209,14 +2237,46 @@ escaping and empty-file blanking as tag files; the trailing group reads the file
 naming neither a configured group nor the default group fails the export, as does any `tag-groups/` file while no group
 is configured; a file for a group an audience's document does not show is accepted and unused.
 
+#### Error Codes
+
+Every document lists the error codes its operations document as the top-level `x-error-codes` extension, each once and
+ordered by code:
+
+```json
+[
+    {
+        "code": 10106,
+        "name": "Invalid Input",
+        "description": "The information supplied was invalid",
+        "status": 422,
+        "group": "Platform"
+    }
+]
+```
+
+`name` is the code's title, else `Error <code>`; `description` is its catalogue detail and `status` its HTTP status.
+`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group; `ErrorCode::class` stands for the
+toolkit's own codes:
+
+```php
+'error_code_groups' => [
+    ErrorCode::class        => 'Platform',
+    BillingErrorCode::class => 'Billing',
+],
+```
+
+`group` names the mapped group where the document's `x-tagGroups` lists it, and is `null` for a code that is ungrouped
+in that document. A key that is not an enum implementing `ErrorCodeInterface`, or a group not in
+`api-toolkit.openapi.tag_groups`, is refused at boot and on export.
+
 #### Schema Descriptions
 
 A resource's component schema takes its `description` from `<docs_path>/schemas/<Schema>.md`, `<Schema>` being its
 component name: the class basename without `Resource`, or its `#[SchemaName]`. `audiences/<name>/schemas/<Schema>.md`
 replaces it for that audience and an empty file blanks it; filenames are escaped as tag filenames are. The description
-is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. Enum and
-`DefinesSchema` components are not described here; a `DefinesSchema` sets its own `description` in `schema()`. A file
-must name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
+is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. An enum is described
+by `#[Description]` on its class and cases, and a `DefinesSchema` sets its own `description` in `schema()`. A file must
+name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
 unused. Otherwise schema files are checked as operation and tag files are: every export, and
 `api-toolkit:docs:generate`, fails on a file naming no resource schema and on one under the directory of an audience
 that is not configured.

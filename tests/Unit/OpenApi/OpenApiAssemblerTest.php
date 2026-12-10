@@ -30,6 +30,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
+use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
 use SineMacula\ApiToolkit\OpenApi\Docs\TagList;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
@@ -70,6 +71,7 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Concerns\CreatesDocumentTables;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
+use Tests\Fixtures\Enums\DescribedCode;
 use Tests\Fixtures\Enums\SelfDescribingPlan;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Document;
@@ -412,7 +414,27 @@ final class OpenApiAssemblerTest extends TestCase
                 'sort'   => ['key' => 'status', 'indexed' => true],
             ],
         ], $schemas['User']['properties']['status']);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+    }
+
+    /**
+     * Test that an enum's case descriptions keyed by numeric values export as
+     * an object, in a valid document.
+     *
+     * @return void
+     */
+    public function testEnumCaseDescriptionsOfNumericValuesExportAsAnObject(): void
+    {
+        $this->router()->get('codes/{code}', static fn (DescribedCode $code): string => $code->value);
+
+        $document = $this->assemble();
+
+        self::assertStringContainsString(
+            '"DescribedCode":{"title":"Described code","type":"string","enum":["0","1"],"x-enumDescriptions":{"0":"The request was refused.","1":"The request was accepted."}}',
+            (string) json_encode($document['components']['schemas']),
+        );
+
+        $this->assertValidDocument($document);
     }
 
     /**
@@ -704,7 +726,7 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($schemas);
         self::assertStringNotContainsString('UserStatus', (string) json_encode($schemas['AliasedStatusUser']));
         self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $schemas['AliasedStatusUserFilters']['properties']['status']['anyOf'][0]);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
     }
 
     /**
@@ -751,6 +773,141 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($components);
         self::assertArrayNotHasKey('examples', $components);
         self::assertArrayNotHasKey('responses', $components);
+    }
+
+    /**
+     * Test that the document lists, last, each error code its operations
+     * document, as its components hold their envelopes.
+     *
+     * @return void
+     */
+    public function testErrorCodesAreThoseTheOperationsDocument(): void
+    {
+        $this->registerUserRoutes();
+
+        $document = $this->assemble();
+        $codes    = $document['x-error-codes'];
+        $schemas  = $document['components']['schemas'];
+
+        self::assertIsArray($codes);
+        self::assertIsArray($schemas);
+        self::assertSame('x-error-codes', array_key_last($document));
+        self::assertSame([10001, 10102, 10103, 10106, 10108], array_column($codes, 'code'));
+        self::assertSame(
+            array_values(preg_grep('/^Error\d+$/', array_keys($schemas)) ?: []),
+            array_map(static fn (int $code): string => sprintf(ErrorExampleBuilder::NAME_FORMAT, $code), array_column($codes, 'code')),
+        );
+        self::assertSame(
+            ['code' => 10103, 'name' => 'Not Found', 'description' => 'The requested resource could not be found', 'status' => 404, 'group' => null],
+            $codes[2],
+        );
+    }
+
+    /**
+     * Test that a document without operations carries no error codes.
+     *
+     * @return void
+     */
+    public function testDocumentWithoutOperationsCarriesNoErrorCodes(): void
+    {
+        self::assertArrayNotHasKey('x-error-codes', $this->assembleEmptyAudience());
+    }
+
+    /**
+     * Test that a code only another audience's operation documents is left out
+     * of the audience's error codes.
+     *
+     * @return void
+     */
+    public function testErrorCodesLeaveOutThoseOnlyAnotherAudienceDocuments(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
+
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show'])->notDocumentedIn('public'); // @phpstan-ignore method.notFound
+
+        $assembler = $this->makeAssembler();
+        $public    = $assembler->assemble('public')['x-error-codes'];
+        $internal  = $assembler->assemble('internal')['x-error-codes'];
+
+        self::assertIsArray($public);
+        self::assertIsArray($internal);
+        self::assertNotContains(10103, array_column($public, 'code'));
+        self::assertContains(10103, array_column($internal, 'code'));
+    }
+
+    /**
+     * Test that a versioned document's error codes are read once its change
+     * hooks and negotiation have run, so they hold the refusals the version
+     * documents and not a code whose only response a hook removed.
+     *
+     * @return void
+     */
+    public function testVersionedErrorCodesFollowTheHooksAndNegotiation(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('users.index', static function (array $operation): array {
+                unset($operation['responses'][422]);
+
+                return $operation;
+            });
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+
+        $assembler = $this->makeAssembler();
+        $version   = VersioningSettings::registry()->get('2026-01-01');
+        $refusals  = [10202, 10203, 10204];
+        $codes     = static fn (array $document): array => array_column(is_array($document['x-error-codes']) ? $document['x-error-codes'] : [], 'code');
+
+        $refused = $codes($assembler->assemble('public', $version));
+
+        self::assertSame($refusals, array_values(array_intersect($refused, $refusals)));
+        self::assertNotContains(10106, $refused);
+        self::assertContains(10106, $codes($assembler->assemble('public')));
+
+        $this->config()->set('api-toolkit.versioning.fallback', '2026-01-01');
+
+        self::assertSame([10203, 10204], array_values(array_intersect($codes($assembler->assemble('public', $version)), $refusals)));
+    }
+
+    /**
+     * Test that error codes a hook writes are replaced by those the document's
+     * operations document, listed last.
+     *
+     * @return void
+     */
+    public function testHookWrittenErrorCodesAreReplaced(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->replace(['x-error-codes' => [['code' => 1]], ...$document->toArray()]);
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $assembler = $this->makeAssembler();
+        $document  = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        self::assertSame('x-error-codes', array_key_last($document));
+        self::assertSame($assembler->assemble('public')['x-error-codes'], $document['x-error-codes']);
+    }
+
+    /**
+     * Test that a versioned document whose operations negotiate no version
+     * lists no negotiation refusal.
+     *
+     * @return void
+     */
+    public function testVersionedErrorCodesWithoutNegotiationHoldNoRefusal(): void
+    {
+        $this->publishVersions(static function (): void {});
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $codes = $this->makeAssembler()->assemble('public', VersioningSettings::registry()->get('2026-01-01'))['x-error-codes'];
+
+        self::assertIsArray($codes);
+        self::assertSame([], array_intersect(array_column($codes, 'code'), [10202, 10203, 10204]));
     }
 
     /**
@@ -845,7 +1002,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $untagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'x-api-versions'], array_keys($untagged));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'x-api-versions', 'x-error-codes'], array_keys($untagged));
     }
 
     /**
@@ -1329,7 +1486,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame('Lists the users.', $document['paths']['/users']['get']['description']);
         self::assertSame('path-fixture.index', $document['paths']['/users']['get']['operationId']);
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-error-codes'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
     }
 
@@ -1347,7 +1504,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $document = $this->assemble();
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups', 'x-error-codes'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
         self::assertSame([['name' => 'Accounts', 'description' => 'Sign-in and profiles.', 'tags' => ['User']]], $document['x-tagGroups']);
     }
@@ -1366,7 +1523,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $document = $this->assemble();
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-error-codes'], array_keys($document));
         self::assertSame([['name' => 'User', 'x-displayName' => 'People', 'x-meta' => ['schema' => []]]], $document['tags']);
     }
 
@@ -1903,6 +2060,7 @@ final class OpenApiAssemblerTest extends TestCase
                 $enums,
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
+            new ErrorCodeList($catalogue),
         );
     }
 

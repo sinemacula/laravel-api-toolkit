@@ -10,10 +10,12 @@ use Illuminate\Routing\Router;
 use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Console\GenerateDocsCommand;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\Docs\AudienceQuerySurfaceCollector;
 use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use Tests\Fixtures\Enums\SerialisedStatus;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
@@ -67,7 +69,7 @@ final class GenerateDocsCommandTest extends TestCase
 
         $this->docsDir     = sys_get_temp_dir() . '/api-toolkit-docs-' . uniqid('', true);
         $this->errorFile   = $this->docsDir . '/40-error-catalogue.md';
-        $this->enumFile    = $this->docsDir . '/50-enum-reference.md';
+        $this->enumFile    = $this->enumPath('public');
         $this->surfaceFile = $this->surfacePath('public');
 
         $this->getConfig()->set('api-toolkit.openapi.docs_path', $this->docsDir);
@@ -137,6 +139,32 @@ final class GenerateDocsCommandTest extends TestCase
     }
 
     /**
+     * Test that the enum reference is written per audience, holding only the
+     * enums its document references, and none is shared.
+     *
+     * @return void
+     */
+    public function testEnumReferenceIsWrittenPerAudienceAndCarriesOnlyItsEnums(): void
+    {
+        $this->registerTwoAudiences();
+
+        $this->router()->get('serialised/{status}', static fn (SerialisedStatus $status): string => $status->value)->notDocumentedIn('public'); // @phpstan-ignore method.notFound
+
+        $this->runCommand()->assertExitCode(0);
+
+        $public   = (string) file_get_contents($this->enumPath('public'));
+        $internal = (string) file_get_contents($this->enumPath('internal'));
+
+        self::assertStringContainsString("\n### UserStatus\n", $public);
+        self::assertStringNotContainsString('SerialisedStatus', $public);
+
+        self::assertStringContainsString("\n### UserStatus\n", $internal);
+        self::assertStringContainsString("\n### SerialisedStatus\n", $internal);
+
+        self::assertFileDoesNotExist($this->docsDir . '/50-enum-reference.md');
+    }
+
+    /**
      * Test that the query surface reference names the mapped resources, request
      * bounds and over-budget shape.
      *
@@ -188,7 +216,7 @@ final class GenerateDocsCommandTest extends TestCase
     {
         $this->runCommand()
             ->expectsOutputToContain('40-error-catalogue.md')
-            ->expectsOutputToContain('50-enum-reference.md')
+            ->expectsOutputToContain('audiences/public/50-enum-reference.md')
             ->expectsOutputToContain('audiences/public/60-query-surface-reference.md')
             ->assertExitCode(0);
     }
@@ -312,6 +340,85 @@ final class GenerateDocsCommandTest extends TestCase
     }
 
     /**
+     * Test that only the configured guides are written.
+     *
+     * @return void
+     */
+    public function testOnlyTheEnabledGuidesAreWritten(): void
+    {
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue']);
+
+        $this->runCommand()->expectsOutputToContain(sprintf('Wrote %s.', $this->errorFile))->assertExitCode(0);
+
+        self::assertFileDoesNotExist($this->enumFile);
+        self::assertFileDoesNotExist($this->surfaceFile);
+
+        $this->removeDirectory($this->docsDir);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['query_surface']);
+
+        $this->runCommand()->assertExitCode(0);
+
+        self::assertFileDoesNotExist($this->errorFile);
+        self::assertFileDoesNotExist($this->enumFile);
+        self::assertFileExists($this->surfaceFile);
+    }
+
+    /**
+     * Test that with no guide enabled nothing is written and the command says
+     * so.
+     *
+     * @return void
+     */
+    public function testNoEnabledGuideWritesNothing(): void
+    {
+        $writer = new class implements DocumentWriter {
+            /** @var list<array<string, string>> The batches written. */
+            public array $writes = [];
+
+            /**
+             * Record the batch written.
+             *
+             * @param  array<string, string>  $documents
+             * @return void
+             */
+            #[\Override]
+            public function write(array $documents): void
+            {
+                $this->writes[] = $documents;
+            }
+        };
+
+        assert($this->app instanceof Application);
+
+        $this->app->instance(DocumentWriter::class, $writer);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', []);
+
+        $this->runCommand()
+            ->expectsOutputToContain('No guide is enabled in api-toolkit.openapi.generated_guides.')
+            ->assertExitCode(0);
+
+        self::assertSame([], $writer->writes);
+    }
+
+    /**
+     * Test that a guide left out runs none of its work, so an export failure
+     * only the enum and surface references would meet does not fail the run.
+     *
+     * @return void
+     */
+    public function testDisabledGuideRunsNoExport(): void
+    {
+        mkdir($this->docsDir . '/tags', 0o777, true);
+        file_put_contents($this->docsDir . '/tags/Ghost.md', 'Ghost.');
+
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue']);
+
+        $this->runCommand()->assertExitCode(0);
+
+        self::assertFileExists($this->errorFile);
+    }
+
+    /**
      * Register two audiences with a resource reachable from only one of them.
      *
      * @return void
@@ -326,6 +433,17 @@ final class GenerateDocsCommandTest extends TestCase
         ]);
 
         $this->router()->get('tags', [InternalOnlyTagController::class, 'index']);
+    }
+
+    /**
+     * Resolve the path the given audience's enum reference is written to.
+     *
+     * @param  string  $audience
+     * @return string
+     */
+    private function enumPath(string $audience): string
+    {
+        return $this->docsDir . '/audiences/' . $audience . '/50-enum-reference.md';
     }
 
     /**

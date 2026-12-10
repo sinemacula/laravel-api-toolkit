@@ -137,6 +137,26 @@ final class SchemaObjectNormaliserTest extends TestCase
     }
 
     /**
+     * Test that enum case descriptions keyed by consecutive integers encode as
+     * an object, while another extension holding a list is left as is.
+     *
+     * @return void
+     */
+    public function testEnumCaseDescriptionsOfNumericValuesEncodeAsAnObject(): void
+    {
+        $document = ['components' => ['schemas' => [
+            'A' => ['enum' => ['0', '1'], 'x-enumDescriptions' => ['Refused.', 'Accepted.'], 'x-tags' => ['a']],
+            'B' => ['enum' => [2], 'x-enumDescriptions' => [2 => 'Pending.']],
+        ]]];
+
+        self::assertSame(
+            '{"components":{"schemas":{"A":{"enum":["0","1"],"x-enumDescriptions":{"0":"Refused.","1":"Accepted."},"x-tags":["a"]},'
+            . '"B":{"enum":[2],"x-enumDescriptions":{"2":"Pending."}}}}}',
+            $this->encode($document),
+        );
+    }
+
+    /**
      * Test that a named discriminator mapping, or none, is left as is.
      *
      * @return void

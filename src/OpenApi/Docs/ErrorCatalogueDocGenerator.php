@@ -94,11 +94,9 @@ final readonly class ErrorCatalogueDocGenerator
      */
     private function row(ErrorDescriptor $descriptor): string
     {
-        $name = $descriptor->title ?? sprintf('Error %d', $descriptor->code);
-
         return sprintf(
             '| %s | %s | %s | %s |',
-            Markdown::cell($name),
+            Markdown::cell($descriptor->name()),
             Markdown::codeCell((string) $descriptor->code),
             Markdown::codeCell((string) $descriptor->httpStatus),
             Markdown::cell($descriptor->detail),

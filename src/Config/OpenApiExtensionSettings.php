@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Config;
 
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 
 /**
@@ -27,6 +28,9 @@ final class OpenApiExtensionSettings
 
     /** @var string What an extension value accepts */
     private const string VALUE = 'plain JSON data: null, scalars, arrays and stdClass objects JSON can encode';
+
+    /** @var string What the error code groups are keyed by */
+    private const string ERROR_CODE_ENUMS = 'a map keyed by enums implementing ' . ErrorCodeInterface::class;
 
     /** @var int The deepest an extension value nests and still survives the export's JSON round trip */
     private const int DEPTH = 508;
@@ -70,6 +74,36 @@ final class OpenApiExtensionSettings
 
         /** @var array<array-key, array<string, mixed>> */
         return $tags;
+    }
+
+    /**
+     * Return the tag group of each error-code enum's codes, keyed by the enum.
+     *
+     * @return array<class-string<\SineMacula\ApiToolkit\Contracts\ErrorCodeInterface>, string>
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function errorCodeGroups(): array
+    {
+        $groups = OpenApiSettings::tagGroups();
+        $mapped = [];
+
+        foreach (ToolkitConfig::readMap('openapi.error_code_groups') as $enum => $group) {
+
+            if (!is_string($enum) || !enum_exists($enum) || !is_subclass_of($enum, ErrorCodeInterface::class)) {
+                throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups'), self::ERROR_CODE_ENUMS, $enum);
+            }
+
+            if (!(is_string($group) || is_int($group)) || !array_key_exists($group, $groups)) {
+                $expectation = sprintf('a group in %s', ToolkitConfig::key('openapi.tag_groups'));
+
+                throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups.' . $enum), $expectation, $group);
+            }
+
+            $mapped[$enum] = (string) $group;
+        }
+
+        return $mapped;
     }
 
     /**

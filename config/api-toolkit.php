@@ -191,6 +191,11 @@ return [
 
         'docs_path' => env('API_TOOLKIT_OPENAPI_DOCS_PATH', resource_path('api-docs')),
 
+        // The reference guides `api-toolkit:docs:generate` writes into
+        // `docs_path`. A guide left out is no longer written, but its file is
+        // not deleted, so it still joins info.description until removed
+        'generated_guides' => ['error_catalogue', 'enum_reference', 'query_surface'],
+
         // The audience exported without --audience or --all; must be declared
         // in `audiences`
         'default_audience' => env('API_TOOLKIT_OPENAPI_DEFAULT_AUDIENCE', 'public'),
@@ -241,6 +246,11 @@ return [
         'tag_groups' => [],
 
         'default_tag_group' => 'Other',
+
+        // The tag group of each error-code enum's codes in x-error-codes, e.g.
+        // [BillingErrorCode::class => 'Billing']; ErrorCode::class stands for
+        // the toolkit's own codes. Each must be a group in `tag_groups`
+        'error_code_groups' => [],
 
         // Specification extensions added to a tag's object in the tags list,
         // keyed by tag name, e.g. ['Billing' => ['x-displayName' => 'Bills']].
