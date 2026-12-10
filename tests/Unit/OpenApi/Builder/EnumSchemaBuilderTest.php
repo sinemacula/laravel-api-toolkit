@@ -9,13 +9,17 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException;
 use Tests\Fixtures\Enums\Alternate\Tier as AlternateTier;
+use Tests\Fixtures\Enums\Caseless;
 use Tests\Fixtures\Enums\CollidingPlatform;
+use Tests\Fixtures\Enums\DeliveryChannel;
+use Tests\Fixtures\Enums\DescribedCode;
 use Tests\Fixtures\Enums\DocumentFormat;
 use Tests\Fixtures\Enums\Naming\Tier;
 use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Enums\Ranking\Tier as RankingTier;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
+use Tests\Fixtures\Enums\VerificationMethod;
 use Tests\TestCase;
 
 /**
@@ -41,7 +45,7 @@ final class EnumSchemaBuilderTest extends TestCase
     {
         $schemas = (new EnumSchemaBuilder)->build([UserStatus::class]);
 
-        self::assertSame(['UserStatus' => ['type' => 'string', 'enum' => ['active', 'inactive', 'banned']]], $schemas);
+        self::assertSame(['UserStatus' => ['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']]], $schemas);
     }
 
     /**
@@ -53,7 +57,7 @@ final class EnumSchemaBuilderTest extends TestCase
     {
         $schemas = (new EnumSchemaBuilder)->build([UserLevel::class]);
 
-        self::assertSame(['UserLevel' => ['type' => 'integer', 'enum' => [1, 2, 3]]], $schemas);
+        self::assertSame(['UserLevel' => ['title' => 'User level', 'type' => 'integer', 'enum' => [1, 2, 3]]], $schemas);
     }
 
     /**
@@ -65,7 +69,7 @@ final class EnumSchemaBuilderTest extends TestCase
     {
         $schemas = (new EnumSchemaBuilder)->build([DocumentFormat::class]);
 
-        self::assertSame(['DocumentFormat' => ['type' => 'string', 'enum' => ['pdf', 'html']]], $schemas);
+        self::assertSame(['DocumentFormat' => ['title' => 'Document format', 'type' => 'string', 'enum' => ['pdf', 'html']]], $schemas);
     }
 
     /**
@@ -77,7 +81,7 @@ final class EnumSchemaBuilderTest extends TestCase
     {
         $schemas = (new EnumSchemaBuilder)->build([Platform::class]);
 
-        self::assertSame(['Platform' => ['type' => 'string', 'enum' => ['web', 'mobile_app', 'desktop']]], $schemas);
+        self::assertSame(['Platform' => ['title' => 'Platform', 'type' => 'string', 'enum' => ['web', 'mobile_app', 'desktop']]], $schemas);
     }
 
     /**
@@ -92,7 +96,7 @@ final class EnumSchemaBuilderTest extends TestCase
 
         $schemas = (new EnumSchemaBuilder)->build([Platform::class]);
 
-        self::assertSame(['Platform' => ['type' => 'string', 'enum' => ['WEB', 'MOBILE_APP', 'DESKTOP']]], $schemas);
+        self::assertSame(['Platform' => ['title' => 'Platform', 'type' => 'string', 'enum' => ['WEB', 'MOBILE_APP', 'DESKTOP']]], $schemas);
     }
 
     /**
@@ -107,7 +111,78 @@ final class EnumSchemaBuilderTest extends TestCase
 
         $schemas = (new EnumSchemaBuilder)->build([UserStatus::class]);
 
-        self::assertSame(['UserStatus' => ['type' => 'string', 'enum' => ['active', 'inactive', 'banned']]], $schemas);
+        self::assertSame(['UserStatus' => ['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']]], $schemas);
+    }
+
+    /**
+     * Test that a described enum carries its description and the descriptions
+     * of the cases declaring one, keyed by value.
+     *
+     * @return void
+     */
+    public function testDescribedEnumCarriesItsDescriptionAndCaseDescriptions(): void
+    {
+        $schemas = (new EnumSchemaBuilder)->build([VerificationMethod::class]);
+
+        self::assertSame(['VerificationMethod' => [
+            'title'              => 'Verification method',
+            'description'        => 'How a user proves they own an account.',
+            'type'               => 'string',
+            'enum'               => ['sms', 'email'],
+            'x-enumDescriptions' => ['sms' => 'A one-time code sent by **text message**.'],
+        ]], $schemas);
+    }
+
+    /**
+     * Test that numeric case values key the case descriptions in declaration
+     * order.
+     *
+     * @return void
+     */
+    public function testNumericValuesKeyTheCaseDescriptions(): void
+    {
+        $schemas = (new EnumSchemaBuilder)->build([DescribedCode::class]);
+
+        self::assertSame(['DescribedCode' => [
+            'title'              => 'Described code',
+            'type'               => 'string',
+            'enum'               => ['0', '1'],
+            'x-enumDescriptions' => [0 => 'The request was refused.', 1 => 'The request was accepted.'],
+        ]], $schemas);
+    }
+
+    /**
+     * Test that a pure enum keys its case descriptions by wire name, in the
+     * configured letter case, under its declared title.
+     *
+     * @return void
+     */
+    public function testPureEnumKeysCaseDescriptionsByWireNameUnderItsDeclaredTitle(): void
+    {
+        $expected = static fn (string $push, string $email): array => ['DeliveryChannel' => [
+            'title'              => 'Channel of delivery',
+            'type'               => 'string',
+            'enum'               => [$push, $email],
+            'x-enumDescriptions' => [$push => 'Pushed to the mobile app.'],
+        ]];
+
+        self::assertSame($expected('push_notification', 'email'), (new EnumSchemaBuilder)->build([DeliveryChannel::class]));
+
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+
+        self::assertSame($expected('PUSH_NOTIFICATION', 'EMAIL'), (new EnumSchemaBuilder)->build([DeliveryChannel::class]));
+    }
+
+    /**
+     * Test that an enum declaring no cases lists no values.
+     *
+     * @return void
+     */
+    public function testCaselessEnumListsNoValues(): void
+    {
+        $schemas = (new EnumSchemaBuilder)->build([Caseless::class]);
+
+        self::assertSame(['Caseless' => ['title' => 'Caseless', 'type' => 'string', 'enum' => []]], $schemas);
     }
 
     /**

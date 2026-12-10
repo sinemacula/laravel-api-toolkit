@@ -620,7 +620,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $document = $this->export()->document;
 
         self::assertSame(['$ref' => '#/components/schemas/TicketPriority'], $document['paths']['/priorities/{ticket}']['get']['parameters'][0]['schema']);
-        self::assertSame(['type' => 'string', 'enum' => ['low', 'high']], $document['components']['schemas']['TicketPriority']);
+        self::assertSame(['title' => 'Ticket priority', 'type' => 'string', 'enum' => ['low', 'high']], $document['components']['schemas']['TicketPriority']);
 
         $this->assertReferencesResolve($document);
     }
@@ -1388,8 +1388,8 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $properties['status']);
         self::assertSame(['anyOf' => [['$ref' => '#/components/schemas/Platform'], ['type' => 'null']]], $properties['platform']);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
-        self::assertSame(['type' => 'string', 'enum' => ['web', 'mobile_app', 'desktop']], $schemas['Platform']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'Platform', 'type' => 'string', 'enum' => ['web', 'mobile_app', 'desktop']], $schemas['Platform']);
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
@@ -2002,7 +2002,7 @@ final class OpenApiExporterValidityTest extends TestCase
                 'sort' => ['key' => 'status', 'indexed' => true],
             ],
         ], $schemas['User']['properties']['status']);
-        self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
+        self::assertSame(['title' => 'User status', 'type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schemas['UserStatus']);
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),

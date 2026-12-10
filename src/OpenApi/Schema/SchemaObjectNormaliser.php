@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Schema;
 
+use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 
 /**
@@ -17,8 +18,8 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
  */
 final readonly class SchemaObjectNormaliser
 {
-    /** The keywords whose value maps property names to lists of names */
-    private const array NAME_MAP_KEYWORDS = ['dependentRequired'];
+    /** The keywords whose value is keyed by name or value, so encodes as an object */
+    private const array NAME_MAP_KEYWORDS = ['dependentRequired', EnumSchemaBuilder::DESCRIPTIONS_KEY];
 
     /** The keyword whose mapping keys discriminator values to references */
     private const string DISCRIMINATOR_KEYWORD = 'discriminator';
