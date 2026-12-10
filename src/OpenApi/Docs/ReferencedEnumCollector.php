@@ -69,9 +69,9 @@ final readonly class ReferencedEnumCollector
      */
     private function carriedBy(string $audience): array
     {
-        /** @var array<string, mixed> $schemas */
-        $schemas = $this->exporter->export($audience)->document['components']['schemas'] ?? [];
-        $enums   = [];
+        $components = $this->exporter->export($audience)->document['components'] ?? null;
+        $schemas    = is_array($components) && is_array($components['schemas'] ?? null) ? $components['schemas'] : [];
+        $enums      = [];
 
         foreach ($this->registry->classes() as $enum) {
             $enums[SchemaComponentName::fromClass($enum)] = $enum;

@@ -30,6 +30,7 @@ final class SchemaTitleTest extends TestCase
         yield 'one word' => ['Platform', 'Platform'];
         yield 'pascal case' => ['VerificationMethod', 'Verification method'];
         yield 'leading acronym' => ['HTTPStatus', 'HTTP status'];
+        yield 'two letter acronym' => ['IOStatus', 'IO status'];
         yield 'trailing acronym' => ['ChannelSMS', 'Channel SMS'];
         yield 'acronym with a digit' => ['SMS2Channel', 'SMS2 channel'];
         yield 'one capital with a digit' => ['PlanV2', 'Plan v2'];

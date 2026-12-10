@@ -1858,7 +1858,8 @@ field narrowed by `only()` or `except()`, which lists its accepted values inline
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
 adds the case's entry to `x-enumDescriptions`, which maps each described value to its Markdown description for
-documentation renderers to table beside the values. Neither attribute accepts a blank string:
+documentation renderers to table beside the values. Neither attribute accepts a blank string. Here the component is
+titled `Second factor` and describes `sms` alone:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\Description;

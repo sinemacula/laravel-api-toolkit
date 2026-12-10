@@ -8,6 +8,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Docs\ReferencedEnumCollector;
+use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Fixtures\Enums\SerialisedStatus;
 use Tests\Fixtures\Enums\TicketPriority;
 use Tests\Fixtures\Enums\UserStatus;
@@ -16,6 +17,7 @@ use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
 /**
@@ -62,6 +64,27 @@ final class ReferencedEnumCollectorTest extends TestCase
         $this->router()->get('users', [PathFixtureController::class, 'index'])->notDocumentedIn('public'); // @phpstan-ignore method.notFound
 
         self::assertSame(['public' => [], 'internal' => [UserStatus::class]], $this->collector()->collect());
+    }
+
+    /**
+     * Test that no enum is collected from a document a version change leaves
+     * without component schemas.
+     *
+     * @return void
+     */
+    public function testCollectsNoEnumFromADocumentWithoutSchemas(): void
+    {
+        Config::set('api-toolkit.openapi.audiences', []);
+        Config::set('api-toolkit.versioning.enabled', true);
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'retired' => true, 'changes' => [ScriptedChange::class]]]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
+            $document->replace(['paths' => [], 'components' => ['schemas' => []]] + $document->toArray());
+        }));
+
+        $this->router()->get('statuses/{status}', static fn (UserStatus $status): string => $status->value);
+
+        self::assertSame(['public' => []], $this->collector()->collect());
     }
 
     /**
