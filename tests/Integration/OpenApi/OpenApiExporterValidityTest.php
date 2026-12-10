@@ -49,6 +49,7 @@ use Tests\Fixtures\OpenApi\PathKeyedArrayController;
 use Tests\Fixtures\OpenApi\PathNumericKeyController;
 use Tests\Fixtures\OpenApi\PathOperationController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
+use Tests\Fixtures\OpenApi\PathParameterExampleController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseHeaderController;
@@ -1856,7 +1857,7 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertIsArray($paths['/status-users/{user}']['put']['responses']);
         self::assertArrayNotHasKey('200', $paths['/status-users/{user}']['put']['responses']);
         self::assertSame(
-            [['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]],
+            [['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'string']],
             $paths['/status-users/{user}']['put']['parameters'],
         );
         self::assertIsArray($paths['/sessions']['delete']['responses']['204']);
@@ -2170,7 +2171,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $router->get('states/{value}', [PathBindingController::class, 'value'])->whereIn('value', ['draft', 'published']);
         $router->get('codes/{value}', [PathBindingController::class, 'value'])->whereAlpha('value');
         $router->get('ulids/{value}', [PathBindingController::class, 'value'])->whereUlid('value');
-        $router->get('versions/{value}', [PathBindingController::class, 'value'])->where('value', 'v[0-9]+|latest');
+        $router->get('versions/{value}', [PathParameterExampleController::class, 'version'])->where('value', 'v[0-9]+|latest');
         $router->get('slugs/{value}', [PathBindingController::class, 'value'])->where('value', '\w+');
         $router->get('statuses/{status}', [PathBindingController::class, 'status']);
         $router->get('tickets/{ticket}', [PathBindingController::class, 'ticket']);

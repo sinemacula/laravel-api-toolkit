@@ -10,6 +10,7 @@ use Tests\Fixtures\Models\Invoice;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Ticket;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Models\Voucher;
 
 /**
  * Fixture controller whose actions bind their path parameters by type.
@@ -53,6 +54,17 @@ final class PathBindingController
     public function ticket(Ticket $ticket): string
     {
         return $ticket->id;
+    }
+
+    /**
+     * Return a bound voucher's key.
+     *
+     * @param  \Tests\Fixtures\Models\Voucher  $voucher
+     * @return string
+     */
+    public function voucher(Voucher $voucher): string
+    {
+        return $voucher->id;
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Tests\Integration\OpenApi;
 
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Examples\Body;
@@ -30,11 +31,13 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
+use Tests\Fixtures\OpenApi\PathBindingController;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathExampleController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathKeyedArrayController;
 use Tests\Fixtures\OpenApi\PathNumericKeyController;
+use Tests\Fixtures\OpenApi\PathParameterExampleController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
@@ -332,11 +335,11 @@ final class OpenApiExamplesTest extends TestCase
             $this->resolveReference($document, '#/components/schemas/ExampledUser/properties/name'),
         );
         self::assertSame(
-            ['default' => ['data' => ['_type' => 'exampled_users', 'id' => 1, 'name' => 'Ada Lovelace']]],
+            ['default' => ['data' => ['_type' => 'exampled_users', 'id' => 42, 'name' => 'Ada Lovelace']]],
             $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'),
         );
         self::assertSame(
-            '[{"_type":"exampled_users","id":1,"name":"Ada Lovelace"}]',
+            '[{"_type":"exampled_users","id":42,"name":"Ada Lovelace"}]',
             json_encode($this->resolveReference($document, '#/components/schemas/ExampledUser/examples'), JSON_THROW_ON_ERROR),
         );
     }
@@ -728,6 +731,86 @@ final class OpenApiExamplesTest extends TestCase
         $this->expectExceptionMessage(sprintf('The example file [%s/examples/auth/stale.json] is named by no example declaration in any audience.', $dir));
 
         $this->export();
+    }
+
+    /**
+     * Test that a path parameter only an explicit binder resolves exports the
+     * example its action declares.
+     *
+     * @return void
+     */
+    public function testDeclaredPathParameterExampleIsExported(): void
+    {
+        $this->router()->bind('blog_post', static fn (string $value): ?Post => Post::query()->find($value));
+        $this->router()->get('posts/{blog_post}', [PathParameterExampleController::class, 'post']);
+
+        $document = $this->export()->document;
+
+        self::assertSame(
+            [['name' => 'blog_post', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'hello-world']],
+            $document['paths']['/posts/{blog_post}']['get']['parameters'],
+        );
+    }
+
+    /**
+     * Test that a path parameter whose pattern no generated value satisfies
+     * fails the export, naming the attribute declaring one.
+     *
+     * @return void
+     */
+    public function testPathParameterWithoutAValueFailsTheExport(): void
+    {
+        $this->router()->get('codes/{value}', [PathBindingController::class, 'value'])->where('value', '[A-Z]{3}');
+
+        $this->expectException(ExampleGenerationException::class);
+        $this->expectExceptionMessage(
+            'The exporter could not generate an example for GET /codes/{value} path parameter value in the [public] audience: none of its values satisfies the schema at'
+            . ' #/paths/~1codes~1{value}/get/parameters/0/schema. Declare one with #[PathParameterExample] on the action.',
+        );
+
+        $this->export();
+    }
+
+    /**
+     * Test that the path parameter example of a route another replaces on its
+     * path and verb is never read, so it cannot fail the export.
+     *
+     * @return void
+     */
+    public function testReplacedRoutesPathParameterExampleIsNeverRead(): void
+    {
+        RouteFacade::domain('{account}.example.com')->get('documents/{document}', [PathParameterExampleController::class, 'hosted']);
+        $this->router()->get('documents/{document}', [PathBindingController::class, 'value']);
+
+        self::assertSame('string', $this->export()->document['paths']['/documents/{document}']['get']['parameters'][0]['example']);
+    }
+
+    /**
+     * Test that a version narrowing a path parameter regenerates its example
+     * from the downgraded schema once its declared examples are removed.
+     *
+     * @return void
+     */
+    public function testDowngradedPathParameterGetsARegeneratedExample(): void
+    {
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [ScriptedChange::class]]]);
+
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
+
+            $operation = PathParameterExampleController::class . '@version';
+
+            $document->operation($operation, static function (array $entry): array {
+                $entry['parameters'][0]['schema'] = ['type' => 'string', 'enum' => ['latest']];
+
+                return $entry;
+            });
+            $document->removeExamples($operation);
+        }));
+
+        $this->router()->get('versions/{value}', [PathParameterExampleController::class, 'version'])->where('value', 'v[0-9]+|latest');
+
+        self::assertSame('v2', $this->export()->document['paths']['/versions/{value}']['get']['parameters'][0]['example']);
+        self::assertSame('latest', $this->export('2026-01-01')->document['paths']['/versions/{value}']['get']['parameters'][0]['example']);
     }
 
     /**
