@@ -87,6 +87,22 @@ final class PageExampleTest extends TestCase
     }
 
     /**
+     * Test that records ascend only while each key is above the one before it,
+     * a record without its key counting by its number.
+     *
+     * @return void
+     */
+    public function testRecordsAscendOnlyByStrictlyRisingKeys(): void
+    {
+        $page = new PageExample(new PageTarget(self::URL, 'users.id'));
+
+        self::assertTrue($page->ascends([(object) ['id' => 'a'], (object) ['id' => 'b'], (object) ['id' => 'c']]));
+        self::assertTrue($page->ascends([(object) ['name' => 'Ada'], 7, (object) ['id' => 4]]));
+        self::assertFalse($page->ascends([(object) ['id' => 1], (object) ['id' => 2], (object) ['id' => 2]]));
+        self::assertFalse($page->ascends([(object) ['id' => 2], (object) ['id' => 1], (object) ['id' => 3]]));
+    }
+
+    /**
      * Test that a limit of one gives the second record alone, reached from the
      * first, of five pages.
      *

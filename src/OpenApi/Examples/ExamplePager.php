@@ -11,8 +11,8 @@ use SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope;
  * Shows a page of its operation's records in each generated example of a
  * response whose shape is a page.
  *
- * A shape listing its own values, whose list has no item schema or whose page
- * fails the body keeps the value generated for it.
+ * A shape listing its own values, whose list has no item schema, whose records'
+ * keys do not ascend or whose page fails the body keeps its generated value.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -108,7 +108,7 @@ final readonly class ExamplePager
 
     /**
      * Turn a page shape's value into a page of the target's records, unless a
-     * record has no value or the page fails the body.
+     * record has no value, their keys do not ascend or the page fails the body.
      *
      * @param  string  $pointer
      * @param  string  $shape
@@ -122,7 +122,7 @@ final readonly class ExamplePager
         $page    = new PageExample($target);
         $records = array_map(fn (int $ordinal): mixed => $this->generator->component($this->items($shape), $ordinal), $page->ordinals());
 
-        if (array_filter($records, static fn (mixed $record): bool => $record instanceof MissingValue) !== []) {
+        if (array_filter($records, static fn (mixed $record): bool => $record instanceof MissingValue) !== [] || !$page->ascends($records)) {
             return $value;
         }
 

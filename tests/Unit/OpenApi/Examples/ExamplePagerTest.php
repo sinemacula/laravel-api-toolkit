@@ -72,9 +72,9 @@ final class ExamplePagerTest extends TestCase
 
     /**
      * Test that a page keeps its generated value in a request, when it lists
-     * its own, when its list cannot hold the page, has no item schema or its
+     * its own, when its list cannot hold the page, has no item schema, its
      * records have no value, even where the schema would take the stand-in for
-     * one.
+     * one, or its records' keys do not ascend.
      *
      * @return void
      */
@@ -98,6 +98,7 @@ final class ExamplePagerTest extends TestCase
         self::assertSame(['default' => ['value' => [...$single, 'data' => ['string']]]], $this->decoded($this->page($data([]))));
         self::assertSame(['default' => ['value' => [...$single, 'data' => []]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Code']]))));
         self::assertSame(['default' => ['value' => [...$single, 'data' => []]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Pointer']]))));
+        self::assertSame(['default' => ['value' => [...$single, 'data' => [['id' => 42]]]]], $this->decoded($this->page($data(['items' => ['$ref' => '#/components/schemas/Fixed']]))));
     }
 
     /**
@@ -139,6 +140,7 @@ final class ExamplePagerTest extends TestCase
                 ...(new EnvelopeBuilder)->buildSchemas(),
                 'Node'    => self::RECORD,
                 'Nodes'   => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Node']],
+                'Fixed'   => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'examples' => [42]]], 'required' => ['id']],
                 'Code'    => ['type' => 'string', 'pattern' => '^x$'],
                 'Pointer' => ['type' => 'object', 'properties' => ['pointer' => ['type' => 'string', 'pattern' => '^/components/']], 'required' => ['pointer']],
             ]],

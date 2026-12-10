@@ -54,6 +54,25 @@ final readonly class PageExample
     }
 
     /**
+     * Determine whether the records' keys ascend, as the API orders them.
+     *
+     * @param  list<mixed>  $records
+     * @return bool
+     */
+    public function ascends(array $records): bool
+    {
+        $keys = array_map($this->key(...), $records, $this->ordinals());
+
+        foreach (array_slice($keys, 1) as $index => $key) {
+            if ($key <= $keys[$index]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Build the data, meta and links of the length-aware page holding the
      * records.
      *
