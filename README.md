@@ -1675,7 +1675,8 @@ newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the n
 audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
 `kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
 naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
-these refusals, replacing any a hook writes, so a response a hook removes takes its code with it.
+these refusals, replacing any a hook writes, so a response a hook removes takes its code with it; the codes a request
+can get before it reaches an operation stay.
 
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
@@ -2235,7 +2236,10 @@ is configured; a file for a group an audience's document does not show is accept
 #### Error Codes
 
 Every document lists the error codes its operations document as the top-level `x-error-codes` extension, each once and
-ordered by code:
+ordered by code. A document with operations also lists the codes a request can get before it reaches one: the router's
+not-found and method-not-allowed codes, and the code of the maintenance middleware in the global stack, `10200` with the
+toolkit's, else the code Laravel's `503` renders as. That code is listed even where `maintenance_mode.except` spares
+every route:
 
 ```json
 [
