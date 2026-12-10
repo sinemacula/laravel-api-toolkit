@@ -2108,11 +2108,11 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 public function signIn(SignIn $input): JsonResponse {}
 ```
 
-A file ending `.example.json` holds an OpenAPI Example Object instead: a string `summary`, an optional string
-`description` and the `value`, exported together, so an example of any of the three kinds can be captioned. The value is
-validated as a body is, and an error example's summary replaces its code's title. The suffix decides, not the content:
-any other `.json` file is the body as sent, whatever its keys, and a `.example.json` file missing its summary or value,
-holding another key, or giving its summary or description as anything but a string fails the export:
+Each of the three attributes may name a file ending `.example.json` instead, holding an OpenAPI Example Object: a string
+`summary`, an optional string `description` and the `value`, exported together, an error example's summary replacing its
+code's title. The suffix decides, not the content: any other `.json` file is the body as sent, whatever its keys, and a
+`.example.json` file missing its summary or value, holding another key, or giving its summary or description as anything
+but a string fails the export:
 
 ```json
 {
