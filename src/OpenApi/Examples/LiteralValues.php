@@ -18,7 +18,7 @@ final readonly class LiteralValues
         'email'    => 'user@example.com',
         'uri'      => 'https://example.com',
         'uuid'     => '123e4567-e89b-42d3-a456-426614174000',
-        'ulid'     => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+        'ulid'     => '01ARZ3NDEKTSV4RRFFQ69G5FA0',
         'date'     => '2025-01-01',
         'time'     => '00:00:00Z',
         'ipv4'     => '192.0.2.1',
@@ -26,6 +26,9 @@ final readonly class LiteralValues
         'hostname' => 'example.com',
         'byte'     => 'c3RyaW5n',
     ];
+
+    /** The formats whose fixed example ends in its ordinal */
+    private const array VARIED_FORMATS = ['uuid', 'ulid'];
 
     /**
      * Yield the values the node lists: its first example, its deprecated
@@ -61,8 +64,8 @@ final readonly class LiteralValues
 
     /**
      * Build the value of a scalar type within the node's bounds, null for any
-     * other type; each later ordinal varies a plain string, a number or a
-     * boolean, for items that must differ.
+     * other type; each later ordinal varies a plain string, a number, a
+     * boolean, a uuid or a ulid, for items that must differ.
      *
      * @param  string  $type
      * @param  array<array-key, mixed>  $node
@@ -121,12 +124,27 @@ final readonly class LiteralValues
         }
 
         if (is_string($format) && array_key_exists($format, self::FORMATTED_STRINGS)) {
-            return self::FORMATTED_STRINGS[$format];
+            return $this->formatted($format, $ordinal);
         }
 
         $value = str_pad('string' . ($ordinal === 0 ? '' : $ordinal + 1), is_int($node['minLength'] ?? null) ? $node['minLength'] : 0, 'x');
 
         return is_int($node['maxLength'] ?? null) ? substr($value, 0, $node['maxLength']) : $value;
+    }
+
+    /**
+     * Take the fixed example of a format, ending in the ordinal where the
+     * format varies.
+     *
+     * @param  key-of<self::FORMATTED_STRINGS>  $format
+     * @param  int  $ordinal
+     * @return string
+     */
+    private function formatted(string $format, int $ordinal): string
+    {
+        $value = self::FORMATTED_STRINGS[$format];
+
+        return in_array($format, self::VARIED_FORMATS, true) ? substr($value, 0, -strlen((string) $ordinal)) . $ordinal : $value;
     }
 
     /**

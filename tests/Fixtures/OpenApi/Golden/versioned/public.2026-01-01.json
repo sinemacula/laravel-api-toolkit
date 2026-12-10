@@ -153,48 +153,62 @@
                                     ]
                                 },
                                 "examples": {
-                                    "Length-aware page": {
+                                    "LengthAwarePage": {
+                                        "summary": "Length-aware page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "filterable_users",
-                                                    "id": 1,
-                                                    "full_name": "string",
-                                                    "email": "string"
+                                                    "id": 3,
+                                                    "full_name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "filterable_users",
+                                                    "id": 4,
+                                                    "full_name": "string4",
+                                                    "email": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "total": 1,
+                                                "total": 5,
                                                 "total_capped": false,
-                                                "count": 1,
-                                                "continue": false
+                                                "count": 2,
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources?page=1",
-                                                "first": "https://example.com/resources?page=1",
-                                                "prev": null,
-                                                "next": null,
-                                                "last": "https://example.com/resources?page=1"
+                                                "self": "https://example.com/users?limit=2&page=2",
+                                                "first": "https://example.com/users?limit=2&page=1",
+                                                "prev": "https://example.com/users?limit=2&page=1",
+                                                "next": "https://example.com/users?limit=2&page=3",
+                                                "last": "https://example.com/users?limit=2&page=3"
                                             }
                                         }
                                     },
-                                    "Cursor page": {
+                                    "CursorPage": {
+                                        "summary": "Cursor page",
                                         "value": {
                                             "data": [
                                                 {
                                                     "_type": "filterable_users",
-                                                    "id": 1,
-                                                    "full_name": "string",
-                                                    "email": "string"
+                                                    "id": 3,
+                                                    "full_name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "filterable_users",
+                                                    "id": 4,
+                                                    "full_name": "string4",
+                                                    "email": "string4"
                                                 }
                                             ],
                                             "meta": {
-                                                "continue": false
+                                                "continue": true
                                             },
                                             "links": {
-                                                "self": "https://example.com/resources",
-                                                "prev": null,
-                                                "next": null
+                                                "self": "https://example.com/users?cursor=eyJ1c2Vycy5pZCI6MiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ&limit=2",
+                                                "prev": "https://example.com/users?limit=2&cursor=eyJ1c2Vycy5pZCI6MywiX3BvaW50c1RvTmV4dEl0ZW1zIjpmYWxzZX0",
+                                                "next": "https://example.com/users?limit=2&cursor=eyJ1c2Vycy5pZCI6NCwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ"
                                             }
                                         }
                                     }

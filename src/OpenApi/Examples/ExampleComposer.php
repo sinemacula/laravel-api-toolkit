@@ -58,20 +58,24 @@ final readonly class ExampleComposer
 
     /**
      * Compose the examples of an assembled document for its audience, giving
-     * each named resource schema the value its responses hold.
+     * each named resource schema the value its responses hold, and each page
+     * shape of a response a page of its operation's records, its cursors on the
+     * column given for the operation, else on id.
      *
      * @param  array<string, mixed>  $document
      * @param  string  $audience
      * @param  list<array-key>  $resources
+     * @param  array<string, array<string, string>>  $cursorColumns
      * @return \SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposition
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
      */
-    public function compose(array $document, string $audience, array $resources = []): ExampleComposition
+    public function compose(array $document, string $audience, array $resources = [], array $cursorColumns = []): ExampleComposition
     {
         $schemas   = SchemaDocument::of($document);
         $generator = new ExampleGenerator($schemas);
+        $pager     = new ExamplePager($schemas, $generator, $cursorColumns);
         $skipped   = [];
         $opaque    = $this->envelopes->undocumentedEnvelope();
 
@@ -91,11 +95,11 @@ final readonly class ExampleComposer
                 continue;
             }
 
-            $this->assertMatches($schemas, $body->schemaPointer(), $body->target, $examples, $audience);
+            $examples = $pager->page($body, $examples);
 
-            $named = array_map(static fn (mixed $value): array => ['value' => $value], $examples);
+            $this->assertMatches($schemas, $body->schemaPointer(), $body->target, array_map(static fn (array $example): mixed => $example['value'], $examples), $audience);
 
-            $document = $this->withValue($document, $body->keys, 'examples', $named);
+            $document = $this->withValue($document, $body->keys, 'examples', $examples);
         }
 
         $document = $this->withPathParameterExamples($document, $schemas, $generator, $audience, $skipped);
