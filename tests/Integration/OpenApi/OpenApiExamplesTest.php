@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Examples\Body;
+use SineMacula\ApiToolkit\OpenApi\Examples\DeclaredExample;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleComposer;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
@@ -61,6 +62,7 @@ use Tests\TestCase;
 #[CoversClass(SchemaDocument::class)]
 #[CoversClass(Body::class)]
 #[CoversClass(ExampleDirectory::class)]
+#[CoversClass(DeclaredExample::class)]
 #[CoversClass(ExampleFileAudit::class)]
 final class OpenApiExamplesTest extends TestCase
 {
@@ -71,6 +73,16 @@ final class OpenApiExamplesTest extends TestCase
         'examples/auth/sign-in-password.json' => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
         'examples/auth/sign-in-passkey.json'  => '{"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}',
         'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
+    ];
+
+    /** The files the described sign-in action names */
+    private const array DESCRIBED_FILES = [
+        'examples/auth/sign-in-password.json'        => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
+        'examples/auth/sign-in-passkey.example.json' => '{"summary": "Passkey", "description": "Signs in with a stored passkey.",'
+            . ' "value": {"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}}',
+        'examples/auth/signed-in.example.json'   => '{"summary": "Signed in", "value": {"data": {"status": "signed_in", "token": "t"}}}',
+        'examples/auth/sign-in-422.example.json' => '{"summary": "Email taken",'
+            . ' "value": {"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}}',
     ];
 
     /** The rules source behind each request body whose rules its schema fully expresses */
@@ -499,6 +511,60 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
+     * Test that examples read from Example Object files export their summary
+     * and description, their value validated against the schema beside it.
+     *
+     * @return void
+     */
+    public function testExampleObjectFilesExportTheirSummaries(): void
+    {
+        $this->useDocsDirectory(self::DESCRIBED_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'describedSignIn']);
+
+        $document  = $this->export()->document;
+        $operation = '#/paths/~1sign-in/post';
+
+        self::assertSame(
+            [
+                'summary'     => 'Passkey',
+                'description' => 'Signs in with a stored passkey.',
+                'value'       => ['method' => 'passkey', 'challenge' => '9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e', 'credential' => ['id' => 'cred']],
+            ],
+            $this->decoded($this->resolveReference($document, $operation . '/requestBody/content/application~1json/examples/passkey')),
+        );
+        self::assertSame(
+            ['summary' => 'Signed in', 'value' => ['data' => ['status' => 'signed_in', 'token' => 't']]],
+            $this->decoded($this->resolveReference($document, $operation . '/responses/200/content/application~1json/examples/signed-in')),
+        );
+        self::assertSame('Email taken', $this->resolveReference($document, $operation . '/responses/422/content/application~1json/examples/Error10106/summary'));
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that an Example Object file whose value its schema refuses fails the
+     * export, naming the example.
+     *
+     * @return void
+     */
+    public function testExampleObjectValueItsSchemaRefusesFailsTheExport(): void
+    {
+        $passkey = '{"summary": "Passkey", "value": {"method": "passkey", "email": "ada@example.com"}}';
+
+        $this->useDocsDirectory(['examples/auth/sign-in-passkey.example.json' => $passkey] + self::DESCRIBED_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'describedSignIn']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The declared example [passkey] for POST /sign-in request body in the [public] audience does not match its schema'
+            . ' at the root: Property \'email\' is not allowed',
+        );
+
+        $this->export();
+    }
+
+    /**
      * Test that a declared error example its schema refuses fails the export.
      *
      * @return void
@@ -692,6 +758,17 @@ final class OpenApiExamplesTest extends TestCase
         self::assertIsArray($decoded);
 
         return $decoded;
+    }
+
+    /**
+     * Decode an exported node as written, objects as arrays.
+     *
+     * @param  mixed  $node
+     * @return mixed
+     */
+    private function decoded(mixed $node): mixed
+    {
+        return json_decode(json_encode($node, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
     }
 
     /**

@@ -9,7 +9,8 @@ use SineMacula\Http\Enums\HttpStatus;
 
 /**
  * Declare an action's own example of an error it answers with, read from a JSON
- * file holding the body as sent.
+ * file holding the body as sent, or an Example Object in a `.example.json`
+ * file.
  *
  * It replaces the code's shared example on the action's response for the
  * status. The file is relative to `<docs_path>/examples/`; an audience's copy

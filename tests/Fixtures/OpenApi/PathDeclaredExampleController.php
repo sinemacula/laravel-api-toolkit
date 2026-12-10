@@ -50,6 +50,20 @@ final class PathDeclaredExampleController
     public function remember(): void {}
 
     /**
+     * Sign a member in, describing its passkey request, response and error
+     * examples in Example Object files beside a raw password request.
+     *
+     * @return void
+     */
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.example.json')]
+    #[RequestExample('password', 'auth/sign-in-password.json')]
+    #[RequestExample('passkey', 'auth/sign-in-passkey.example.json')]
+    #[RequestSchema(SignInRequestInput::class)]
+    #[ResponseExample(HttpStatus::OK, 'signed-in', 'auth/signed-in.example.json')]
+    #[ResponseSchema(SignedInShape::class)]
+    public function describedSignIn(): void {}
+
+    /**
      * Send a request example without documenting a request body.
      *
      * @return void
