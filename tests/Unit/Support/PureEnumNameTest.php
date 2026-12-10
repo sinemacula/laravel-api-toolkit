@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Support;
 
+use Illuminate\Database\Eloquent\Casts\ArrayObject;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,6 +14,7 @@ use Tests\Fixtures\Enums\AccountEvent;
 use Tests\Fixtures\Enums\CollidingAccountEvent;
 use Tests\Fixtures\Enums\CollidingPlatform;
 use Tests\Fixtures\Enums\Platform;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\TestCase;
 
 /**
@@ -191,5 +194,62 @@ final class PureEnumNameTest extends TestCase
         $this->expectExceptionMessage(sprintf('%s of %s share the wire name "%s"', $cases, $case::class, $wireName));
 
         PureEnumName::tryFrom($case::class, $wireName);
+    }
+
+    /**
+     * Provide values holding no pure enum case.
+     *
+     * @return iterable<string, array{mixed}>
+     */
+    public static function valueWithoutPureEnumProvider(): iterable
+    {
+        yield 'a backed enum' => [UserStatus::ACTIVE];
+        yield 'a string' => ['WEB'];
+        yield 'null' => [null];
+    }
+
+    /**
+     * Test that encoding leaves a value holding no pure enum case as it is.
+     *
+     * @param  mixed  $value
+     * @return void
+     */
+    #[DataProvider('valueWithoutPureEnumProvider')]
+    public function testEncodeLeavesAValueWithoutAPureEnumAsItIs(mixed $value): void
+    {
+        self::assertSame($value, PureEnumName::encode($value));
+    }
+
+    /**
+     * Test that encoding a pure enum case gives its wire name.
+     *
+     * @return void
+     */
+    public function testEncodeGivesTheWireNameOfAPureEnumCase(): void
+    {
+        Config::set(self::SETTING, 'upper');
+
+        self::assertSame('MOBILE_APP', PureEnumName::encode(Platform::MOBILE_APP));
+    }
+
+    /**
+     * Test that encoding a list gives the wire name of each pure enum case it
+     * holds, keeping its type, flags, keys and every other item.
+     *
+     * @return void
+     */
+    public function testEncodeGivesTheWireNameOfEachPureEnumCaseInAList(): void
+    {
+        $items    = ['first' => Platform::WEB, 'second' => Platform::MOBILE_APP, 'third' => UserStatus::BANNED];
+        $expected = ['first' => 'web', 'second' => 'mobile_app', 'third' => UserStatus::BANNED];
+        $encoded  = PureEnumName::encode(new Collection($items));
+        $object   = PureEnumName::encode(new ArrayObject($items, ArrayObject::ARRAY_AS_PROPS));
+
+        self::assertInstanceOf(Collection::class, $encoded);
+        self::assertSame($expected, $encoded->all());
+        self::assertInstanceOf(ArrayObject::class, $object);
+        self::assertSame($expected, $object->getArrayCopy());
+        self::assertSame(ArrayObject::ARRAY_AS_PROPS, $object->getFlags());
+        self::assertSame($expected, PureEnumName::encode($items));
     }
 }

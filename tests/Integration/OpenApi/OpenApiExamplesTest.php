@@ -40,6 +40,7 @@ use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PresenceRequestInput;
 use Tests\Fixtures\OpenApi\SignUpRequestInput;
 use Tests\Fixtures\Resources\ExampledUserResource;
+use Tests\Fixtures\Resources\ListedUserResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TagResource;
@@ -326,6 +327,54 @@ final class OpenApiExamplesTest extends TestCase
             '[{"_type":"exampled_users","id":1,"name":"Ada Lovelace"}]',
             json_encode($this->resolveReference($document, '#/components/schemas/ExampledUser/examples'), JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * Test that a list declaring enum items exports each enum's component,
+     * though nothing else references it, and is exampled with its declared
+     * value or else a list of the enum's first value.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumItemsExportTheirComponentsAndExampleTheList(): void
+    {
+        Config::set('api-toolkit.resources.resource_map', [User::class => ListedUserResource::class]);
+
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show']);
+
+        $document = $this->export()->document;
+
+        self::assertSame(
+            ['title' => 'Platform', 'type' => 'string', 'enum' => ['web', 'mobile_app', 'desktop']],
+            $this->resolveReference($document, '#/components/schemas/Platform'),
+        );
+        self::assertSame(['title' => 'User level', 'type' => 'integer', 'enum' => [1, 2, 3]], $this->resolveReference($document, '#/components/schemas/UserLevel'));
+        self::assertSame(
+            ['default' => ['data' => ['_type' => 'listed_users', 'id' => 1, 'platforms' => ['mobile_app'], 'levels' => [1]]]],
+            $this->examplesOf($document, '/paths/~1users~1{user}/get/responses/200/content/application~1json'),
+        );
+    }
+
+    /**
+     * Test that a list example holding a value its enum items refuse fails the
+     * export.
+     *
+     * @return void
+     */
+    public function testDeclaredListExampleOutsideItsEnumFailsTheExport(): void
+    {
+        Config::set('api-toolkit.enums.pure_case', 'upper');
+        Config::set('api-toolkit.resources.resource_map', [User::class => ListedUserResource::class]);
+
+        $this->router()->get('users/{user}', [PathFixtureController::class, 'show']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The schema example [0] for #/components/schemas/ListedUser/properties/platforms in the [public] audience'
+            . ' does not match its schema at /0: The data should match one item from enum',
+        );
+
+        $this->export();
     }
 
     /**

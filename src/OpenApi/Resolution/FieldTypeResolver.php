@@ -56,7 +56,7 @@ final readonly class FieldTypeResolver
     public function resolve(string $fieldKey, CompiledFieldDefinition $field, string $modelClass): OpenApiFieldSchema
     {
         if ($field->openApi !== null && !$field->openApi->annotatesOnly()) {
-            return $field->openApi;
+            return $this->declared($field->openApi);
         }
 
         if ($this->isOpaque($field)) {
@@ -83,7 +83,7 @@ final readonly class FieldTypeResolver
         $declared = $definition->openApi;
 
         if ($declared !== null && !$declared->annotatesOnly()) {
-            return $declared->toArray();
+            return $this->declared($declared)->toArray();
         }
 
         $schema = $this->inferAggregate($definition, $modelClass);
@@ -106,10 +106,22 @@ final readonly class FieldTypeResolver
     public function resolveColumn(string $column, string $modelClass, ?CompiledFieldDefinition $field = null): OpenApiFieldSchema
     {
         if ($field?->openApi !== null && !$field->openApi->annotatesOnly() && $this->emitsColumn($field, $column, $modelClass)) {
-            return $field->openApi;
+            return $this->declared($field->openApi);
         }
 
         return $this->inferColumn(new $modelClass, $column);
+    }
+
+    /**
+     * Resolve a declared schema, referencing the component of each enum it
+     * names, which registers the enum for the document.
+     *
+     * @param  \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema  $schema
+     * @return \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema
+     */
+    public function declared(OpenApiFieldSchema $schema): OpenApiFieldSchema
+    {
+        return $schema->resolveEnums($this->enums->reference(...));
     }
 
     /**
