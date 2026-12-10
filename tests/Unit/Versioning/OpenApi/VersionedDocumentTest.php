@@ -210,10 +210,10 @@ final class VersionedDocumentTest extends TestCase
         $header   = ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string'], 'example' => '"v1"'];
         $query    = ['name' => 'user', 'in' => 'query', 'schema' => ['type' => 'string'], 'example' => 'ada'];
         $document = new VersionedDocument(['paths' => ['/users/{user}/{tab}' => ['put' => ['parameters' => [
-            ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 42],
-            ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['posts' => ['value' => 'posts']]],
             $query,
+            ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 42],
             $header,
+            ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['posts' => ['value' => 'posts']]],
             ['$ref' => '#/components/parameters/Include'],
             'Malformed.',
         ]]]]], ['users.update' => [['/users/{user}/{tab}', 'put']]]);
@@ -222,10 +222,10 @@ final class VersionedDocumentTest extends TestCase
 
         self::assertSame(
             [
-                ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-                ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
                 $query,
+                ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
                 $header,
+                ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
                 ['$ref' => '#/components/parameters/Include'],
                 'Malformed.',
             ],

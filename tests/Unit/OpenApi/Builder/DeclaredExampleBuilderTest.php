@@ -460,6 +460,30 @@ final class DeclaredExampleBuilderTest extends TestCase
     }
 
     /**
+     * Test that a path parameter example its route's path lacks fails when
+     * declared after one it has.
+     *
+     * @return void
+     */
+    public function testPathParameterExampleDeclaredAfterAKnownOneFails(): void
+    {
+        $route = new Route(['GET'], 'documents/{document}', [PathParameterExampleController::class, 'page']);
+        $form  = (new RoutePathFormResolver)->resolve($route)[0];
+
+        $this->expectDeclarationFailure(sprintf(
+            'The path parameter example [page] on %s::page cannot be declared: its route has no such path parameter.',
+            PathParameterExampleController::class,
+        ));
+
+        $this->builder()->withExamples(
+            self::OPERATION,
+            new DocumentedRoute($route, PathParameterExampleController::class, 'page', $form, ['get'], null, 'Documents', [], null, false, $form->path, null),
+            'get',
+            'public',
+        );
+    }
+
+    /**
      * Test that a path parameter example naming braced text the router does
      * not compile as a parameter fails.
      *

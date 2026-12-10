@@ -137,7 +137,7 @@ final readonly class ExampleComposer
     {
         foreach (Parameter::in($document) as $parameter) {
 
-            if ($parameter->parameter['in'] !== 'path' || array_intersect_key($parameter->parameter, ['example' => true, 'examples' => true]) !== []) {
+            if ($parameter->parameter['in'] !== 'path' || array_key_exists('example', $parameter->parameter) || array_key_exists('examples', $parameter->parameter)) {
                 continue;
             }
 
@@ -155,9 +155,7 @@ final readonly class ExampleComposer
 
             $this->assertMatches($schemas, $parameter->schemaPointer(), $parameter->target, [$example], $audience);
 
-            $root = (string) $parameter->keys[0];
-
-            $document[$root] = $this->withValue((array) $document[$root], array_slice($parameter->keys, 1), 'example', $example);
+            $document = $this->withValue($document, $parameter->keys, 'example', $example);
         }
 
         return $document;

@@ -319,12 +319,12 @@ final class ExampleComposerTest extends TestCase
 
         $composition = (new ExampleComposer)->compose(['paths' => ['/documents/{document}/{page}/{version}/{format}' => ['put' => [
             'parameters' => [
-                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']],
-                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0]],
-                $declared,
-                $listed,
                 $query,
+                $declared,
+                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']],
+                $listed,
                 $header,
+                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0]],
             ],
             'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'boolean']]]],
         ]]]], 'public');
@@ -333,12 +333,12 @@ final class ExampleComposerTest extends TestCase
 
         self::assertSame(
             [
-                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => '123e4567-e89b-42d3-a456-426614174000'],
-                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0], 'example' => 1],
-                $declared,
-                $listed,
                 $query,
+                $declared,
+                ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'], 'example' => '123e4567-e89b-42d3-a456-426614174000'],
+                $listed,
                 $header,
+                ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 0], 'example' => 1],
             ],
             $operation['parameters'],
         );
@@ -408,20 +408,27 @@ final class ExampleComposerTest extends TestCase
 
     /**
      * Test that an undocumented path parameter is reported and left without an
-     * example.
+     * example, while the next one still gets its own.
      *
      * @return void
      */
     public function testUndocumentedPathParameterIsReported(): void
     {
-        $document    = $this->pathParameterDocument(['x-undocumented' => true]);
+        $page     = ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']];
+        $document = $this->pathParameterDocument(['x-undocumented' => true]);
+
+        $document['paths']['/codes/{code}']['get']['parameters'][] = $page;
+
         $composition = (new ExampleComposer)->compose($document, 'public');
 
         self::assertSame(
             ['No example for GET /codes/{code} path parameter code in the [public] audience: the value at #/paths/~1codes~1{code}/get/parameters/0/schema is undocumented.'],
             $composition->skipped,
         );
-        self::assertSame($document, $composition->document);
+        self::assertSame(
+            [$document['paths']['/codes/{code}']['get']['parameters'][0], [...$page, 'example' => 1]],
+            $composition->document['paths']['/codes/{code}']['get']['parameters'],
+        );
     }
 
     /**
