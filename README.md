@@ -2013,8 +2013,8 @@ per shape, keyed by its title or component name without spaces, such as `LengthA
 `summary`. A multipart body takes no generated example.
 
 A page example shows the second page of five records at two a page, or fewer where `limit` allows fewer. Its links are
-on the operation's first server, else the document's, and its own path, and its cursors are encoded as the API issues
-them for a repository that adds no order of its own.
+on the operation's first server, else the document's, else `https://example.com`, and its own path, and its cursors are
+encoded as the API issues them for a repository that adds no order of its own.
 
 Each resource's component schema carries the same value under `examples`: the resource its responses hold at `data`, for
 a docs site to show beside the schema. Fields only an `include` or `fields` selection returns are not in it, a resource

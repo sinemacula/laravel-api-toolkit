@@ -83,6 +83,7 @@ use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\NumericNamedShape;
 use Tests\Fixtures\OpenApi\PathDocumentController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\OpenApi\PathOrganizationController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathResponseStatusController;
@@ -643,6 +644,28 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame(['/users' => ['get' => 'users.id'], '/users/{user}' => ['delete' => 'users.id']], $built->cursorColumns);
         self::assertEquals($built->document, $assembler->assemble());
+    }
+
+    /**
+     * Test that a form omitting optional parameters keeps the key column of
+     * the earlier route on its path, while a later full route replaces it, as
+     * the paths keep their operations.
+     *
+     * @return void
+     */
+    public function testOptionalParameterFormKeepsTheEarlierRoutesKeyColumn(): void
+    {
+        $this->router()->get('users', [PathFixtureController::class, 'index']);
+        $this->router()->get('users/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('members/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('members', [PathFixtureController::class, 'index']);
+
+        self::assertSame([
+            '/users'                  => ['get' => 'users.id'],
+            '/users/{organization}'   => ['get' => 'organizations.id'],
+            '/members'                => ['get' => 'users.id'],
+            '/members/{organization}' => ['get' => 'organizations.id'],
+        ], $this->makeAssembler()->build()->cursorColumns);
     }
 
     /**

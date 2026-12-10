@@ -49,9 +49,9 @@ final class PageExampleTest extends TestCase
     }
 
     /**
-     * Test that the cursor page is reached from the record before it, and its
-     * links put the cursor after the limit, each cursor encoded as the API
-     * issues it on the records' keys.
+     * Test that the cursor page is reached from the record before it, its own
+     * link listing its query sorted and the others putting the cursor after the
+     * limit, each cursor encoded as the API issues it on the records' keys.
      *
      * @return void
      */

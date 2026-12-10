@@ -39,6 +39,7 @@ final class PageTargetTest extends TestCase
         yield 'document' => [['servers' => $document], 'https://api.example.com/users'];
         yield 'none' => [[], 'https://example.com/users'];
         yield 'relative' => [['servers' => [['url' => '/v1/']]], 'https://example.com/v1/users'];
+        yield 'scheme-relative' => [['servers' => [['url' => '//api.example.com/v1']]], 'https://api.example.com/v1/users'];
         yield 'trailing slash' => [['servers' => [['url' => 'https://api.example.com/v1/']]], 'https://api.example.com/v1/users'];
         yield 'variables' => [
             ['operation' => [['url' => 'https://{tenant}.example.com/{base}', 'variables' => ['tenant' => ['default' => 'acme']]]]],
@@ -48,8 +49,8 @@ final class PageTargetTest extends TestCase
 
     /**
      * Test that the operation's first server wins over its path item's and the
-     * document's, each variable at its default, on example.com when it names no
-     * host.
+     * document's, each variable at its default, over https when it names no
+     * scheme, on example.com when it names no host.
      *
      * @param  array<string, mixed>  $servers
      * @param  string  $expected
@@ -71,8 +72,8 @@ final class PageTargetTest extends TestCase
     }
 
     /**
-     * Test that each path parameter, declared on the operation or its path item
-     * and through a reference, takes its example, else its schema's value,
+     * Test that each path parameter, declared on the operation over its path
+     * item and through a reference, takes its example, else its schema's value,
      * encoded, while one without a value or a schema is left as it is.
      *
      * @return void
@@ -82,7 +83,7 @@ final class PageTargetTest extends TestCase
         $path   = '/teams/{team}/members/{member}/{badge}/{content}/{missing}';
         $target = $this->target([
             'paths' => [$path => [
-                'parameters' => [['$ref' => '#/components/parameters/Team']],
+                'parameters' => [['$ref' => '#/components/parameters/Team'], ['name' => 'member', 'in' => 'path', 'example' => 9]],
                 'get'        => ['parameters' => [
                     ['name' => 'member', 'in' => 'query', 'schema' => ['type' => 'string']],
                     ['name' => 'member', 'in' => 'path', 'example' => 7, 'schema' => ['type' => 'integer']],

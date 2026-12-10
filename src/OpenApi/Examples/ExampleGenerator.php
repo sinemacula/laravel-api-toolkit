@@ -116,11 +116,11 @@ final class ExampleGenerator
         $this->held    = null;
         $this->ordinal = $ordinal;
 
-        $value = $this->value($pointer, [$pointer]);
-
-        $this->ordinal = 0;
-
-        return $value;
+        try {
+            return $this->value($pointer, [$pointer]);
+        } finally {
+            $this->ordinal = 0;
+        }
     }
 
     /**
