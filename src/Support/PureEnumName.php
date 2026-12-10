@@ -54,7 +54,7 @@ final readonly class PureEnumName
     {
         return match (true) {
             $value instanceof Collection  => $value->map(self::encodeCase(...)),
-            $value instanceof ArrayObject => array_map(self::encodeCase(...), $value->getArrayCopy()),
+            $value instanceof ArrayObject => new ArrayObject(array_map(self::encodeCase(...), $value->getArrayCopy()), $value->getFlags()),
             is_array($value)              => array_map(self::encodeCase(...), $value),
             default                       => self::encodeCase($value),
         };

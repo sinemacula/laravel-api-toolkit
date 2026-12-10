@@ -414,11 +414,10 @@ final class OpenApiFieldSchemaTest extends TestCase
      */
     public function testListExportsItsItemsAfterItsShape(): void
     {
-        $items = new OpenApiFieldSchema(type: 'string', format: 'uuid');
-
-        self::assertSame(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid']], (new OpenApiFieldSchema(type: 'array', items: $items))->toArray());
+        $items   = new OpenApiFieldSchema(type: 'string', format: 'uuid');
         $example = ['0190b3c4-6f1e-7a2b-9c3d-4e5f6a7b8c9d'];
 
+        self::assertSame(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid']], (new OpenApiFieldSchema(type: 'array', items: $items))->toArray());
         self::assertSame([
             'type'        => ['array', 'null'],
             'items'       => ['type' => 'string', 'format' => 'uuid'],

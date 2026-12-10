@@ -234,7 +234,7 @@ final class PureEnumNameTest extends TestCase
 
     /**
      * Test that encoding a list gives the wire name of each pure enum case it
-     * holds, keeping its keys and every other item.
+     * holds, keeping its type, flags, keys and every other item.
      *
      * @return void
      */
@@ -243,10 +243,13 @@ final class PureEnumNameTest extends TestCase
         $items    = ['first' => Platform::WEB, 'second' => Platform::MOBILE_APP, 'third' => UserStatus::BANNED];
         $expected = ['first' => 'web', 'second' => 'mobile_app', 'third' => UserStatus::BANNED];
         $encoded  = PureEnumName::encode(new Collection($items));
+        $object   = PureEnumName::encode(new ArrayObject($items, ArrayObject::ARRAY_AS_PROPS));
 
         self::assertInstanceOf(Collection::class, $encoded);
         self::assertSame($expected, $encoded->all());
-        self::assertSame($expected, PureEnumName::encode(new ArrayObject($items)));
+        self::assertInstanceOf(ArrayObject::class, $object);
+        self::assertSame($expected, $object->getArrayCopy());
+        self::assertSame(ArrayObject::ARRAY_AS_PROPS, $object->getFlags());
         self::assertSame($expected, PureEnumName::encode($items));
     }
 }

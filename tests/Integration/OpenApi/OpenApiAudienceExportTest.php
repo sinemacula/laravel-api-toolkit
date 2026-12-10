@@ -258,8 +258,8 @@ final class OpenApiAudienceExportTest extends TestCase
     }
 
     /**
-     * Test that an enum only declared list items reference is exported to the
-     * audiences that document their resource, and to no other.
+     * Test that an enum referenced only by declared list items is exported to
+     * the audiences that document their resource, and to no other.
      *
      * @return void
      */
