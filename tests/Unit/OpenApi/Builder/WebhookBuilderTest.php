@@ -24,6 +24,7 @@ use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UndescribedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserCreatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserVerifiedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
@@ -311,6 +312,26 @@ final class WebhookBuilderTest extends TestCase
 
         self::assertSame($expected('signed_in'), $media('public'));
         self::assertSame($expected('internal'), $media('internal'));
+    }
+
+    /**
+     * Test that a webhook example read from an Example Object file keeps its
+     * summary and description.
+     *
+     * @return void
+     */
+    public function testExampleObjectFileKeepsItsSummaryAndDescription(): void
+    {
+        $this->useDocsDirectory([
+            'examples/webhooks/user-verified.example.json' => '{"summary": "Verified", "description": "The user confirmed their email.", "value": {"status": "verified"}}',
+        ]);
+
+        $webhooks = $this->builder()->build([self::webhook(UserVerifiedWebhook::class)], [], 'public');
+
+        self::assertSame(
+            json_encode(['verified' => ['summary' => 'Verified', 'description' => 'The user confirmed their email.', 'value' => ['status' => 'verified']]], JSON_THROW_ON_ERROR),
+            json_encode($webhooks['user.verified']['post']['requestBody']['content']['application/json']['examples'], JSON_THROW_ON_ERROR),
+        );
     }
 
     /**

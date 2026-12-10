@@ -68,6 +68,15 @@ final class DeclaredExampleBuilderTest extends TestCase
         'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
     ];
 
+    /** The files the described sign-in action names */
+    private const array DESCRIBED_FILES = [
+        'examples/auth/sign-in-password.json'        => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
+        'examples/auth/sign-in-passkey.example.json' => '{"summary": "Passkey", "description": "Signs in with a stored passkey.", "value": {"method": "passkey"}}',
+        'examples/auth/signed-in.example.json'       => '{"summary": "Signed in", "value": {"data": {"token": "t"}}}',
+        'examples/auth/sign-in-422.example.json'     => '{"summary": "Email taken", "description": "Another member holds the email.",'
+            . ' "value": {"error": {"status": 422, "code": 10106}}}',
+    ];
+
     /**
      * Test that the declared response examples are read for the audience and
      * attached to the success body in declaration order, the operation
@@ -298,6 +307,70 @@ final class DeclaredExampleBuilderTest extends TestCase
             json_encode($media['examples'], JSON_THROW_ON_ERROR),
         );
         self::assertSame(self::SIGN_IN['responses'][200], $built['responses'][200]);
+    }
+
+    /**
+     * Provide the media type a request body is documented under.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function requestMediaProvider(): iterable
+    {
+        yield 'JSON' => ['application/json'];
+        yield 'multipart' => ['multipart/form-data'];
+    }
+
+    /**
+     * Test that examples read from Example Object files carry their summary and
+     * description beside their value, and a raw file its value alone.
+     *
+     * @param  string  $media
+     * @return void
+     */
+    #[DataProvider('requestMediaProvider')]
+    public function testExampleObjectFilesCarryTheirSummaryAndDescription(string $media): void
+    {
+        $this->useDocsDirectory(self::DESCRIBED_FILES);
+
+        $operation = [
+            'requestBody' => ['content' => [$media => ['schema' => ['type' => 'object']]]],
+            'responses'   => [200 => self::OPERATION['responses'][200], 422 => self::INVALID],
+        ];
+
+        $built = $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'describedSignIn'), 'post', 'public');
+
+        self::assertSame(
+            '{"password":{"value":{"method":"password","email":"ada@example.com","password":"correct-horse"}},'
+            . '"passkey":{"summary":"Passkey","description":"Signs in with a stored passkey.","value":{"method":"passkey"}}}',
+            json_encode($built['requestBody']['content'][$media]['examples'] ?? null, JSON_THROW_ON_ERROR),
+        );
+        self::assertSame('{"signed-in":{"summary":"Signed in","value":{"data":{"token":"t"}}}}', json_encode($this->examplesOf($built, 200), JSON_THROW_ON_ERROR));
+        self::assertSame(
+            '{"summary":"Email taken","description":"Another member holds the email.","value":{"error":{"status":422,"code":10106}}}',
+            json_encode($this->examplesOf($built, 422)['Error10106'], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    /**
+     * Test that an Example Object error file whose value carries another error
+     * fails.
+     *
+     * @return void
+     */
+    public function testExampleObjectErrorFileCarryingAnotherErrorFails(): void
+    {
+        $file = '{"summary": "Invalid", "value": {"error": {"status": 422, "code": 20001}}}';
+
+        $this->useDocsDirectory(['examples/auth/sign-in-422.example.json' => $file] + self::DESCRIBED_FILES);
+
+        $this->expectDeclarationFailure(sprintf(
+            'The error example [auth/sign-in-422.example.json] on %s::describedSignIn must carry status 422 and error code 10106, as declared.',
+            PathDeclaredExampleController::class,
+        ));
+
+        $operation = ['requestBody' => self::SIGN_IN['requestBody'], 'responses' => [200 => self::OPERATION['responses'][200], 422 => self::INVALID]];
+
+        $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'describedSignIn'), 'post', 'public');
     }
 
     /**

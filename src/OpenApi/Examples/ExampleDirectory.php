@@ -24,6 +24,9 @@ final readonly class ExampleDirectory
     /** The extension of every example file */
     private const string EXTENSION = '.json';
 
+    /** The extension of an example file holding an Example Object */
+    private const string EXAMPLE_OBJECT_EXTENSION = '.example.json';
+
     /** The message for a file found in neither directory */
     private const string MISSING_MESSAGE = 'The example file [%s] for the [%s] audience exists in neither %s nor %s.';
 
@@ -46,15 +49,16 @@ final readonly class ExampleDirectory
 
     /**
      * Read the audience's copy of the file, else the shared one, decoded with
-     * JSON objects as objects.
+     * JSON objects as objects: an Example Object from a `.example.json` file,
+     * else the value the file holds.
      *
      * @param  string  $file
      * @param  string  $audience
-     * @return mixed
+     * @return \SineMacula\ApiToolkit\OpenApi\Examples\DeclaredExample
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
      */
-    public function read(string $file, string $audience): mixed
+    public function read(string $file, string $audience): DeclaredExample
     {
         $own    = $this->root($audience);
         $shared = $this->root(null);
@@ -70,10 +74,12 @@ final readonly class ExampleDirectory
         }
 
         try {
-            return json_decode((string) file_get_contents($path), flags: JSON_THROW_ON_ERROR);
+            $decoded = json_decode((string) file_get_contents($path), flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new ExampleDeclarationException(sprintf(self::INVALID_MESSAGE, $path, $exception->getMessage()), previous: $exception);
         }
+
+        return str_ends_with($file, self::EXAMPLE_OBJECT_EXTENSION) ? DeclaredExample::fromExampleObject($decoded, $path) : new DeclaredExample($decoded);
     }
 
     /**

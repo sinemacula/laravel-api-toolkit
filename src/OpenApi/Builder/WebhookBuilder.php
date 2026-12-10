@@ -180,7 +180,7 @@ final readonly class WebhookBuilder
         $examples = [];
 
         foreach ($this->declarations->webhookRequests($webhook->class) as $example) {
-            $examples[$example->name] = ['value' => $this->files->read($example->file, $audience)];
+            $examples[$example->name] = $this->files->read($example->file, $audience)->toArray();
         }
 
         return $examples === [] ? $media : [...$media, 'examples' => $examples];

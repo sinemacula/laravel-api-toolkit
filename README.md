@@ -2143,9 +2143,23 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 
 #[RequestExample('password', 'auth/sign-in-password.json')]
-#[RequestExample('passkey', 'auth/sign-in-passkey.json')]
+#[RequestExample('passkey', 'auth/sign-in-passkey.example.json')]
 #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
 public function signIn(SignIn $input): JsonResponse {}
+```
+
+Each of the three attributes may name a file ending `.example.json` instead, holding an OpenAPI Example Object: a string
+`summary`, an optional string `description` and the `value`, exported together, an error example's summary replacing its
+code's title. The suffix decides, not the content: any other `.json` file is the body as sent, whatever its keys, and a
+`.example.json` file missing its summary or value, holding another key, or giving its summary or description as anything
+but a string fails the export:
+
+```json
+{
+    "summary": "Passkey",
+    "description": "Signs in with a passkey the member registered earlier.",
+    "value": {"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}
+}
 ```
 
 Every example the document carries, generated, declared or an error example, is validated against the schema beside it,
