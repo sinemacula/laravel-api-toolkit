@@ -242,9 +242,9 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Map each operation of the routes serving a resource to the qualified key
-     * column of its model, a form omitting optional parameters never replacing
-     * an earlier route's, as in the paths.
+     * Map each operation to the qualified key column of the model its route
+     * serves, the route claiming it as in the paths: a form omitting optional
+     * parameters never replaces an earlier route.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
      * @return array<string, array<string, string>>
@@ -258,18 +258,14 @@ final readonly class OpenApiAssembler
             $model = $route->resource['model'] ?? null;
             $path  = $route->form->path;
 
-            if ($model === null) {
-                continue;
-            }
-
             foreach ($route->verbs as $verb) {
-                if ($route->form->full || !isset($columns[$path][$verb])) {
-                    $columns[$path][$verb] = (new $model)->getQualifiedKeyName();
+                if ($route->form->full || !array_key_exists($verb, $columns[$path] ?? [])) {
+                    $columns[$path][$verb] = $model === null ? null : (new $model)->getQualifiedKeyName();
                 }
             }
         }
 
-        return $columns;
+        return array_filter(array_map(static fn (array $verbs): array => array_filter($verbs, is_string(...)), $columns));
     }
 
     /**

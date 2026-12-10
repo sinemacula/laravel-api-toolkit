@@ -40,6 +40,7 @@ final class PageTargetTest extends TestCase
         yield 'none' => [[], 'https://example.com/users'];
         yield 'relative' => [['servers' => [['url' => '/v1/']]], 'https://example.com/v1/users'];
         yield 'scheme-relative' => [['servers' => [['url' => '//api.example.com/v1']]], 'https://api.example.com/v1/users'];
+        yield 'host and port without a scheme' => [['servers' => [['url' => 'api.example.com:8080/v1']]], 'https://example.com/api.example.com:8080/v1/users'];
         yield 'trailing slash' => [['servers' => [['url' => 'https://api.example.com/v1/']]], 'https://api.example.com/v1/users'];
         yield 'variables' => [
             ['operation' => [['url' => 'https://{tenant}.example.com/{base}', 'variables' => ['tenant' => ['default' => 'acme']]]]],
@@ -49,8 +50,8 @@ final class PageTargetTest extends TestCase
 
     /**
      * Test that the operation's first server wins over its path item's and the
-     * document's, each variable at its default, over https when it names no
-     * scheme, on example.com when it names no host.
+     * document's, each variable at its default, over https when it is
+     * scheme-relative, on example.com when it names no host.
      *
      * @param  array<string, mixed>  $servers
      * @param  string  $expected

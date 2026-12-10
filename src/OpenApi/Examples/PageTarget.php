@@ -81,8 +81,8 @@ final readonly class PageTarget
 
     /**
      * Resolve the URL of the first server an owner lists, else the document's,
-     * each variable at its default, over https when it names a host but no
-     * scheme, on example.com when it names no host.
+     * each variable at its default, over https when it is scheme-relative, on
+     * example.com when it names no host.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
      * @param  list<string>  $owners
@@ -109,7 +109,7 @@ final readonly class PageTarget
 
         $absolute = match (true) {
             isset($parts['scheme'], $parts['host']) => $url,
-            isset($parts['host'])                   => 'https:' . $url,
+            str_starts_with($url, '//')             => 'https:' . $url,
             default                                 => self::FALLBACK_ORIGIN . '/' . ltrim($url, '/'),
         };
 

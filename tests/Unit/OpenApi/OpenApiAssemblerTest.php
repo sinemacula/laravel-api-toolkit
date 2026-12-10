@@ -647,24 +647,30 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that a form omitting optional parameters keeps the key column of
-     * the earlier route on its path, while a later full route replaces it, as
-     * the paths keep their operations.
+     * Test that an operation's key column is the one of the route the paths
+     * keep for it, with or without a model: a form omitting optional parameters
+     * never replaces an earlier route, a later full route does.
      *
      * @return void
      */
-    public function testOptionalParameterFormKeepsTheEarlierRoutesKeyColumn(): void
+    public function testKeyColumnIsTheOneOfTheRouteThePathsKeep(): void
     {
         $this->router()->get('users', [PathFixtureController::class, 'index']);
         $this->router()->get('users/{organization?}', [PathOrganizationController::class, 'index']);
         $this->router()->get('members/{organization?}', [PathOrganizationController::class, 'index']);
         $this->router()->get('members', [PathFixtureController::class, 'index']);
+        $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('lists/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('teams/{organization?}', [PathOrganizationController::class, 'index']);
+        $this->router()->get('teams', [PathResponseSchemaController::class, 'list']);
 
         self::assertSame([
             '/users'                  => ['get' => 'users.id'],
             '/users/{organization}'   => ['get' => 'organizations.id'],
             '/members'                => ['get' => 'users.id'],
             '/members/{organization}' => ['get' => 'organizations.id'],
+            '/lists/{organization}'   => ['get' => 'organizations.id'],
+            '/teams/{organization}'   => ['get' => 'organizations.id'],
         ], $this->makeAssembler()->build()->cursorColumns);
     }
 

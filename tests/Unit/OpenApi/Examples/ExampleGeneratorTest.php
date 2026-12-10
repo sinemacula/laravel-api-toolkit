@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Examples;
 
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -900,7 +901,8 @@ final class ExampleGeneratorTest extends TestCase
 
     /**
      * Test that a value generated after a component at a later ordinal is at
-     * the first ordinal again, whether the component had a value or not.
+     * the first ordinal again, whether the component had a value, had none or
+     * failed.
      *
      * @return void
      */
@@ -908,14 +910,24 @@ final class ExampleGeneratorTest extends TestCase
     {
         $schema     = ['type' => 'object', 'properties' => ['data' => ['$ref' => self::NODE], 'name' => ['type' => 'string']]];
         $components = [
-            'Node' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']],
-            'Code' => ['type' => 'string', 'pattern' => '^x$'],
+            'Node'   => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']],
+            'Code'   => ['type' => 'string', 'pattern' => '^x$'],
+            'Broken' => ['type' => 'string', 'pattern' => '['],
         ];
         $generator = $this->generator($schema, $components);
         $fresh     = $this->generator($schema, $components);
+        $expected  = $this->values($fresh->generate(self::BODY, ExampleScope::REQUEST));
 
         self::assertEquals(new MissingValue('/components/schemas/Code'), $generator->component('/components/schemas/Code', 2));
-        self::assertSame($this->values($fresh->generate(self::BODY, ExampleScope::REQUEST)), $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
+        self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
+
+        try {
+            $generator->component('/components/schemas/Broken', 2);
+            self::fail('A component its schema cannot be checked against must fail.');
+        } catch (InvalidKeywordException) {
+            self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
+        }
+
         self::assertSame(['id' => 3], $this->decoded($generator->component(self::NODE_POINTER, 2)));
         self::assertSame($this->decoded($fresh->component(self::NODE_POINTER)), $this->decoded($generator->component(self::NODE_POINTER)));
     }
