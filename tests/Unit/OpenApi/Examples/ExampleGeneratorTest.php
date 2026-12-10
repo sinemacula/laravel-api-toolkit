@@ -864,8 +864,8 @@ final class ExampleGeneratorTest extends TestCase
 
     /**
      * Test that a component at a later ordinal varies its own scalars by it,
-     * keeping its listed values and a nested list's, a value its bounds refuse
-     * falling back to the first.
+     * keeping its booleans, its listed values and a nested list's, a value its
+     * bounds refuse falling back to the first.
      *
      * @return void
      */
@@ -879,6 +879,7 @@ final class ExampleGeneratorTest extends TestCase
             'status' => ['type' => 'string', 'enum' => ['active', 'banned']],
             'label'  => ['type' => 'string', 'examples' => ['Ada']],
             'rank'   => ['type' => 'integer', 'maximum' => 2],
+            'active' => ['type' => 'boolean'],
             'flags'  => ['type' => 'array', 'items' => ['type' => 'boolean'], 'minItems' => 2, 'uniqueItems' => true],
             'after'  => ['type' => 'integer'],
         ];
@@ -892,6 +893,7 @@ final class ExampleGeneratorTest extends TestCase
             'status' => 'active',
             'label'  => 'Ada',
             'rank'   => 1,
+            'active' => true,
             'flags'  => [true, false],
             'after'  => $number,
         ];

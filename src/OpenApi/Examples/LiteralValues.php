@@ -18,7 +18,7 @@ final readonly class LiteralValues
         'email'    => 'user@example.com',
         'uri'      => 'https://example.com',
         'uuid'     => '123e4567-e89b-42d3-a456-426614174000',
-        'ulid'     => '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+        'ulid'     => '01ARZ3NDEKTSV4RRFFQ69G5FA0',
         'date'     => '2025-01-01',
         'time'     => '00:00:00Z',
         'ipv4'     => '192.0.2.1',
@@ -27,7 +27,7 @@ final readonly class LiteralValues
         'byte'     => 'c3RyaW5n',
     ];
 
-    /** The formats whose fixed example each later ordinal varies */
+    /** The formats whose fixed example ends in its ordinal */
     private const array VARIED_FORMATS = ['uuid', 'ulid'];
 
     /**
@@ -133,8 +133,8 @@ final readonly class LiteralValues
     }
 
     /**
-     * Take the fixed example of a format, its last characters replaced by a
-     * later ordinal where the format varies.
+     * Take the fixed example of a format, ending in the ordinal where the
+     * format varies, so that each later one sorts after it.
      *
      * @param  key-of<self::FORMATTED_STRINGS>  $format
      * @param  int  $ordinal
@@ -144,7 +144,7 @@ final readonly class LiteralValues
     {
         $value = self::FORMATTED_STRINGS[$format];
 
-        return in_array($format, self::VARIED_FORMATS, true) && $ordinal > 0 ? substr($value, 0, -strlen((string) $ordinal)) . $ordinal : $value;
+        return in_array($format, self::VARIED_FORMATS, true) ? substr($value, 0, -strlen((string) $ordinal)) . $ordinal : $value;
     }
 
     /**

@@ -244,8 +244,8 @@ final class ExampleGenerator
 
     /**
      * Yield the values the node's types admit, its conjuncts' candidates first
-     * when it is not an object, a scalar at the component's ordinal before its
-     * first value.
+     * when it is not an object, a scalar other than a boolean at the
+     * component's ordinal before its first value.
      *
      * @param  string  $pointer
      * @param  array<array-key, mixed>  $node
@@ -263,9 +263,10 @@ final class ExampleGenerator
 
         foreach ($this->types($node, $object) as $type) {
             yield from match ($type) {
-                'object' => $this->objects($node, $parts, $stack),
-                'array'  => [$this->list($pointer, $node, $stack)],
-                default  => [$this->literals->scalar($type, $node, $this->ordinal), $this->literals->scalar($type, $node)],
+                'object'  => $this->objects($node, $parts, $stack),
+                'array'   => [$this->list($pointer, $node, $stack)],
+                'boolean' => [$this->literals->scalar($type, $node)],
+                default   => [$this->literals->scalar($type, $node, $this->ordinal), $this->literals->scalar($type, $node)],
             };
         }
     }

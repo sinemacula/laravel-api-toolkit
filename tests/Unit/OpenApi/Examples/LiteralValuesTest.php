@@ -92,7 +92,7 @@ final class LiteralValuesTest extends TestCase
         yield 'email' => ['string', ['format' => 'email'], 'user@example.com'];
         yield 'uri' => ['string', ['format' => 'uri'], 'https://example.com'];
         yield 'uuid' => ['string', ['format' => 'uuid'], '123e4567-e89b-42d3-a456-426614174000'];
-        yield 'ulid' => ['string', ['format' => 'ulid'], '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
+        yield 'ulid' => ['string', ['format' => 'ulid'], '01ARZ3NDEKTSV4RRFFQ69G5FA0'];
         yield 'date' => ['string', ['format' => 'date'], '2025-01-01'];
         yield 'date-time' => ['string', ['format' => 'date-time'], '2025-01-01T00:00:00.000000Z'];
         yield 'time' => ['string', ['format' => 'time'], '00:00:00Z'];
@@ -183,7 +183,7 @@ final class LiteralValuesTest extends TestCase
         yield 'uuid past nine' => ['string', ['format' => 'uuid'], 12, '123e4567-e89b-42d3-a456-426614174012'];
         yield 'first uuid' => ['string', ['format' => 'uuid'], 0, '123e4567-e89b-42d3-a456-426614174000'];
         yield 'ulid' => ['string', ['format' => 'ulid'], 3, '01ARZ3NDEKTSV4RRFFQ69G5FA3'];
-        yield 'first ulid' => ['string', ['format' => 'ulid'], 0, '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
+        yield 'first ulid' => ['string', ['format' => 'ulid'], 0, '01ARZ3NDEKTSV4RRFFQ69G5FA0'];
         yield 'integer' => ['integer', [], 2, 3];
         yield 'integer multiple' => ['integer', ['minimum' => 7, 'multipleOf' => 5], 1, 15];
         yield 'integer non-positive multiple' => ['integer', ['multipleOf' => 0], 1, 2];

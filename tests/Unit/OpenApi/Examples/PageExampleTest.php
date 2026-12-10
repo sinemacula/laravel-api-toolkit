@@ -105,9 +105,11 @@ final class PageExampleTest extends TestCase
         self::assertSame(1, $lengthAware['meta']['count']);
         self::assertSame(self::URL . '?limit=1&page=3', $lengthAware['links']['next']);
         self::assertSame(self::URL . '?limit=1&page=5', $lengthAware['links']['last']);
-        self::assertSame(['users.id' => 1, '_pointsToNextItems' => true], $this->decode($cursor['links']['self']));
-        self::assertSame(['users.id' => 2, '_pointsToNextItems' => false], $this->decode($cursor['links']['prev']));
-        self::assertSame(['users.id' => 2, '_pointsToNextItems' => true], $this->decode($cursor['links']['next']));
+        self::assertSame([
+            'self' => self::URL . '?cursor=' . $this->token(1, true) . '&limit=1',
+            'prev' => self::URL . '?limit=1&cursor=' . $this->token(2, false),
+            'next' => self::URL . '?limit=1&cursor=' . $this->token(2, true),
+        ], $cursor['links']);
     }
 
     /**
