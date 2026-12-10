@@ -2293,6 +2293,12 @@ ordered by code:
         "description": "The information supplied was invalid",
         "status": 422,
         "group": "Platform"
+    },
+    {
+        "code": 20001,
+        "name": "Slot Taken",
+        "description": "The slot is already booked",
+        "status": 409
     }
 ]
 ```
@@ -2308,9 +2314,9 @@ toolkit's own codes:
 ],
 ```
 
-`group` names the mapped group where the document's `x-tagGroups` lists it, and is `null` for a code that is ungrouped
-in that document. A key that is not an enum implementing `ErrorCodeInterface`, or a group not in
-`api-toolkit.openapi.tag_groups`, is refused at boot and on export.
+`group` names the mapped group where the document's `x-tagGroups` lists it, and is absent for a code that is ungrouped
+in that document, as `20001` is: `AppErrorCode` maps to no group. A key that is not an enum implementing
+`ErrorCodeInterface`, or a group not in `api-toolkit.openapi.tag_groups`, is refused at boot and on export.
 
 A document with paths also lists the codes a request can get before it reaches an operation: the router's not-found and
 method-not-allowed codes, and the code of the maintenance middleware in the global stack, `10200` with the toolkit's,

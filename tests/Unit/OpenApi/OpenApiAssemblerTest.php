@@ -801,7 +801,7 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame(['Error10001', 'Error10102', 'Error10103', 'Error10106', 'Error10108'], array_keys($components['examples']));
         self::assertArrayNotHasKey('responses', $components);
         self::assertSame(
-            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'This request is not permitted', 'status' => 405, 'group' => null],
+            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'This request is not permitted', 'status' => 405],
             $codes[3],
         );
     }
