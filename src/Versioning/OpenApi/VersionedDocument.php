@@ -68,9 +68,10 @@ final class VersionedDocument
     }
 
     /**
-     * Remove the examples declared on the operation's request body and success
-     * responses, so the export generates them from the downgraded schemas, and
-     * restore the shared example of each error it declares its own for.
+     * Remove the examples declared on the operation's path parameters, request
+     * body and success responses, so the export generates them from the
+     * downgraded schemas, and restore the shared example of each error it
+     * declares its own for.
      *
      * @param  string  $operation
      * @return void
@@ -78,6 +79,10 @@ final class VersionedDocument
     public function removeExamples(string $operation): void
     {
         $this->operation($operation, static function (array $entry): array {
+
+            if (is_array($entry['parameters'] ?? null)) {
+                $entry['parameters'] = self::withoutPathParameterExamples($entry['parameters']);
+            }
 
             if (is_array($entry['requestBody'] ?? null)) {
                 $entry['requestBody'] = self::withoutExamples($entry['requestBody']);
@@ -138,6 +143,28 @@ final class VersionedDocument
         $node[$key] = $child;
 
         return $node;
+    }
+
+    /**
+     * Remove the examples of every path parameter.
+     *
+     * @param  array<array-key, mixed>  $parameters
+     * @return array<array-key, mixed>
+     */
+    private static function withoutPathParameterExamples(array $parameters): array
+    {
+        foreach ($parameters as $index => $parameter) {
+
+            if (!is_array($parameter) || ($parameter['in'] ?? null) !== 'path') {
+                continue;
+            }
+
+            unset($parameter['example'], $parameter['examples']);
+
+            $parameters[$index] = $parameter;
+        }
+
+        return $parameters;
     }
 
     /**

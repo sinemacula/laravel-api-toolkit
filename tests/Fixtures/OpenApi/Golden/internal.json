@@ -450,7 +450,8 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "example": 1
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -588,7 +589,8 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "example": 1
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -768,7 +770,8 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "example": 1
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -948,7 +951,8 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "example": 1
                     }
                 ],
                 "responses": {
@@ -1424,7 +1428,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -1558,7 +1563,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -1692,7 +1698,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -1826,7 +1833,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     }
                 ],
                 "responses": {
@@ -1914,7 +1922,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"
@@ -2162,7 +2171,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "name": "post",
@@ -2170,7 +2180,8 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
+                        },
+                        "example": "string"
                     },
                     {
                         "$ref": "#/components/parameters/Fields"

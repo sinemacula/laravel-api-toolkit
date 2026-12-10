@@ -204,6 +204,40 @@ final class VersionedDocumentTest extends TestCase
     }
 
     /**
+     * Test that removing an operation's examples clears those of its path
+     * parameters, leaving its other parameters.
+     *
+     * @return void
+     */
+    public function testRemoveExamplesDropsPathParameterExamples(): void
+    {
+        $header   = ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string'], 'example' => '"v1"'];
+        $query    = ['name' => 'user', 'in' => 'query', 'schema' => ['type' => 'string'], 'example' => 'ada'];
+        $document = new VersionedDocument(['paths' => ['/users/{user}/{tab}' => ['put' => ['parameters' => [
+            $query,
+            ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 42],
+            $header,
+            ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['posts' => ['value' => 'posts']]],
+            ['$ref' => '#/components/parameters/Include'],
+            'Malformed.',
+        ]]]]], ['users.update' => [['paths', '/users/{user}/{tab}', 'put']]]);
+
+        $document->removeExamples('users.update');
+
+        self::assertSame(
+            [
+                $query,
+                ['name' => 'user', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+                $header,
+                ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
+                ['$ref' => '#/components/parameters/Include'],
+                'Malformed.',
+            ],
+            ((array) ((array) $document->toArray()['paths'])['/users/{user}/{tab}'])['put']['parameters'],
+        );
+    }
+
+    /**
      * Test that removing the examples of an operation without a request body or
      * responses leaves it as it is.
      *

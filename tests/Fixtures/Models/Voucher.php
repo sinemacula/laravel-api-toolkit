@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Fixture ULID-keyed voucher model.
  *
+ * @property string $id
+ *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */

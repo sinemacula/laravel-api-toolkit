@@ -11,11 +11,12 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 
 /**
  * Validates the examples an assembled document carries, then generates one for
- * every JSON request body and success body that has none, a webhook's included,
- * and one for each named resource schema.
+ * every JSON request body, success body and path parameter that has none, a
+ * webhook's included, and one for each named resource schema.
  *
- * A body or resource schema needing an undocumented value gets no example and
- * is reported; the envelope of a wholly undocumented body gets none silently.
+ * A body, path parameter or resource schema needing an undocumented value gets
+ * no example and is reported; the envelope of a wholly undocumented body gets
+ * none silently.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -33,6 +34,12 @@ final readonly class ExampleComposer
 
     /** The remedy for a response value the generator finds none for */
     private const string RESPONSE_REMEDY = 'Give the field a value with ->openapi()->example(), or an examples keyword in its DefinesSchema.';
+
+    /** The remedy for a path parameter value the generator finds none for */
+    private const string PATH_PARAMETER_REMEDY = 'Declare one with #[PathParameterExample] on the action.';
+
+    /** The message for a target whose schema admits no value at all */
+    private const string EMPTY_MESSAGE = 'The exporter could not generate an example for %s in the [%s] audience: the schema at #%s admits no value.';
 
     /**
      * Constructor.
@@ -79,7 +86,7 @@ final readonly class ExampleComposer
             $examples = $generator->generate($body->schemaPointer(), $body->scope);
 
             if ($examples instanceof MissingValue) {
-                $skipped[] = $this->skip($body->target, $body->scope, $examples, $audience);
+                $skipped[] = $this->skip($body->target, self::remedy($body->scope), $examples, $audience);
 
                 continue;
             }
@@ -88,45 +95,110 @@ final readonly class ExampleComposer
 
             $named = array_map(static fn (mixed $value): array => ['value' => $value], $examples);
 
-            $document = $this->withExamples($document, $body->keys, $named);
+            $document = $this->withValue($document, $body->keys, 'examples', $named);
         }
+
+        $document = $this->withPathParameterExamples($document, $schemas, $generator, $audience, $skipped);
 
         foreach ($resources as $name) {
 
             $pointer = SchemaDocument::append('/components/schemas', $name);
-            $example = $generator->component($pointer);
+            $example = $generator->example($pointer, ExampleScope::RESPONSE);
 
             if ($example instanceof MissingValue) {
-                $skipped[] = $this->skip('#' . $pointer, ExampleScope::RESPONSE, $example, $audience);
+                $skipped[] = $this->skip('#' . $pointer, self::RESPONSE_REMEDY, $example, $audience);
 
                 continue;
             }
 
             $this->assertMatches($schemas, $pointer, '#' . $pointer, [$example], $audience);
 
-            $document['components'] = $this->withExamples((array) $document['components'], ['schemas', $name], [$example]);
+            $document['components'] = $this->withValue((array) $document['components'], ['schemas', $name], 'examples', [$example]);
         }
 
         return new ExampleComposition($document, $skipped);
     }
 
     /**
+     * Give every path parameter without an example the value a request sends,
+     * reporting each one skipped for an undocumented value.
+     *
+     * @param  array<string, mixed>  $document
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\SchemaDocument  $schemas
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleGenerator  $generator
+     * @param  string  $audience
+     * @param  list<string>  $skipped
+     * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException
+     */
+    private function withPathParameterExamples(array $document, SchemaDocument $schemas, ExampleGenerator $generator, string $audience, array &$skipped): array
+    {
+        foreach (Parameter::in($document) as $parameter) {
+
+            if ($parameter->parameter['in'] !== 'path' || array_key_exists('example', $parameter->parameter) || array_key_exists('examples', $parameter->parameter)) {
+                continue;
+            }
+
+            $example = $generator->example($parameter->schemaPointer(), ExampleScope::REQUEST);
+
+            if ($example instanceof MissingValue && self::admitsNothing($schemas->node($example->pointer))) {
+                throw new ExampleGenerationException(sprintf(self::EMPTY_MESSAGE, $parameter->target, $audience, $example->pointer));
+            }
+
+            if ($example instanceof MissingValue) {
+                $skipped[] = $this->skip($parameter->target, self::PATH_PARAMETER_REMEDY, $example, $audience);
+
+                continue;
+            }
+
+            $this->assertMatches($schemas, $parameter->schemaPointer(), $parameter->target, [$example], $audience);
+
+            $document = $this->withValue($document, $parameter->keys, 'example', $example);
+        }
+
+        return $document;
+    }
+
+    /**
+     * Determine whether a schema admits no value, listing an empty enum.
+     *
+     * @param  mixed  $schema
+     * @return bool
+     */
+    private static function admitsNothing(mixed $schema): bool
+    {
+        return is_array($schema) && ($schema['enum'] ?? null) === [];
+    }
+
+    /**
+     * Name the remedy for a value of a body of the scope the generator finds
+     * none for.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
+     * @return string
+     */
+    private static function remedy(ExampleScope $scope): string
+    {
+        return $scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY;
+    }
+
+    /**
      * Report a target left without an example for an undocumented value,
-     * failing when the value is not undocumented.
+     * failing with the remedy when the value is not undocumented.
      *
      * @param  string  $target
-     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope
+     * @param  string  $remedy
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\MissingValue  $missing
      * @param  string  $audience
      * @return string
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleGenerationException
      */
-    private function skip(string $target, ExampleScope $scope, MissingValue $missing, string $audience): string
+    private function skip(string $target, string $remedy, MissingValue $missing, string $audience): string
     {
         if (!$missing->undocumented) {
-            $remedy = $scope === ExampleScope::REQUEST ? self::REQUEST_REMEDY : self::RESPONSE_REMEDY;
-
             throw new ExampleGenerationException(sprintf(self::UNSATISFIED_MESSAGE, $target, $audience, $missing->pointer, $remedy));
         }
 
@@ -158,22 +230,23 @@ final readonly class ExampleComposer
     }
 
     /**
-     * Write the examples onto the object the keys lead to from a node.
+     * Write a value under a key of the object the keys lead to from a node.
      *
      * @param  array<array-key, mixed>  $node
      * @param  list<int|string>  $keys
-     * @param  array<array-key, mixed>  $examples
+     * @param  string  $key
+     * @param  mixed  $value
      * @return array<array-key, mixed>
      */
-    private function withExamples(array $node, array $keys, array $examples): array
+    private function withValue(array $node, array $keys, string $key, mixed $value): array
     {
         if ($keys === []) {
-            return [...$node, 'examples' => $examples];
+            return [...$node, $key => $value];
         }
 
-        $key = array_shift($keys);
+        $next = array_shift($keys);
 
-        $node[$key] = $this->withExamples((array) $node[$key], $keys, $examples);
+        $node[$next] = $this->withValue((array) $node[$next], $keys, $key, $value);
 
         return $node;
     }

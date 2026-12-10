@@ -5,13 +5,15 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
 use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
+use SineMacula\ApiToolkit\OpenApi\Attributes\PathParameterExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 
 /**
- * Resolves the request, response and error examples an action declares, and the
- * request examples a webhook's class declares, each kind in declaration order.
+ * Resolves the request, response, error and path parameter examples an action
+ * declares, and the request examples a webhook's class declares, each kind in
+ * declaration order.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -94,6 +96,27 @@ final readonly class ExampleDeclarationResolver
             static fn (RequestExample $example): string => sprintf('[%s]', $example->name),
             $class,
         );
+    }
+
+    /**
+     * Resolve the path parameter examples declared on the action, by name.
+     *
+     * @param  class-string|null  $controllerClass
+     * @param  string  $action
+     * @return array<string, float|int|string>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     */
+    public function pathParameters(?string $controllerClass, string $action): array
+    {
+        $examples = $this->unique(
+            'path parameter',
+            $this->declared($controllerClass, $action, PathParameterExample::class),
+            static fn (PathParameterExample $example): string => sprintf('[%s]', $example->name),
+            $controllerClass . '::' . $action,
+        );
+
+        return array_column($examples, 'value', 'name');
     }
 
     /**
