@@ -1852,16 +1852,34 @@ a `oneOf` of the envelopes where the status carries several codes. The export fa
 declaring another meta.
 
 Each path parameter is typed from what the router enforces on its segment. A `where` constraint comes first:
-`whereUuid()` exports a `uuid`, `whereNumber()` a non-negative integer, `whereIn()` or a plain alternation such as
-`draft|published` an `enum`, and any other pattern its anchored `pattern`. Without one, the parameter takes the
-string-backed enum or Eloquent model the action binds: the enum's component, or the type of the column the model is
-looked up by, which is its route key or the field a `{post:slug}` segment names. The `openapi()` schema of a resource
-field that emits that column unchanged, with no model accessor, takes precedence over the column type. A `HasUuids` or
-`HasUlids` key is typed without a database, unless the model replaces the trait's `isValidUniqueId()`. An explicit
-`Route::bind()` binder, an overridden `resolveRouteBinding()`, a model bound in the container or a key cast to a pure
-enum leaves the parameter a string. A constraint outside the syntax PHP and JavaScript read alike is not exported, so
-the binding types the parameter, or it stays a string: `\d`, `\w` and an unescaped `.` match more characters in PHP, so
-write `[0-9]` or `whereNumber()` to export the constraint.
+`whereUuid()` exports a `uuid`, `whereUlid()` a `ulid` with its `pattern`, `whereNumber()` a non-negative integer,
+`whereIn()` or a plain alternation such as `draft|published` an `enum`, and any other pattern its anchored `pattern`.
+Without one, the parameter takes the string-backed enum or Eloquent model the action binds: the enum's component, or the
+type of the column the model is looked up by, which is its route key or the field a `{post:slug}` segment names. The
+`openapi()` schema of a resource field that emits that column unchanged, with no model accessor, takes precedence over
+the column type. A `HasUuids` or `HasUlids` key is typed without a database, unless the model replaces the trait's
+`isValidUniqueId()`. An explicit `Route::bind()` binder, an overridden `resolveRouteBinding()`, a model bound in the
+container or a key cast to a pure enum leaves the parameter a string. A constraint outside the syntax PHP and JavaScript
+read alike is not exported, so the binding types the parameter, or it stays a string: `\d`, `\w` and an unescaped `.`
+match more characters in PHP, so write `[0-9]` or `whereNumber()` to export the constraint.
+
+Each path parameter carries an `example`: the one its action declares with `#[PathParameterExample]`, else one generated
+from its schema as a body's value is, its `examples`, `const` or `enum` before its format or type. A parameter typed by
+its model binding takes the description and examples its key field declares with `->openapi()`, so a request sample and
+the resource it returns show the same key; a `where` constraint types the parameter without them. A parameter typed only
+as a string, such as one an explicit `Route::bind()` binder resolves, shows `string` until its action declares one:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\PathParameterExample;
+
+Route::bind('invoice', fn (string $number): Invoice => Invoice::where('number', $number)->firstOrFail());
+
+#[PathParameterExample('invoice', 'INV-2025-0042')]
+public function show(Invoice $invoice): JsonResponse {}
+```
+
+The export fails on a parameter whose pattern no generated value satisfies until its action declares one, and on a
+declaration naming no parameter of its route's path.
 
 A route with optional parameters exports a path for each URL it matches, every parameter in it required:
 `reports/{period?}` exports `/reports` and `/reports/{period}`. As the router matches it, only the trailing run of
