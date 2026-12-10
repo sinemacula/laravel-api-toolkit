@@ -305,8 +305,8 @@ final class ExampleComposerTest extends TestCase
 
     /**
      * Test that every path parameter without an example gets the one its
-     * schema yields, after any body, while a path parameter carrying one and
-     * every query or header parameter keep theirs.
+     * schema yields, leaving a path parameter carrying one and every query or
+     * header parameter as they are.
      *
      * @return void
      */
