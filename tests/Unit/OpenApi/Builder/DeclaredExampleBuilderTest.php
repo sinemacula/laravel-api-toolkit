@@ -19,6 +19,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
+use Tests\Fixtures\OpenApi\PathParameterExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
 use Tests\TestCase;
 
@@ -369,6 +370,144 @@ final class DeclaredExampleBuilderTest extends TestCase
     }
 
     /**
+     * Test that each declared path parameter example is written after the
+     * schema of its path parameter on every verb, leaving a query parameter of
+     * the same name and a referenced parameter alone.
+     *
+     * @return void
+     */
+    public function testPathParameterExamplesAttachToTheirParameters(): void
+    {
+        $query     = ['name' => 'document', 'in' => 'query', 'schema' => ['type' => 'string']];
+        $reference = ['$ref' => '#/components/parameters/Include'];
+        $operation = ['parameters' => [
+            $query,
+            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']],
+            $reference,
+            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+        ], ...self::OPERATION];
+
+        $expected = [
+            $query,
+            ['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'annual-report'],
+            $reference,
+            ['name' => 'page', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'example' => 2],
+        ];
+
+        foreach (['get', 'put'] as $verb) {
+
+            $built = $this->builder()->withExamples($operation, $this->documentRoute('page', 1), $verb, 'public');
+
+            self::assertSame($expected, $built['parameters'], $verb);
+            self::assertSame(self::OPERATION['responses'], $built['responses'], $verb);
+        }
+    }
+
+    /**
+     * Test that a form omitting an optional parameter carries no example for
+     * it.
+     *
+     * @return void
+     */
+    public function testFormOmittingAnOptionalParameterCarriesNoExampleForIt(): void
+    {
+        $operation = ['parameters' => [['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]], ...self::OPERATION];
+
+        $built = $this->builder()->withExamples($operation, $this->documentRoute('page', 0), 'get', 'public');
+
+        self::assertSame(
+            [['name' => 'document', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'example' => 'annual-report']],
+            $built['parameters'],
+        );
+    }
+
+    /**
+     * Test that a path parameter named outside ASCII, as the router allows,
+     * takes its declared example.
+     *
+     * @return void
+     */
+    public function testNonAsciiPathParameterTakesItsExample(): void
+    {
+        $route     = new Route(['GET'], 'cafes/{café}', [PathParameterExampleController::class, 'cafe']);
+        $form      = (new RoutePathFormResolver)->resolve($route)[0];
+        $operation = ['parameters' => [['name' => 'café', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]], ...self::OPERATION];
+
+        $built = $this->builder()->withExamples(
+            $operation,
+            new DocumentedRoute($route, PathParameterExampleController::class, 'cafe', $form, ['get'], null, 'Cafes', [], null, false, $form->path, null),
+            'get',
+            'public',
+        );
+
+        self::assertSame('le-procope', $built['parameters'][0]['example']);
+    }
+
+    /**
+     * Test that a path parameter example naming no parameter of its route's
+     * path fails, a parameter of its domain included.
+     *
+     * @return void
+     */
+    public function testPathParameterExampleOutsideTheRoutesPathFails(): void
+    {
+        $this->expectDeclarationFailure(sprintf(
+            'The path parameter example [account] on %s::hosted cannot be declared: its route has no such path parameter.',
+            PathParameterExampleController::class,
+        ));
+
+        $this->builder()->withExamples(self::OPERATION, $this->documentRoute('hosted', 0), 'get', 'public');
+    }
+
+    /**
+     * Test that a path parameter example its route's path lacks fails when
+     * declared after one it has.
+     *
+     * @return void
+     */
+    public function testPathParameterExampleDeclaredAfterAKnownOneFails(): void
+    {
+        $route = new Route(['GET'], 'documents/{document}', [PathParameterExampleController::class, 'page']);
+        $form  = (new RoutePathFormResolver)->resolve($route)[0];
+
+        $this->expectDeclarationFailure(sprintf(
+            'The path parameter example [page] on %s::page cannot be declared: its route has no such path parameter.',
+            PathParameterExampleController::class,
+        ));
+
+        $this->builder()->withExamples(
+            self::OPERATION,
+            new DocumentedRoute($route, PathParameterExampleController::class, 'page', $form, ['get'], null, 'Documents', [], null, false, $form->path, null),
+            'get',
+            'public',
+        );
+    }
+
+    /**
+     * Test that a path parameter example naming braced text the router does not
+     * compile as a parameter fails.
+     *
+     * @return void
+     */
+    public function testPathParameterExampleNamingBracedTextFails(): void
+    {
+        $route = new Route(['GET'], 'documents/{page-number}', [PathParameterExampleController::class, 'literal']);
+        $form  = (new RoutePathFormResolver)->resolve($route)[0];
+
+        $this->expectDeclarationFailure(sprintf(
+            'The path parameter example [page-number] on %s::literal cannot be declared: its route has no such path parameter.',
+            PathParameterExampleController::class,
+        ));
+
+        $this->builder()->withExamples(
+            self::OPERATION,
+            new DocumentedRoute($route, PathParameterExampleController::class, 'literal', $form, ['get'], null, 'Documents', [], null, false, $form->path, null),
+            'get',
+            'public',
+        );
+    }
+
+    /**
      * Read the examples of a built operation's body under the status.
      *
      * @param  array<string, mixed>  $operation
@@ -411,6 +550,23 @@ final class DeclaredExampleBuilderTest extends TestCase
         $form  = (new RoutePathFormResolver)->resolve($route)[0];
 
         return new DocumentedRoute($route, $controller, $action, $form, $verbs, null, 'Auth', [], null, false, $form->path, null);
+    }
+
+    /**
+     * Build a documented route reading a page of a document on an account's
+     * domain, in the given path form, dispatching to the path parameter example
+     * action.
+     *
+     * @param  string  $action
+     * @param  int  $index
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
+     */
+    private function documentRoute(string $action, int $index): DocumentedRoute
+    {
+        $route = (new Route(['GET', 'PUT'], 'documents/{document}/{page?}', [PathParameterExampleController::class, $action]))->domain('{account}.example.com');
+        $form  = (new RoutePathFormResolver)->resolve($route)[$index];
+
+        return new DocumentedRoute($route, PathParameterExampleController::class, $action, $form, ['get', 'put'], null, 'Documents', [], null, false, $form->path, null);
     }
 
     /**
