@@ -1986,6 +1986,7 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertSame([
             'type'            => ['string', 'null'],
             'format'          => 'date-time',
+            'examples'        => ['2025-01-01T00:00:00+00:00'],
             'x-query-surface' => ['sort' => ['key' => 'created_at', 'indexed' => true]],
         ], $schemas['User']['properties']['created_at']);
 

@@ -194,6 +194,16 @@ final class HttpSettings
     }
 
     /**
+     * Determine whether stored idempotent responses are encrypted.
+     *
+     * @return bool
+     */
+    public static function shouldEncryptIdempotentResponses(): bool
+    {
+        return ToolkitConfig::readBoolean('idempotency.encrypt');
+    }
+
+    /**
      * Return the URIs that stay reachable during maintenance mode.
      *
      * @return list<string>
