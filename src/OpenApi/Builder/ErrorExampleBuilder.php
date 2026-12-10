@@ -28,6 +28,9 @@ final class ErrorExampleBuilder
     /** The path prefix under which example components are referenced */
     private const string REFERENCE_PREFIX = '#/components/examples/';
 
+    /** The path prefix under which schema components are referenced */
+    private const string SCHEMA_PREFIX = '#/components/schemas/';
+
     /** The message for a code the error catalogue does not hold */
     private const string UNCATALOGUED_MESSAGE = 'The error code %d of [%s] is not in the error catalogue; add its namespace to api-toolkit.openapi.exception_namespaces.';
 
@@ -92,30 +95,57 @@ final class ErrorExampleBuilder
      * Build the components.examples map the paths reference, ordered by code.
      *
      * @param  array<string, array<string, mixed>>  $paths
-     * @return array<string, array{summary: string, value: array{error: array<string, int|string>}}>
+     * @return array<string, array{summary: string, value: array{error: array<string, mixed>}}>
      */
     public function build(array $paths): array
     {
-        return array_map(fn (ErrorDescriptor $descriptor): array => $this->example($descriptor), $this->referenced($paths));
+        return array_map(fn (ErrorDescriptor $descriptor): array => $this->example($descriptor), $this->named($this->exampleNames($paths)));
     }
 
     /**
-     * Resolve the descriptor of each code whose example the paths reference,
-     * keyed by its component name and ordered by code.
+     * Resolve the descriptor of each code whose envelope schema the paths
+     * reference, keyed by its component name and ordered by code.
+     *
+     * An operation declaring its own example of a code still references the
+     * code's envelope, so the envelope outlives the shared example.
      *
      * @param  array<string, array<string, mixed>>  $paths
      * @return array<string, \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor>
      */
     public function referenced(array $paths): array
     {
-        $names       = $this->referencedNames($paths);
+        return $this->named($this->schemaNames($paths));
+    }
+
+    /**
+     * Summarise a catalogued code's example by its title, else its detail.
+     *
+     * @param  int  $code
+     * @return string
+     */
+    public function summary(int $code): string
+    {
+        $descriptor = $this->descriptors()[$code];
+
+        return $descriptor->title ?? $descriptor->detail;
+    }
+
+    /**
+     * Resolve the descriptor of each code whose component is among the names,
+     * keyed by that name and ordered by code.
+     *
+     * @param  list<string|null>  $names
+     * @return array<string, \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor>
+     */
+    private function named(array $names): array
+    {
         $descriptors = [];
 
         foreach ($this->descriptors() as $code => $descriptor) {
 
             $name = sprintf(self::NAME_FORMAT, $code);
 
-            if (!($names[$name] ?? false)) {
+            if (!in_array($name, $names, true)) {
                 continue;
             }
 
@@ -126,15 +156,16 @@ final class ErrorExampleBuilder
     }
 
     /**
-     * Build the example object for an error code from its descriptor.
+     * Build the example object for an error code from its descriptor, its meta
+     * the first example the code's meta schema gives.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor  $descriptor
-     * @return array{summary: string, value: array{error: array<string, int|string>}}
+     * @return array{summary: string, value: array{error: array<string, mixed>}}
      */
     private function example(ErrorDescriptor $descriptor): array
     {
         return [
-            'summary' => $descriptor->title ?? $descriptor->detail,
+            'summary' => $this->summary($descriptor->code),
             'value'   => [
                 'error' => array_filter([
                     'status' => $descriptor->httpStatus,
@@ -142,35 +173,67 @@ final class ErrorExampleBuilder
                     // A generic HTTP error is titled by its runtime status
                     'title'  => $descriptor->code === ErrorCode::HTTP_ERROR->getCode() ? null : $descriptor->title,
                     'detail' => $descriptor->detail,
-                ], static fn (int|string|null $value): bool => $value !== null),
+                    'meta'   => $this->arrayAt($descriptor->meta, 'examples')[0] ?? null,
+                ], static fn (mixed $value): bool => $value !== null),
             ],
         ];
     }
 
     /**
-     * Collect the example names the paths' media types reference.
+     * List the example component names the paths' media types reference.
      *
      * @param  array<string, array<string, mixed>>  $paths
-     * @return array<string, true>
+     * @return list<string|null>
      */
-    private function referencedNames(array $paths): array
+    private function exampleNames(array $paths): array
     {
         $names = [];
 
         foreach ($this->mediaTypes($paths) as $media) {
             foreach ($this->arrayAt($media, 'examples') as $example) {
-
-                $reference = is_array($example) ? $example['$ref'] ?? null : null;
-
-                if (!is_string($reference) || !str_starts_with($reference, self::REFERENCE_PREFIX)) {
-                    continue;
-                }
-
-                $names[substr($reference, strlen(self::REFERENCE_PREFIX))] = true;
+                $names[] = $this->referencedName($example, self::REFERENCE_PREFIX);
             }
         }
 
         return $names;
+    }
+
+    /**
+     * List the schema component names the paths' media types reference, alone
+     * or as an option of a oneOf.
+     *
+     * @param  array<string, array<string, mixed>>  $paths
+     * @return list<string|null>
+     */
+    private function schemaNames(array $paths): array
+    {
+        $names = [];
+
+        foreach ($this->mediaTypes($paths) as $media) {
+
+            $schema = $this->arrayAt($media, 'schema');
+
+            foreach ([$schema, ...$this->arrayAt($schema, 'oneOf')] as $option) {
+                $names[] = $this->referencedName($option, self::SCHEMA_PREFIX);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Read the component name a node references under the prefix, null when it
+     * references none there.
+     *
+     * @param  mixed  $node
+     * @param  string  $prefix
+     * @return string|null
+     */
+    private function referencedName(mixed $node, string $prefix): ?string
+    {
+        $reference = is_array($node) ? $node['$ref'] ?? null : null;
+
+        return is_string($reference) && str_starts_with($reference, $prefix) ? substr($reference, strlen($prefix)) : null;
     }
 
     /**
