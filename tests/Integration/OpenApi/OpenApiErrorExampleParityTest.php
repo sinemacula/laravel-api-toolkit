@@ -25,6 +25,7 @@ use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Concerns\ValidatesOpenApiDocuments;
+use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\Middleware\EnforceQuota;
 use Tests\Fixtures\Middleware\RequireSubscription;
 use Tests\Fixtures\Models\Article;
@@ -34,6 +35,7 @@ use Tests\Fixtures\OpenApi\ErrorParityController;
 use Tests\Fixtures\OpenApi\ParityRequestBodyController;
 use Tests\Fixtures\OpenApi\ParityUserController;
 use Tests\Fixtures\OpenApi\PathArticleController;
+use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathResponseHeaderController;
 use Tests\Fixtures\OpenApi\PathRouteFactsController;
@@ -60,10 +62,19 @@ use Tests\TestCase;
 #[CoversClass(ErrorExampleBuilder::class)]
 final class OpenApiErrorExampleParityTest extends TestCase
 {
-    use RegistersApiExceptionHandler, ValidatesOpenApiDocuments;
+    use RegistersApiExceptionHandler, ValidatesOpenApiDocuments, WritesDocsDirectories;
 
     /** @var string The prefix of a reference to an example component */
     private const string EXAMPLE_PREFIX = '#/components/examples/';
+
+    /** @var array<string, mixed> The validation error a sign-in naming no method renders */
+    private const array SIGN_IN_ERROR = [
+        'status' => 422,
+        'code'   => 10106,
+        'title'  => 'Invalid Input',
+        'detail' => 'The information supplied was invalid',
+        'meta'   => ['method' => ['The method field is required.']],
+    ];
 
     /** @var list<string> The headers the handler forwards from a throttled request */
     private const array THROTTLE_HEADERS = ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'];
@@ -137,6 +148,37 @@ final class OpenApiErrorExampleParityTest extends TestCase
     public function testFailingRequestAnswersAsDocumented(string $method, string $uri, string $path, int $status, array $forwarded = []): void
     {
         $this->assertAnswersAsDocumented($this->sendFailing($method, $uri), $method, $path, $status, $forwarded);
+    }
+
+    /**
+     * Test that an operation's declared error example is the error it renders,
+     * which the documented schema accepts.
+     *
+     * @return void
+     */
+    public function testDeclaredErrorExampleIsTheRenderedError(): void
+    {
+        assert($this->app !== null);
+
+        $this->useDocsDirectory([
+            'examples/auth/sign-in-password.json' => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
+            'examples/auth/sign-in-passkey.json'  => '{"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}',
+            'examples/auth/sign-in-422.json'      => json_encode(['error' => self::SIGN_IN_ERROR], JSON_THROW_ON_ERROR),
+        ]);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+
+        $response = $this->json('POST', '/sign-in');
+        $document = $this->app->make(ExportOpenApiComponents::class)->export()->document;
+        $media    = '/paths/~1sign-in/post/responses/422/content/application~1json';
+        $example  = json_encode($this->resolveReference($document, '#' . $media . '/examples/Error10106'), JSON_THROW_ON_ERROR);
+        $result   = $this->validateAgainstExported($document, $media . '/schema', json_decode((string) $response->baseResponse->getContent(), false, 512, JSON_THROW_ON_ERROR));
+
+        $response->assertStatus(422);
+
+        self::assertSame(self::SIGN_IN_ERROR, data_get(json_decode($example, true, 512, JSON_THROW_ON_ERROR), 'value.error'));
+        self::assertSame(self::SIGN_IN_ERROR, $response->json('error'));
+        self::assertTrue($result->isValid(), $this->formatErrors($result));
     }
 
     /**
@@ -339,8 +381,9 @@ final class OpenApiErrorExampleParityTest extends TestCase
 
         self::assertSame(['$ref' => self::EXAMPLE_PREFIX . $name], $examples[$name] ?? null, sprintf('The %d response documents no %s example.', $status, $name));
 
+        // A shared example's meta illustrates its shape, not this occurrence
         self::assertSame(
-            $document['components']['examples'][$name]['value']['error'],
+            Arr::except((array) $this->resolveReference($document, '#/components/examples/' . $name . '/value/error'), ['meta']),
             Arr::only((array) $response->json('error'), ['status', 'code', 'title', 'detail']),
         );
 
