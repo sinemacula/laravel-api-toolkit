@@ -505,7 +505,9 @@ final class OpenApiExamplesTest extends TestCase
      */
     public function testErrorExampleItsSchemaRefusesFailsTheExport(): void
     {
-        $this->useDocsDirectory(['examples/auth/sign-in-422.json' => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": "Taken."}}}'] + self::SIGN_IN_FILES);
+        $error = '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": "Taken."}}}';
+
+        $this->useDocsDirectory(['examples/auth/sign-in-422.json' => $error] + self::SIGN_IN_FILES);
 
         $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
 

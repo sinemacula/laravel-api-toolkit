@@ -270,7 +270,10 @@ final class DeclaredExampleBuilderTest extends TestCase
 
         $built = $this->builder()->withExamples(self::SIGN_IN, $this->route(PathDeclaredExampleController::class, 'signIn', ['get', 'post']), 'get', 'public');
 
-        self::assertSame(['password', 'passkey'], array_keys($built['requestBody']['content']['application/json']['examples'] ?? []));
+        $examples = $built['requestBody']['content']['application/json']['examples'] ?? null;
+
+        self::assertIsArray($examples);
+        self::assertSame(['password', 'passkey'], array_keys($examples));
     }
 
     /**
