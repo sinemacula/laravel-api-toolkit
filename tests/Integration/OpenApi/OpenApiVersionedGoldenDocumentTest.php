@@ -4,6 +4,8 @@ declare(strict_types = 1);
 
 namespace Tests\Integration\OpenApi;
 
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,7 @@ use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Console\ExportOpenApiCommand;
+use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
 use Tests\Concerns\ValidatesOpenApiDocuments;
@@ -66,6 +69,13 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $kernel = app(Kernel::class);
+
+        assert($kernel instanceof HttpKernel);
+
+        // Pin the global stack the maintenance error code is read from
+        $kernel->setGlobalMiddleware([PreventRequestsDuringMaintenance::class]);
 
         Config::set('api-toolkit.resources.resource_map', [
             User::class         => FilterableUserResource::class,

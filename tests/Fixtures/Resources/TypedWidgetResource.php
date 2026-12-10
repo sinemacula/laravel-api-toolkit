@@ -6,6 +6,9 @@ namespace Tests\Fixtures\Resources;
 
 use SineMacula\ApiToolkit\Http\Resources\ApiResource;
 use SineMacula\ApiToolkit\Schema\Field;
+use Tests\Fixtures\Enums\Platform;
+use Tests\Fixtures\Enums\UserLevel;
+use Tests\Fixtures\Enums\UserStatus;
 
 /**
  * Fixture resource emitting every typed widget column unchanged.
@@ -33,7 +36,7 @@ final class TypedWidgetResource extends ApiResource
         'cast_integer', 'cast_float', 'cast_string', 'cast_timestamp', 'cast_datetime', 'cast_immutable_date',
         'cast_formatted_date', 'cast_formatted_immutable_datetime', 'cast_encrypted', 'cast_hashed',
         'cast_stringable', 'cast_uri', 'cast_json', 'cast_object', 'cast_encrypted_object', 'cast_array_object',
-        'cast_custom',
+        'cast_custom', 'undeclared_statuses',
     ];
 
     /** @var array<int, string> */
@@ -47,14 +50,20 @@ final class TypedWidgetResource extends ApiResource
     #[\Override]
     public static function schema(): array
     {
-        return Field::set(...array_map(Field::scalar(...), [
-            'id',
-            'user_id',
-            ...self::TWINNED,
-            ...array_map(static fn (string $column): string => 'nullable_' . $column, self::TWINNED),
-            ...self::SINGLE,
-            'created_at',
-            'updated_at',
-        ]));
+        return Field::set(
+            Field::scalar('statuses')->openapi()->items(UserStatus::class)->end(),
+            Field::scalar('nullable_statuses')->openapi()->items(UserStatus::class)->nullable()->end(),
+            Field::scalar('levels')->openapi()->items(UserLevel::class)->end(),
+            Field::scalar('platforms')->openapi()->items(Platform::class)->end(),
+            ...array_map(Field::scalar(...), [
+                'id',
+                'user_id',
+                ...self::TWINNED,
+                ...array_map(static fn (string $column): string => 'nullable_' . $column, self::TWINNED),
+                ...self::SINGLE,
+                'created_at',
+                'updated_at',
+            ]),
+        );
     }
 }

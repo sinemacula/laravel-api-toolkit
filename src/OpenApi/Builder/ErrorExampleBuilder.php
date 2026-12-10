@@ -67,6 +67,22 @@ final class ErrorExampleBuilder
      */
     public function reference(string $exceptionClass): array
     {
+        $name = sprintf(self::NAME_FORMAT, $this->descriptorFor($exceptionClass)->code);
+
+        return [$name => ['$ref' => self::REFERENCE_PREFIX . $name]];
+    }
+
+    /**
+     * Resolve the catalogue entry of the exception's code, failing when the
+     * catalogue documents the exception otherwise.
+     *
+     * @param  class-string<\SineMacula\ApiToolkit\Exceptions\ApiException>  $exceptionClass
+     * @return \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    public function descriptorFor(string $exceptionClass): ErrorDescriptor
+    {
         if (!defined($exceptionClass . '::CODE')) {
             throw new ErrorCatalogueMismatchException(sprintf(self::CODELESS_MESSAGE, $exceptionClass));
         }
@@ -86,9 +102,7 @@ final class ErrorExampleBuilder
             throw new ErrorCatalogueMismatchException(sprintf(self::META_MESSAGE, $exceptionClass, $code, $descriptor->source));
         }
 
-        $name = sprintf(self::NAME_FORMAT, $code);
-
-        return [$name => ['$ref' => self::REFERENCE_PREFIX . $name]];
+        return $descriptor;
     }
 
     /**

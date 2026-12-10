@@ -96,7 +96,7 @@ trait DerivesTabularSchema
 
             $value = data_get($item, $path);
 
-            return $value instanceof \UnitEnum && !$value instanceof \BackedEnum ? PureEnumName::of($value) : $value;
+            return PureEnumName::encode($value);
         });
     }
 

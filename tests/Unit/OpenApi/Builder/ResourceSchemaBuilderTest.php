@@ -16,6 +16,7 @@ use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ColumnTypeMapper;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
+use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
@@ -27,6 +28,7 @@ use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 use Tests\Concerns\InteractsWithNonPublicMembers;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Article;
 use Tests\Fixtures\Models\AuthoredPost;
 use Tests\Fixtures\Models\Gathering;
@@ -460,13 +462,15 @@ final class ResourceSchemaBuilderTest extends TestCase
         );
 
         $this->setStaticProperty(SchemaCompiler::class, 'cache', ['GhostResource' => new CompiledSchema([
-            'email' => $field(new OpenApiFieldSchema(type: 'string', format: 'email')),
-            'name'  => $field(null),
+            'email'    => $field(new OpenApiFieldSchema(type: 'string', format: 'email')),
+            'statuses' => $field(new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: UserStatus::class))),
+            'name'     => $field(null),
         ])]);
 
         $properties = $this->makeGhostBuilder(['GhostModel' => 'GhostResource'])->build()['Ghost']['properties'];
 
         self::assertSame(['type' => 'string', 'format' => 'email'], $properties['email']);
+        self::assertSame(['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserStatus']], $properties['statuses']);
         self::assertSame(['x-undocumented' => true], $properties['name']);
     }
 
@@ -754,6 +758,55 @@ final class ResourceSchemaBuilderTest extends TestCase
             'examples'    => ['gold'],
             'description' => 'The membership tier of the user',
         ], $schema['properties']['tier']);
+    }
+
+    /**
+     * Test that declared items export a list of their enum's component, which
+     * each build registers, on a plain, a transformed and a relation field, and
+     * a list of a plain type with its format.
+     *
+     * @return void
+     */
+    public function testDeclaredItemsExportTheSchemaOfEachItem(): void
+    {
+        $statuses = new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: UserStatus::class));
+        $field    = static fn (OpenApiFieldSchema $openApi, array $transformers = []): CompiledFieldDefinition => new CompiledFieldDefinition(
+            accessor    : null,
+            compute     : null,
+            relation    : null,
+            resource    : null,
+            fields      : null,
+            constraint  : null,
+            extras      : [],
+            needs       : [],
+            guards      : [],
+            transformers: $transformers,
+            openApi     : $openApi,
+        );
+
+        $this->setStaticProperty(SchemaCompiler::class, 'cache', ['GhostResource' => new CompiledSchema([
+            'statuses'    => $field($statuses),
+            'transformed' => $field($statuses, [static fn ($resource, mixed $value): mixed => $value]),
+            'posts'       => $this->relationField(null, openApi: $statuses),
+            'references'  => $field(new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(type: 'string', format: 'uuid'))),
+        ], [])]);
+
+        $enums      = new EnumSchemaRegistry;
+        $builder    = $this->makeGhostBuilder([User::class => 'GhostResource'], $enums);
+        $properties = $builder->build()['Ghost']['properties'];
+        $expected   = ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserStatus']];
+
+        self::assertIsArray($properties);
+        self::assertSame($expected, $properties['statuses']);
+        self::assertSame($expected, $properties['transformed']);
+        self::assertSame($expected, $properties['posts']);
+        self::assertSame(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid']], $properties['references']);
+        self::assertSame([UserStatus::class], $enums->classes());
+
+        $enums->reset();
+        $builder->build();
+
+        self::assertSame([UserStatus::class], $enums->classes());
     }
 
     /**
@@ -1532,28 +1585,30 @@ final class ResourceSchemaBuilderTest extends TestCase
      * Build a ResourceSchemaBuilder over the given resource map.
      *
      * @param  array<class-string, class-string>  $resourceMap
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry  $enums
      * @return \SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder
      */
-    private function makeBuilder(array $resourceMap): ResourceSchemaBuilder
+    private function makeBuilder(array $resourceMap, EnumSchemaRegistry $enums = new EnumSchemaRegistry): ResourceSchemaBuilder
     {
         $registry  = $this->registry();
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
         $catalogue->method('getOperatorsFor')->willReturnCallback($registry->tokensFor(...));
 
-        return new ResourceSchemaBuilder($catalogue, $this->resolver(), $this->introspector(), $this->scopes());
+        return new ResourceSchemaBuilder($catalogue, $this->resolver($enums), $this->introspector(), $this->scopes());
     }
 
     /**
      * Build a builder over a stubbed compiled schema keyed by an unmapped name.
      *
      * @param  array<string, string>  $resourceMap
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry  $enums
      * @return \SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder
      */
-    private function makeGhostBuilder(array $resourceMap): ResourceSchemaBuilder
+    private function makeGhostBuilder(array $resourceMap, EnumSchemaRegistry $enums = new EnumSchemaRegistry): ResourceSchemaBuilder
     {
         /** @var array<class-string, class-string> $resourceMap */
-        return $this->makeBuilder($resourceMap);
+        return $this->makeBuilder($resourceMap, $enums);
     }
 
     /**
@@ -1579,11 +1634,12 @@ final class ResourceSchemaBuilderTest extends TestCase
     /**
      * Build a real field-type resolver against the bound introspector.
      *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry  $enums
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver
      */
-    private function resolver(): FieldTypeResolver
+    private function resolver(EnumSchemaRegistry $enums = new EnumSchemaRegistry): FieldTypeResolver
     {
-        return new FieldTypeResolver($this->introspector(), new ColumnTypeMapper);
+        return new FieldTypeResolver($this->introspector(), new ColumnTypeMapper, $enums);
     }
 
     /**

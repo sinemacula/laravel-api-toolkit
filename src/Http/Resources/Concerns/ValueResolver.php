@@ -65,7 +65,8 @@ final class ValueResolver
     /**
      * Resolve a single field's value from the schema definition.
      *
-     * A pure enum has no backing value, so it resolves to its wire name.
+     * A pure enum has no backing value, so it resolves to its wire name, alone
+     * or in a list.
      *
      * @param  string  $field
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $definition
@@ -96,7 +97,7 @@ final class ValueResolver
             $value = $this->applyTransformers($definition->transformers, $resource, $value);
         }
 
-        return $value instanceof \UnitEnum && !$value instanceof \BackedEnum ? PureEnumName::of($value) : $value;
+        return PureEnumName::encode($value);
     }
 
     /**

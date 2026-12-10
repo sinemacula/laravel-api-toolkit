@@ -50,6 +50,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentableRouteFilter;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhookCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RequestBodyResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseHeaderResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
@@ -736,29 +737,31 @@ final class OpenApiAssemblerTest extends TestCase
 
     /**
      * Test that the document lists, last, each error code its operations
-     * document, as its components hold their envelopes.
+     * document and each a request can get before it reaches one, while its
+     * components hold the envelopes and examples of the documented codes only.
      *
      * @return void
      */
-    public function testErrorCodesAreThoseTheOperationsDocument(): void
+    public function testErrorCodesAreThoseTheOperationsDocumentAndTheGlobalOnes(): void
     {
         $this->registerUserRoutes();
 
-        $document = $this->assemble();
-        $codes    = $document['x-error-codes'];
-        $schemas  = $document['components']['schemas'];
+        $document   = $this->assemble();
+        $codes      = $document['x-error-codes'];
+        $components = $document['components'];
 
         self::assertIsArray($codes);
-        self::assertIsArray($schemas);
+        self::assertIsArray($components);
+        self::assertIsArray($components['schemas']);
+        self::assertIsArray($components['examples']);
         self::assertSame('x-error-codes', array_key_last($document));
-        self::assertSame([10001, 10102, 10103, 10106, 10108], array_column($codes, 'code'));
+        self::assertSame([10001, 10102, 10103, 10104, 10106, 10108, 10200], array_column($codes, 'code'));
+        self::assertSame(['Error10001', 'Error10102', 'Error10103', 'Error10106', 'Error10108'], array_values(preg_grep('/^Error\d+$/', array_keys($components['schemas'])) ?: []));
+        self::assertSame(['Error10001', 'Error10102', 'Error10103', 'Error10106', 'Error10108'], array_keys($components['examples']));
+        self::assertArrayNotHasKey('responses', $components);
         self::assertSame(
-            array_values(preg_grep('/^Error\d+$/', array_keys($schemas)) ?: []),
-            array_map(static fn (int $code): string => sprintf(ErrorExampleBuilder::NAME_FORMAT, $code), array_column($codes, 'code')),
-        );
-        self::assertSame(
-            ['code' => 10103, 'name' => 'Not Found', 'description' => 'The requested resource could not be found', 'status' => 404, 'group' => null],
-            $codes[2],
+            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'This request is not permitted', 'status' => 405, 'group' => null],
+            $codes[3],
         );
     }
 
@@ -783,7 +786,7 @@ final class OpenApiAssemblerTest extends TestCase
         $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
 
         $this->router()->get('users', [PathFixtureController::class, 'index']);
-        $this->router()->get('users/{user}', [PathFixtureController::class, 'show'])->notDocumentedIn('public'); // @phpstan-ignore method.notFound
+        $this->router()->post('users', [PathFixtureController::class, 'store'])->notDocumentedIn('public'); // @phpstan-ignore method.notFound
 
         $assembler = $this->makeAssembler();
         $public    = $assembler->assemble('public')['x-error-codes'];
@@ -791,8 +794,8 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($public);
         self::assertIsArray($internal);
-        self::assertNotContains(10103, array_column($public, 'code'));
-        self::assertContains(10103, array_column($internal, 'code'));
+        self::assertNotContains(10108, array_column($public, 'code'));
+        self::assertContains(10108, array_column($internal, 'code'));
     }
 
     /**
@@ -849,6 +852,43 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame('x-error-codes', array_key_last($document));
         self::assertSame($assembler->assemble('public')['x-error-codes'], $document['x-error-codes']);
+    }
+
+    /**
+     * Test that the codes a request can get before it reaches an operation
+     * outlive a hook removing every error response of a versioned document.
+     *
+     * @return void
+     */
+    public function testGlobalErrorCodesOutliveAHookRemovingEveryErrorResponse(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('users.index', static fn (array $operation): array => [...$operation, 'responses' => [200 => ['description' => 'OK.']]]);
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $codes = $this->makeAssembler()->assemble('public', VersioningSettings::registry()->get('2026-01-01'))['x-error-codes'];
+
+        self::assertIsArray($codes);
+        self::assertSame([10103, 10104, 10200], array_column($codes, 'code'));
+    }
+
+    /**
+     * Test that a hook removing every path leaves no error code, global ones
+     * included.
+     *
+     * @return void
+     */
+    public function testHookRemovingEveryPathLeavesNoErrorCode(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->replace([...$document->toArray(), 'paths' => []]);
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        self::assertArrayNotHasKey('x-error-codes', $this->makeAssembler()->assemble('public', VersioningSettings::registry()->get('2026-01-01')));
     }
 
     /**
@@ -2137,7 +2177,7 @@ final class OpenApiAssemblerTest extends TestCase
                 $enums,
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
-            new ErrorCodeList($catalogue),
+            new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
             new DocumentedWebhookCollector($this->router(), new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
             new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
         );

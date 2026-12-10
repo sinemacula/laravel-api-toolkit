@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Enums\AggregateFunction;
@@ -22,12 +23,14 @@ use SineMacula\ApiToolkit\Schema\Introspection\ColumnDefinition;
 use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
 use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Enums\TagRole;
+use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\AggregateLine;
 use Tests\Fixtures\Models\AggregateOwner;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\PostTag;
 use Tests\Fixtures\Models\Tag;
+use Tests\Fixtures\Models\TypedWidget;
 use Tests\Fixtures\Models\User;
 
 /**
@@ -786,6 +789,85 @@ final class FieldTypeResolverTest extends TestCase
 
         self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $schema->toArray());
         self::assertSame([UserStatus::class], $enums->classes());
+    }
+
+    /**
+     * Provide a string-backed, an int-backed and a pure enum.
+     *
+     * @return iterable<string, array{class-string<\UnitEnum>, string}>
+     */
+    public static function itemEnumProvider(): iterable
+    {
+        yield 'string-backed' => [UserStatus::class, 'UserStatus'];
+        yield 'int-backed' => [UserLevel::class, 'UserLevel'];
+        yield 'pure' => [Platform::class, 'Platform'];
+    }
+
+    /**
+     * Test that declared enum items reference and register their enum.
+     *
+     * @param  class-string<\UnitEnum>  $enum
+     * @param  string  $component
+     * @return void
+     */
+    #[DataProvider('itemEnumProvider')]
+    public function testDeclaredEnumItemsReferenceTheirEnum(string $enum, string $component): void
+    {
+        $enums  = new EnumSchemaRegistry;
+        $schema = $this->makeResolver([], $enums)->declared(new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: $enum)));
+
+        self::assertSame(['type' => 'array', 'items' => ['$ref' => '#/components/schemas/' . $component]], $schema->toArray());
+        self::assertSame([$enum], $enums->classes());
+    }
+
+    /**
+     * Test that a declared enum keeps its nullability and annotations, leaving
+     * the declaration itself unresolved.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumKeepsItsNullabilityAndAnnotations(): void
+    {
+        $declared = new OpenApiFieldSchema(nullable: true, examples: ['active'], description: 'The status.', enumClass: UserStatus::class);
+
+        self::assertSame([
+            'anyOf'       => [['$ref' => '#/components/schemas/UserStatus'], ['type' => 'null']],
+            'examples'    => ['active'],
+            'description' => 'The status.',
+        ], $this->makeResolver([])->declared($declared)->toArray());
+        self::assertSame(UserStatus::class, $declared->enumClass);
+    }
+
+    /**
+     * Test that a field, a column and an aggregate each resolve the enum their
+     * declaration names.
+     *
+     * @return void
+     */
+    public function testEveryDeclaredShapeReferencesItsEnum(): void
+    {
+        $declared = new OpenApiFieldSchema(type: 'array', items: new OpenApiFieldSchema(enumClass: UserStatus::class));
+        $expected = ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserStatus']];
+        $resolver = $this->makeAggregateResolver([]);
+
+        self::assertSame($expected, $resolver->resolve('statuses', $this->field(openApi: $declared), User::class)->toArray());
+        self::assertSame($expected, $resolver->resolveColumn('statuses', User::class, $this->field(openApi: $declared))->toArray());
+        self::assertSame($expected, $resolver->resolveAggregate($this->aggregate(AggregateFunction::MAX, 'total', openApi: $declared), AggregateOwner::class));
+    }
+
+    /**
+     * Test that a column cast to a list of enum cases without a declaration is
+     * undocumented, since the cast also reads a stored object or null.
+     *
+     * @return void
+     */
+    public function testUndeclaredEnumCollectionCastIsUndocumented(): void
+    {
+        $resolver = $this->makeResolver([
+            'undeclared_statuses' => new ColumnDefinition(name: 'undeclared_statuses', typeName: 'json', nullable: false),
+        ]);
+
+        $this->assertFlagged($resolver->resolve('undeclared_statuses', $this->field(), TypedWidget::class));
     }
 
     /**
