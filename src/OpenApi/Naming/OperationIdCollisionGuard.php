@@ -6,9 +6,11 @@ namespace SineMacula\ApiToolkit\OpenApi\Naming;
 
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 
 /**
- * Guards the exported operations against two of them sharing an operationId.
+ * Guards the exported operations and webhooks against two of them sharing an
+ * operationId.
  *
  * Ids must be unique across every audience, since the operation descriptions
  * keyed by them are shared.
@@ -28,31 +30,36 @@ final readonly class OperationIdCollisionGuard
     private const string DECLARED_REMEDY = 'a declared #[Operation] id overrides the route name,'
         . ' so drop it and name the routes apart, or declare distinct ids on separate controller actions';
 
+    /** The remedy for a collision involving a webhook */
+    private const string WEBHOOK_REMEDY = 'a webhook takes its #[Webhook] id, else its name, so declare a distinct id on the webhook';
+
     /**
-     * Assert that no two operations claim one id.
+     * Assert that no two operations or webhooks claim one id.
      *
      * Each exported verb claims its own id and its route's primary id, which
      * its description falls back to, as the primary operation's claim. An
      * operation is its verb, path and handler: a controller action is one
      * handler however many routes and audiences export it, and a closure is a
-     * handler of its route alone.
+     * handler of its route alone. A webhook is one operation in every audience
+     * documenting it.
      *
      * @param  array<string, array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>>  $operations
+     * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      */
-    public function assertUnique(array $operations): void
+    public function assertUnique(array $operations, array $webhooks = []): void
     {
         $claims = [];
 
-        foreach ($this->claimsOf($operations) as [$id, $operation, $verb, $route]) {
+        foreach ([...$this->claimsOf($operations), ...$this->webhookClaimsOf($webhooks)] as [$id, $operation, $claim]) {
 
             if ($id === null) {
                 continue;
             }
 
-            $claims[$id][$operation] ??= [$route->label($verb), $route->operationIdDeclared];
+            $claims[$id][$operation] ??= $claim;
 
             if (count($claims[$id]) > 1) {
                 throw $this->collision($id, ...array_values($claims[$id]));
@@ -61,17 +68,23 @@ final readonly class OperationIdCollisionGuard
     }
 
     /**
-     * Describe the collision of the two claims, each a label and whether its id
-     * is declared, with the remedy its cause calls for.
+     * Describe the collision of the two claims, each a label and the remedy
+     * its cause calls for, with a webhook's remedy before a declared id's.
      *
      * @param  string  $id
-     * @param  array{string, bool}  $first
-     * @param  array{string, bool}  $second
+     * @param  array{string, string}  $first
+     * @param  array{string, string}  $second
      * @return \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      */
     private function collision(string $id, array $first, array $second): OperationIdCollisionException
     {
-        $remedy = $first[1] || $second[1] ? self::DECLARED_REMEDY : self::DERIVED_REMEDY;
+        $remedies = [$first[1], $second[1]];
+
+        $remedy = match (true) {
+            in_array(self::WEBHOOK_REMEDY, $remedies, true)  => self::WEBHOOK_REMEDY,
+            in_array(self::DECLARED_REMEDY, $remedies, true) => self::DECLARED_REMEDY,
+            default                                          => self::DERIVED_REMEDY,
+        };
 
         return new OperationIdCollisionException(sprintf(self::COLLISION_MESSAGE, $id, $first[0], $second[0], $remedy));
     }
@@ -95,21 +108,43 @@ final readonly class OperationIdCollisionGuard
 
     /**
      * Yield each id an operation claims, the operation claiming it, and the
-     * exported verb and route to name it by: the operation's own id, then its
-     * route's primary id, claimed by the route's primary operation.
+     * claim's label and remedy: the operation's own id, then its route's
+     * primary id, claimed by the route's primary operation.
      *
      * @param  array<string, array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>>  $operations
-     * @return iterable<array{string|null, string, string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute}>
+     * @return list<array{string|null, string, array{string, string}}>
      */
-    private function claimsOf(array $operations): iterable
+    private function claimsOf(array $operations): array
     {
+        $claims = [];
+
         foreach ($operations as $paths) {
             foreach ($paths as $verbs) {
                 foreach ($verbs as $verb => $route) {
-                    yield [$route->operationIds[$verb] ?? null, $this->operationOf($verb, $route->form->path, $route), $verb, $route];
-                    yield [$route->primaryOperationId, $this->operationOf($route->verbs[0], $route->primaryPath, $route), $verb, $route];
+
+                    $claim = [$route->label($verb), $route->operationIdDeclared ? self::DECLARED_REMEDY : self::DERIVED_REMEDY];
+
+                    $claims[] = [$route->operationIds[$verb] ?? null, $this->operationOf($verb, $route->form->path, $route), $claim];
+                    $claims[] = [$route->primaryOperationId, $this->operationOf($route->verbs[0], $route->primaryPath, $route), $claim];
                 }
             }
         }
+
+        return $claims;
+    }
+
+    /**
+     * List the id each webhook claims, the webhook claiming it, and the
+     * claim's label and remedy.
+     *
+     * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
+     * @return list<array{string|null, string, array{string, string}}>
+     */
+    private function webhookClaimsOf(array $webhooks): array
+    {
+        return array_map(
+            static fn (DocumentedWebhook $webhook): array => [$webhook->operationId, 'webhook ' . $webhook->webhook->name, [$webhook->label(), self::WEBHOOK_REMEDY]],
+            array_merge(...array_values($webhooks)),
+        );
     }
 }

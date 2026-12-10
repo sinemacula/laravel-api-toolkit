@@ -178,11 +178,11 @@ return [
     | filename order, into every audience's info.description. It is where the
     | `api-toolkit-docs` publish tag and `api-toolkit:docs:generate` write to;
     | while it does not exist no description is added. Its `operations/`,
-    | `tags/`, `tag-groups/` and `schemas/` subdirectories, and their
-    | `audiences/<name>/` counterparts, describe operations, tags, tag groups
-    | and resource schemas and never join info.description. Its `examples/`
-    | subdirectory, and `audiences/<name>/examples/`, hold the JSON files
-    | #[ResponseExample] names.
+    | `webhooks/`, `tags/`, `tag-groups/` and `schemas/` subdirectories, and
+    | their `audiences/<name>/` counterparts, describe operations, webhooks,
+    | tags, tag groups and resource schemas and never join info.description.
+    | Its `examples/` subdirectory, and `audiences/<name>/examples/`, hold the
+    | JSON files #[ResponseExample] names.
     */
 
     'openapi' => [
@@ -292,6 +292,34 @@ return [
         // ApiException subclasses declaring a CODE; the application and its
         // modules are always scanned
         'exception_namespaces' => [],
+
+        // Outgoing webhooks, documented under the document's webhooks and
+        // never sent by the toolkit
+        'webhooks' => [
+
+            // The classes carrying a #[Webhook], exported in this order
+            'classes' => [],
+
+            // Header parameters every webhook request carries, keyed by name,
+            // each with an optional `description` and `schema` (a string by
+            // default), e.g. ['Webhook-Signature' => ['description' => '...']]
+            'headers' => [],
+
+            // A DefinesSchema class whose object schema every webhook body
+            // fills: its required `data` property takes the payload
+            'envelope' => null,
+
+            // The envelope's required property pinned to each webhook's name,
+            // e.g. 'type'; null pins none
+            'event_property' => null,
+
+            // The responses a receiver answers with, keyed by status, range or
+            // default, each with its description
+            'responses' => [
+                '2XX' => 'The receiver accepted the request.',
+            ],
+
+        ],
 
     ],
 

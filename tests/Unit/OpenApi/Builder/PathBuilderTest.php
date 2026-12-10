@@ -32,6 +32,7 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorCatalogueReader;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassNameResolver;
@@ -2872,12 +2873,12 @@ final class PathBuilderTest extends TestCase
             ),
             new SuccessResponseBuilder(
                 new EnvelopeBuilder,
-                new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry),
+                new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder),
                 new ResponseHeaderResolver,
                 new ResponseStatusResolver,
             ),
             new RouteMiddlewareResolver($this->router()),
-            new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry), new ErrorExampleBuilder($catalogue)),
+            new DeclaredExampleBuilder(new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder), new ErrorExampleBuilder($catalogue)),
         );
     }
 

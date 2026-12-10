@@ -20,11 +20,13 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\ContactController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\OpenApi\Webhooks\UserRenamedWebhook;
 use Tests\Fixtures\Resources\FilterableUserResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Versioning\DowngradeUserFullName;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
+use Tests\Fixtures\Versioning\StopUserRenamedWebhook;
 use Tests\TestCase;
 
 /**
@@ -56,7 +58,7 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
 
     /**
      * Configure and route a versioned application whose newest version renames
-     * a resource field and removes an operation.
+     * a resource field, removes an operation and stops sending a webhook.
      *
      * @return void
      */
@@ -76,8 +78,9 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
         Config::set('api-toolkit.versioning.versions', [
             ['date' => '2025-06-01', 'retired' => true],
             ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01', 'guide' => 'https://example.com/migrating'],
-            ['date' => '2027-01-01', 'changes' => [DowngradeUserFullName::class, RemoveLegacyReports::class]],
+            ['date' => '2027-01-01', 'changes' => [DowngradeUserFullName::class, RemoveLegacyReports::class, StopUserRenamedWebhook::class]],
         ]);
+        Config::set('api-toolkit.openapi.webhooks.classes', [UserRenamedWebhook::class]);
 
         Route::middleware('api')->group(static function (): void {
             Route::apiResource('users', PathFixtureController::class)->only(['index', 'show', 'store']);

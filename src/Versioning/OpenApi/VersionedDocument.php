@@ -26,20 +26,20 @@ final class VersionedDocument
      * Constructor.
      *
      * @param  array<array-key, mixed>  $document
-     * @param  array<string, list<array{string, string}>>  $operations
+     * @param  array<string, list<list<string>>>  $operations
      */
     public function __construct(
 
         /** The document */
         private array $document,
 
-        /** The path and verb of each documented operation, by route name and Controller@action */
+        /** The keys leading to each documented operation, by route name, Controller@action and webhook name */
         private readonly array $operations,
     ) {}
 
     /**
-     * Reshape the operation, by route name or Controller@action, under every
-     * path and verb the document holds it; one it does not hold is left alone.
+     * Reshape the operation, by route name, Controller@action or webhook name,
+     * wherever the document holds it; one it does not hold is left alone.
      *
      * @param  string  $operation
      * @param  \Closure(array<array-key, mixed>): array<array-key, mixed>  $reshape
@@ -47,8 +47,8 @@ final class VersionedDocument
      */
     public function operation(string $operation, \Closure $reshape): void
     {
-        foreach ($this->operations[ltrim($operation, '\\')] ?? [] as [$path, $verb]) {
-            $this->document = self::reshapeAt($this->document, ['paths', $path, $verb], $reshape) ?? $this->document;
+        foreach ($this->operations[ltrim($operation, '\\')] ?? [] as $keys) {
+            $this->document = self::reshapeAt($this->document, $keys, $reshape) ?? $this->document;
         }
     }
 

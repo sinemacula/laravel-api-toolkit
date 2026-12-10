@@ -6,15 +6,19 @@ namespace Tests\Unit\OpenApi\Examples;
 
 use Illuminate\Routing\Route;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
+use Tests\Fixtures\OpenApi\Webhooks\UserCreatedWebhook;
+use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
 /**
@@ -72,6 +76,27 @@ final class ExampleFileAuditTest extends TestCase
         ]);
 
         (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [$this->route('/sign-in', 'signIn', PathDeclaredExampleController::class)]], false));
+    }
+
+    /**
+     * Test that a file named by a webhook's class passes only while that
+     * webhook is in the audience.
+     *
+     * @return void
+     */
+    public function testFileNamedByAWebhookPassesOnlyInItsAudience(): void
+    {
+        $webhook = new DocumentedWebhook(UserCreatedWebhook::class, new Webhook('user.created', UserResource::class), 'Webhooks', null);
+
+        $this->useDocsDirectory(['audiences/public/examples/webhooks/user-created.json' => '{}']);
+
+        (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => []], false, ['public' => [$webhook]]));
+
+        $dir = $this->useDocsDirectory(['audiences/public/examples/webhooks/user-created.json' => '{}']);
+
+        $this->expectOrphan(sprintf('The example file [%s/audiences/public/examples/webhooks/user-created.json] is named by no example declaration in the [public] audience.', $dir));
+
+        (new ExampleFileAudit)->assert(new DocumentedRoutes(['public' => [], 'internal' => []], false, ['internal' => [$webhook]]));
     }
 
     /**

@@ -36,12 +36,38 @@ final readonly class AudienceResolver
      */
     public function isInAudience(string $audience, AudiencePosture $posture, ?string $controllerClass, ?string $method, Route $route): bool
     {
-        $levels = [
+        return $this->decide($audience, $posture, [
             $this->routeDirectives($route),
             $this->methodDirectives($controllerClass, $method),
             $this->classDirectives($controllerClass),
-        ];
+        ]);
+    }
 
+    /**
+     * Determine whether a class, such as one declaring a webhook, belongs to
+     * the given audience by its class-level directives.
+     *
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\Enums\AudiencePosture  $posture
+     * @param  class-string  $class
+     * @return bool
+     */
+    public function isClassInAudience(string $audience, AudiencePosture $posture, string $class): bool
+    {
+        return $this->decide($audience, $posture, [$this->classDirectives($class)]);
+    }
+
+    /**
+     * Decide membership by the first level naming the audience, else by the
+     * posture.
+     *
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\Enums\AudiencePosture  $posture
+     * @param  list<array{undocumented: bool, documentedIn: list<string>, notDocumentedIn: list<string>}|null>  $levels
+     * @return bool
+     */
+    private function decide(string $audience, AudiencePosture $posture, array $levels): bool
+    {
         foreach ($levels as $level) {
 
             if ($level === null) {

@@ -15,6 +15,9 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
 use SineMacula\Http\Enums\HttpStatus;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
+use Tests\Fixtures\OpenApi\Webhooks\TwiceExampledWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserCreatedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 
 /**
  * Tests for the example declaration resolver.
@@ -122,6 +125,32 @@ final class ExampleDeclarationResolverTest extends TestCase
         ));
 
         (new ExampleDeclarationResolver)->errors(PathDeclaredExampleController::class, 'duplicatedError');
+    }
+
+    /**
+     * Test that a webhook's class-level request examples are resolved, and a
+     * class declaring none resolves none.
+     *
+     * @return void
+     */
+    public function testResolvesAWebhooksRequestExamples(): void
+    {
+        $resolver = new ExampleDeclarationResolver;
+
+        self::assertEquals([new RequestExample('created', 'webhooks/user-created.json')], $resolver->webhookRequests(UserCreatedWebhook::class));
+        self::assertSame([], $resolver->webhookRequests(UserUpdatedWebhook::class));
+    }
+
+    /**
+     * Test that a webhook's request example name declared twice fails.
+     *
+     * @return void
+     */
+    public function testWebhookRequestNameDeclaredTwiceFails(): void
+    {
+        $this->expectDuplicate(sprintf('The request example [created] is declared more than once on %s.', TwiceExampledWebhook::class));
+
+        (new ExampleDeclarationResolver)->webhookRequests(TwiceExampledWebhook::class);
     }
 
     /**

@@ -19,6 +19,9 @@ final readonly class TagResolver
     /** The tag emitted for a route that yields no other name */
     private const string FALLBACK_TAG = 'default';
 
+    /** The tag emitted for a webhook that yields no other name */
+    private const string WEBHOOK_TAG = 'Webhooks';
+
     /**
      * Resolve the tag for the operation: the action's #[Tag], else the
      * controller's, else the tag of the longest configured namespace prefix the
@@ -41,6 +44,23 @@ final readonly class TagResolver
             ?? $this->namespaceTag($controllerClass)
             ?? $schemaName
             ?? $this->controllerTag($controllerClass);
+    }
+
+    /**
+     * Resolve the tag for a webhook: its class's #[Tag], else the tag of the
+     * longest configured namespace prefix the class sits under, else the
+     * schema name of its payload, else Webhooks.
+     *
+     * @param  class-string  $class
+     * @param  string|null  $schemaName
+     * @return string
+     */
+    public function resolveWebhook(string $class, ?string $schemaName): string
+    {
+        return $this->tagFrom(new \ReflectionClass($class))
+            ?? $this->namespaceTag($class)
+            ?? $schemaName
+            ?? self::WEBHOOK_TAG;
     }
 
     /**
@@ -73,20 +93,20 @@ final readonly class TagResolver
     }
 
     /**
-     * Read the tag of the longest configured namespace prefix the controller
-     * sits under.
+     * Read the tag of the longest configured namespace prefix the class sits
+     * under.
      *
-     * @param  class-string  $controllerClass
+     * @param  class-string  $class
      * @return string|null
      */
-    private function namespaceTag(string $controllerClass): ?string
+    private function namespaceTag(string $class): ?string
     {
         $tags = OpenApiSettings::tagNamespaces();
 
         uksort($tags, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
 
         foreach ($tags as $prefix => $tag) {
-            if (str_starts_with($controllerClass, $prefix)) {
+            if (str_starts_with($class, $prefix)) {
                 return $tag;
             }
         }

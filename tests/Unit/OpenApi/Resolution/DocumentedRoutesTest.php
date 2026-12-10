@@ -143,17 +143,47 @@ final class DocumentedRoutesTest extends TestCase
     }
 
     /**
-     * Test that an unknown audience has no routes, operations, keys or tags.
+     * Test that the audience's webhooks are listed by name and add their tags
+     * after its operations', leaving its operations and description keys
+     * alone.
+     *
+     * @return void
+     */
+    public function testWebhooksJoinOnlyTheirAudiencesTags(): void
+    {
+        $created = self::documentedWebhook('user.created', 'Users', 'userCreated');
+        $updated = self::documentedWebhook('user.updated', 'Article');
+        $synced  = self::documentedWebhook('partner.synced', 'Partners');
+        $routes  = new DocumentedRoutes(
+            ['public' => [self::documentedRoute('/a', operationIds: ['get' => 'a'], tag: 'Article')], 'partner' => []],
+            true,
+            ['public' => [$created, $updated], 'partner' => [$synced]],
+        );
+
+        self::assertSame([$created, $updated], $routes->webhooks('public'));
+        self::assertSame(['user.created', 'user.updated'], $routes->webhookNames('public'));
+        self::assertSame(['Article', 'Users'], $routes->tags('public'));
+        self::assertSame(['Partners'], $routes->tags('partner'));
+        self::assertSame(['/a'], array_keys($routes->operations('public')));
+        self::assertSame(['a'], $routes->descriptionKeys('public'));
+        self::assertSame([], (new DocumentedRoutes(['public' => []], false))->webhooks('public'));
+    }
+
+    /**
+     * Test that an unknown audience has no routes, operations, keys, tags or
+     * webhooks.
      *
      * @return void
      */
     public function testUnknownAudienceHasNothing(): void
     {
-        $routes = new DocumentedRoutes(['public' => [self::documentedRoute('/a', operationIds: ['get' => 'a'])]], true);
+        $routes = new DocumentedRoutes(['public' => [self::documentedRoute('/a', operationIds: ['get' => 'a'])]], true, ['public' => [self::documentedWebhook('user.updated')]]);
 
         self::assertSame([], $routes->in('internal'));
         self::assertSame([], $routes->operations('internal'));
         self::assertSame([], $routes->descriptionKeys('internal'));
         self::assertSame([], $routes->tags('internal'));
+        self::assertSame([], $routes->webhooks('internal'));
+        self::assertSame([], $routes->webhookNames('internal'));
     }
 }

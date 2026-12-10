@@ -60,6 +60,48 @@ final class ExampleComposerTest extends TestCase
     }
 
     /**
+     * Test that a webhook's request body gets an example, its missing field
+     * reported with the response remedy and a carried example checked.
+     *
+     * @return void
+     */
+    public function testWebhookRequestBodyGetsAnExampleGeneratedAsAResponse(): void
+    {
+        $object = ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], 'required' => ['name']];
+
+        $composition = (new ExampleComposer)->compose(['webhooks' => ['user.updated' => ['post' => [
+            'requestBody' => ['content' => ['application/json' => ['schema' => $object]]],
+            'responses'   => ['2XX' => ['description' => 'Accepted.']],
+        ]]]], 'public');
+
+        self::assertSame('{"default":{"value":{"name":"string"}}}', json_encode($composition->document['webhooks']['user.updated']['post']['requestBody']['content']['application/json']['examples'], JSON_THROW_ON_ERROR));
+
+        try {
+            (new ExampleComposer)->compose(['webhooks' => ['user.updated' => ['post' => ['requestBody' => ['content' => ['application/json' => [
+                'schema'   => $object,
+                'examples' => ['created' => ['value' => ['name' => 5]]],
+            ]]]]]]], 'public');
+
+            self::fail('The mismatched webhook example was accepted.');
+        } catch (ExampleMismatchException $exception) {
+            self::assertSame(
+                'The declared example [created] for webhook user.updated request body in the [public] audience does not match its schema at /name: The data (integer) must match the type: string',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->expectException(ExampleGenerationException::class);
+        $this->expectExceptionMessage(
+            'The exporter could not generate an example for webhook user.updated request body in the [public] audience: none of its values satisfies the schema at'
+            . ' #/webhooks/user.updated/post/requestBody/content/application~1json/schema/properties/code. Give the field a value with ->openapi()->example(), or an examples keyword in its DefinesSchema.',
+        );
+
+        (new ExampleComposer)->compose(['webhooks' => ['user.updated' => ['post' => ['requestBody' => ['content' => ['application/json' => [
+            'schema' => ['type' => 'object', 'properties' => ['code' => ['type' => 'string', 'pattern' => '^[A-Z]{3}$']], 'required' => ['code']],
+        ]]]]]]], 'public');
+    }
+
+    /**
      * Test that a body needing an undocumented field is reported, while the
      * envelope of a wholly undocumented body is left quietly.
      *

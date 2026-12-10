@@ -15,6 +15,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\NegotiatedRoutes;
@@ -23,9 +24,10 @@ use SineMacula\ApiToolkit\Versioning\VersionChange;
 /**
  * Fits an audience's OpenAPI document to one API version.
  *
- * The operations the version no longer serves are left out and every newer
- * change's document hook runs, newest first; the negotiation and the published
- * versions are documented afterwards, so no hook reshapes them.
+ * The operations the version no longer serves and the webhooks it does not
+ * send are left out and every newer change's document hook runs, newest first;
+ * the negotiation and the published versions are documented afterwards, so no
+ * hook reshapes them.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -74,15 +76,29 @@ final readonly class DocumentVersioner
      */
     public function served(array $routes): array
     {
-        $removed = [];
-
-        foreach (VersioningSettings::registry()->changesThrough($this->version) as $change) {
-            array_push($removed, ...$this->change($change)->removesOperations());
-        }
+        $removed = $this->removed();
 
         return array_values(array_filter(
             $routes,
             fn (DocumentedRoute $route): bool => array_intersect(self::names($route), $removed) === [] || !$this->negotiated->includes($route->route),
+        ));
+    }
+
+    /**
+     * List the webhooks the version sends: those sent since it or an older
+     * version that no change at or before it removes.
+     *
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>  $webhooks
+     * @return list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>
+     */
+    public function servedWebhooks(array $webhooks): array
+    {
+        $removed = $this->removed();
+
+        return array_values(array_filter(
+            $webhooks,
+            fn (DocumentedWebhook $webhook): bool => !in_array($webhook->webhook->name, $removed, true)
+                && ($webhook->webhook->since === null || $webhook->webhook->since <= $this->version->date),
         ));
     }
 
@@ -92,11 +108,12 @@ final readonly class DocumentVersioner
      *
      * @param  array<array-key, mixed>  $document
      * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>  $webhooks
      * @return array<array-key, mixed>
      */
-    public function downgrade(array $document, array $operations): array
+    public function downgrade(array $document, array $operations, array $webhooks = []): array
     {
-        $versioned = new VersionedDocument($document, $this->index($operations));
+        $versioned = new VersionedDocument($document, $this->index($operations, $webhooks));
 
         foreach (array_reverse(VersioningSettings::registry()->changesAfter($this->version)) as $change) {
             $this->change($change)->downgradeOpenApi($versioned);
@@ -140,8 +157,9 @@ final readonly class DocumentVersioner
      * audience.
      *
      * A change concerns the audience when it names no operation or resource, an
-     * operation the audience documents, or a resource the document holds. Its
-     * endpoints are those of the audience's operations it names, served or not.
+     * operation or webhook the audience documents, or a resource the document
+     * holds. Its endpoints are those of the audience's operations and webhooks
+     * it names, served or not.
      *
      * @param  array<array-key, mixed>  $document
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
@@ -163,8 +181,8 @@ final readonly class DocumentVersioner
         }
 
         $schemas = is_array($document['components']['schemas'] ?? null) ? array_keys($document['components']['schemas']) : [];
-        $names   = [VersionChange::EVERY_OPERATION, ...array_merge(...array_map(self::names(...), $routes->in($audience)))];
-        $index   = $this->index($routes->operations($audience));
+        $names   = [VersionChange::EVERY_OPERATION, ...array_merge(...array_map(self::names(...), $routes->in($audience))), ...$routes->webhookNames($audience)];
+        $index   = $this->index($routes->operations($audience), $routes->webhooks($audience));
 
         $document['info']           = $info;
         $document['x-api-versions'] = [];
@@ -357,22 +375,27 @@ final readonly class DocumentVersioner
     }
 
     /**
-     * Index the path and verb of each operation by its route name and its
-     * Controller@action.
+     * Index the keys leading to each operation by its route name and its
+     * Controller@action, and to each webhook's by its name.
      *
      * @param  array<string, array<string, \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $operations
-     * @return array<string, list<array{string, string}>>
+     * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>  $webhooks
+     * @return array<string, list<array{string, string, string}>>
      */
-    private function index(array $operations): array
+    private function index(array $operations, array $webhooks): array
     {
         $index = [];
 
         foreach ($operations as $path => $verbs) {
             foreach ($verbs as $verb => $route) {
                 foreach (self::names($route) as $name) {
-                    $index[$name][] = [$path, $verb];
+                    $index[$name][] = ['paths', $path, $verb];
                 }
             }
+        }
+
+        foreach ($webhooks as $webhook) {
+            $index[$webhook->webhook->name][] = ['webhooks', $webhook->webhook->name, 'post'];
         }
 
         return $index;
@@ -382,7 +405,7 @@ final readonly class DocumentVersioner
      * Build a change's note, its endpoints read from the index.
      *
      * @param  \SineMacula\ApiToolkit\Versioning\VersionChange  $change
-     * @param  array<string, list<array{string, string}>>  $index
+     * @param  array<string, list<array{string, string, string}>>  $index
      * @return array<string, mixed>
      */
     private static function note(VersionChange $change, array $index): array
@@ -390,8 +413,8 @@ final readonly class DocumentVersioner
         $endpoints = [];
 
         foreach ($change->endpoints() as $name) {
-            foreach ($index[$name] ?? [] as [$path, $verb]) {
-                $endpoints[] = strtoupper($verb) . ' ' . $path;
+            foreach ($index[$name] ?? [] as [, $key, $verb]) {
+                $endpoints[] = strtoupper($verb) . ' ' . $key;
             }
         }
 
@@ -422,6 +445,22 @@ final readonly class DocumentVersioner
         return ($operations === [] && $resources === [])
             || array_intersect($operations, $names)  !== []
             || array_intersect($resources, $schemas) !== [];
+    }
+
+    /**
+     * List the operations a change at or before the version removes.
+     *
+     * @return list<string>
+     */
+    private function removed(): array
+    {
+        $removed = [];
+
+        foreach (VersioningSettings::registry()->changesThrough($this->version) as $change) {
+            array_push($removed, ...$this->change($change)->removesOperations());
+        }
+
+        return $removed;
     }
 
     /**

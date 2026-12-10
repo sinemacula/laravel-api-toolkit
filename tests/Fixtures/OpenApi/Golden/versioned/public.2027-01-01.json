@@ -2234,6 +2234,15 @@
                         "before": "`GET /reports/legacy`",
                         "after": "`GET /reports`"
                     }
+                },
+                {
+                    "kind": "breaking",
+                    "title": "The user renamed webhook is no longer sent.",
+                    "description": null,
+                    "endpoints": [
+                        "POST user.renamed"
+                    ],
+                    "migration": null
                 }
             ]
         },
