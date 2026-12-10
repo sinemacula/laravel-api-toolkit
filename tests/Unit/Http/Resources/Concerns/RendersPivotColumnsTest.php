@@ -4,7 +4,9 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Http\Resources\Concerns;
 
+use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -70,6 +72,34 @@ final class RendersPivotColumnsTest extends TestCase
 
         self::assertSame($resource, $resource->withPivot('membership', ['platform', 'status', 'note', 'joined_at']));
         self::assertSame(['pivot' => ['platform' => $platform, 'status' => UserStatus::ACTIVE, 'note' => null]], $resource->payload());
+    }
+
+    /**
+     * Test that a pivot column holding a list of pure enum cases renders each
+     * as its wire name.
+     *
+     * @return void
+     */
+    public function testPayloadRendersAListOfPureEnumsAsTheirWireNames(): void
+    {
+        $pivot = new class extends Pivot {
+            /**
+             * Get the attributes that should be cast.
+             *
+             * @return array<string, string>
+             */
+            #[\Override]
+            protected function casts(): array
+            {
+                return ['platforms' => AsEnumCollection::of(Platform::class)];
+            }
+        };
+
+        $tag     = (new Tag)->setRelation('membership', $pivot->setRawAttributes(['tag_id' => 1, 'platforms' => '["WEB","MOBILE_APP"]']));
+        $payload = (new PivotPayloadResource($tag))->withPivot('membership', ['platforms'])->payload();
+
+        self::assertInstanceOf(Collection::class, $payload['pivot']['platforms']);
+        self::assertSame(['web', 'mobile_app'], $payload['pivot']['platforms']->all());
     }
 
     /**

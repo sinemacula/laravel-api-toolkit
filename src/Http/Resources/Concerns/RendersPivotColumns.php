@@ -61,7 +61,7 @@ trait RendersPivotColumns
         foreach (array_intersect($columns, array_keys($pivot->getAttributes())) as $column) {
             $value = $pivot->getAttribute($column);
 
-            $payload[$column] = $value instanceof \UnitEnum && !$value instanceof \BackedEnum ? PureEnumName::of($value) : $value;
+            $payload[$column] = PureEnumName::encode($value);
         }
 
         return $payload === [] ? [] : ['pivot' => $payload];

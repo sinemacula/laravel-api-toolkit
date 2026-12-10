@@ -23,6 +23,8 @@ final readonly class OpenApiFieldSchema
      * @param  string|null  $description
      * @param  bool  $undocumented
      * @param  string|null  $ref
+     * @param  self|null  $items
+     * @param  class-string<\UnitEnum>|null  $enumClass
      */
     public function __construct(
 
@@ -49,6 +51,12 @@ final readonly class OpenApiFieldSchema
 
         /** Reference to a named component schema, e.g. an enum's component */
         public ?string $ref = null,
+
+        /** Schema of each item of a list */
+        public ?self $items = null,
+
+        /** Enum whose component this schema references once resolved */
+        public ?string $enumClass = null,
     ) {}
 
     /**
@@ -89,6 +97,34 @@ final readonly class OpenApiFieldSchema
             description : $this->description,
             undocumented: $this->undocumented,
             ref         : $this->ref,
+            items       : $this->items,
+            enumClass   : $this->enumClass,
+        );
+    }
+
+    /**
+     * Return a copy of this schema, and of its items, referencing the component
+     * the given callback names for its enum.
+     *
+     * @param  \Closure(class-string<\UnitEnum>): string  $reference
+     * @return self
+     */
+    public function resolveEnums(\Closure $reference): self
+    {
+        if ($this->enumClass === null && $this->items === null) {
+            return $this;
+        }
+
+        return new self(
+            type        : $this->type,
+            format      : $this->format,
+            nullable    : $this->nullable,
+            enum        : $this->enum,
+            examples    : $this->examples,
+            description : $this->description,
+            undocumented: $this->undocumented,
+            ref         : $this->enumClass === null ? $this->ref : $reference($this->enumClass),
+            items       : $this->items?->resolveEnums($reference),
         );
     }
 
@@ -100,7 +136,7 @@ final readonly class OpenApiFieldSchema
      */
     public function annotatesOnly(): bool
     {
-        return [$this->type, $this->format, $this->enum, $this->ref] === [null, null, null, null]
+        return [$this->type, $this->format, $this->enum, $this->ref, $this->items, $this->enumClass] === [null, null, null, null, null, null]
             && !$this->nullable
             && !$this->undocumented;
     }
@@ -120,9 +156,15 @@ final readonly class OpenApiFieldSchema
      * Convert this schema to a JSON Schema 2020-12 fragment.
      *
      * @return array<string, mixed>
+     *
+     * @throws \LogicException
      */
     public function toArray(): array
     {
+        if ($this->enumClass !== null) {
+            throw new \LogicException(sprintf('The enum %s must be resolved to its component before export', $this->enumClass));
+        }
+
         if ($this->ref !== null) {
             return $this->annotate($this->referenceSchema());
         }
@@ -135,6 +177,7 @@ final readonly class OpenApiFieldSchema
             'type'   => $this->resolveType(),
             'format' => $this->format,
             'enum'   => $this->enum,
+            'items'  => $this->items?->toArray(),
         ], static fn ($value) => $value !== null));
     }
 
