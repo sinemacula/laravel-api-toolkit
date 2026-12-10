@@ -2574,6 +2574,13 @@
             "group": null
         },
         {
+            "code": 10104,
+            "name": "Method Not Allowed",
+            "description": "This request is not permitted",
+            "status": 405,
+            "group": null
+        },
+        {
             "code": 10106,
             "name": "Invalid Input",
             "description": "The information supplied was invalid",
@@ -2585,6 +2592,13 @@
             "name": "Conflict",
             "description": "The request could not be completed due to a conflict with the current state of the resource",
             "status": 409,
+            "group": null
+        },
+        {
+            "code": 10200,
+            "name": "Maintenance Mode",
+            "description": "Laravel is currently in maintenance mode, please try again a little later",
+            "status": 503,
             "group": null
         },
         {

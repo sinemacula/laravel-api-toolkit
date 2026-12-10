@@ -6,11 +6,18 @@ namespace Tests\Unit\OpenApi\Docs;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
+use SineMacula\ApiToolkit\Exceptions\ForbiddenException;
+use SineMacula\ApiToolkit\Exceptions\MaintenanceModeException;
+use SineMacula\ApiToolkit\Exceptions\NotAllowedException;
 use SineMacula\ApiToolkit\Exceptions\NotFoundException;
 use SineMacula\ApiToolkit\Exceptions\TooManyRequestsException;
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
+use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Tests\Fixtures\Enums\AppErrorCode;
 use Tests\Fixtures\Exceptions\WidgetFailureException;
 use Tests\TestCase;
@@ -28,22 +35,44 @@ final class ErrorCodeListTest extends TestCase
 {
     /**
      * Test that the list holds each code an error response's envelope schema
-     * references, directly or in a oneOf, once and ordered by code.
+     * references, directly or in a oneOf, and each a request can get before it
+     * reaches an operation, once and ordered by code.
      *
      * @return void
      */
-    public function testListsTheCodesTheErrorResponsesReference(): void
+    public function testListsTheDocumentedAndGlobalCodesOnceEach(): void
     {
         self::assertSame([
             ['code' => 10001, 'name' => 'Unknown Error', 'description' => 'Something failed.', 'status' => 500, 'group' => null],
             ['code' => 10103, 'name' => 'Not Found', 'description' => 'Nothing is there.', 'status' => 404, 'group' => null],
+            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'Not here.', 'status' => 405, 'group' => null],
             ['code' => 10107, 'name' => 'Too Many Requests', 'description' => 'Slow down.', 'status' => 429, 'group' => null],
+            ['code' => 10200, 'name' => 'Maintenance Mode', 'description' => 'Back soon.', 'status' => 503, 'group' => null],
             ['code' => 20001, 'name' => 'Error 20001', 'description' => 'The widget failed.', 'status' => 500, 'group' => null],
         ], $this->errorCodes()->for(['paths' => self::paths()]));
     }
 
     /**
-     * Test that a document without paths lists no code.
+     * Test that a global code the handler renders as an uncatalogued exception
+     * fails the list.
+     *
+     * @return void
+     */
+    public function testUncataloguedGlobalCodeFails(): void
+    {
+        config()->set('api-toolkit.exceptions.map', [MethodNotAllowedHttpException::class => ForbiddenException::class]);
+
+        $this->expectException(ErrorCatalogueMismatchException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The error code 10102 of [%s] is not in the error catalogue; add its namespace to api-toolkit.openapi.exception_namespaces.',
+            ForbiddenException::class,
+        ));
+
+        $this->errorCodes()->for(['paths' => self::paths()]);
+    }
+
+    /**
+     * Test that a document without paths lists no code, global ones included.
      *
      * @return void
      */
@@ -56,7 +85,7 @@ final class ErrorCodeListTest extends TestCase
 
     /**
      * Test that a code takes the group its enum is mapped to, the toolkit's
-     * codes through ErrorCode.
+     * codes, global ones included, through ErrorCode.
      *
      * @return void
      */
@@ -66,7 +95,7 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform', 'Billing')]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', 'Billing'], array_column($codes, 'group'));
+        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', 'Billing'], array_column($codes, 'group'));
     }
 
     /**
@@ -82,8 +111,8 @@ final class ErrorCodeListTest extends TestCase
         $partial = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform')]);
         $none    = $this->errorCodes()->for(['paths' => self::paths()]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', null], array_column($partial, 'group'));
-        self::assertSame([null, null, null, null], array_column($none, 'group'));
+        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', null], array_column($partial, 'group'));
+        self::assertSame([null, null, null, null, null, null], array_column($none, 'group'));
     }
 
     /**
@@ -97,7 +126,7 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform', 'Billing')]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', null], array_column($codes, 'group'));
+        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', null], array_column($codes, 'group'));
     }
 
     /**
@@ -112,12 +141,13 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('2024')]);
 
-        self::assertSame([null, null, null, '2024'], array_column($codes, 'group'));
+        self::assertSame([null, null, null, null, null, '2024'], array_column($codes, 'group'));
     }
 
     /**
-     * Build the list over a catalogue holding a code only a success response
-     * references, and none of the code a default response references.
+     * Build the list, over the application's global middleware, from a
+     * catalogue holding a code only a success response references, and none of
+     * the code a default response references.
      *
      * @return \SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList
      */
@@ -129,11 +159,13 @@ final class ErrorCodeListTest extends TestCase
             new ErrorDescriptor(20001, 500, null, 'The widget failed.', WidgetFailureException::class),
             new ErrorDescriptor(10107, 429, 'Too Many Requests', 'Slow down.', TooManyRequestsException::class),
             new ErrorDescriptor(10108, 409, 'Conflict', 'It clashed.'),
+            new ErrorDescriptor(10200, 503, 'Maintenance Mode', 'Back soon.', MaintenanceModeException::class),
             new ErrorDescriptor(10103, 404, 'Not Found', 'Nothing is there.', NotFoundException::class),
+            new ErrorDescriptor(10104, 405, 'Method Not Allowed', 'Not here.', NotAllowedException::class),
             new ErrorDescriptor(10001, 500, 'Unknown Error', 'Something failed.'),
         ]);
 
-        return new ErrorCodeList($catalogue);
+        return new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), app(GlobalErrorResolver::class));
     }
 
     /**
