@@ -104,7 +104,8 @@ final class ExampleGenerator
     /**
      * Generate the one example of the schema at a JSON pointer, as the scope
      * holds it: a component's for a response, a parameter's for a request. An
-     * ordinal varies the schema's own scalars, as each record of a page differs.
+     * ordinal varies the schema's own scalars, as each record of a page
+     * differs.
      *
      * @param  string  $pointer
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $scope

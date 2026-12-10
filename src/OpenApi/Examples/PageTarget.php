@@ -72,8 +72,9 @@ final readonly class PageTarget
                 return null;
             }
 
-            $schema = $parameter . '/schema';
-            $value  = $schemas->node($parameter . '/example') ?? self::named($schemas, $parameter) ?? (is_array($schemas->node($schema)) ? $generator->example($schema, ExampleScope::REQUEST) : null);
+            $schema    = $parameter . '/schema';
+            $generated = static fn (): mixed => is_array($schemas->node($schema)) ? $generator->example($schema, ExampleScope::REQUEST) : null;
+            $value     = $schemas->node($parameter . '/example') ?? self::named($schemas, $parameter) ?? $generated();
 
             return is_scalar($value) ? rawurlencode((string) $value) : null;
         });

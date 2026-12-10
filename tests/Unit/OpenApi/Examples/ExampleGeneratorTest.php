@@ -949,7 +949,9 @@ final class ExampleGeneratorTest extends TestCase
             'after'  => $number,
         ];
 
-        self::assertSame([$record(3), $record(4)], [$this->decoded($generator->example(self::BODY, ExampleScope::RESPONSE, 2)), $this->decoded($generator->example(self::BODY, ExampleScope::RESPONSE, 3))]);
+        $page = static fn (int $ordinal): mixed => $generator->example(self::BODY, ExampleScope::RESPONSE, $ordinal);
+
+        self::assertSame([$record(3), $record(4)], [$this->decoded($page(2)), $this->decoded($page(3))]);
     }
 
     /**
@@ -983,7 +985,10 @@ final class ExampleGeneratorTest extends TestCase
 
         self::assertSame($expected, $this->values($generator->generate(self::BODY, ExampleScope::REQUEST)));
         self::assertSame(['id' => 3], $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE, 2)));
-        self::assertSame($this->decoded($fresh->example(self::NODE_POINTER, ExampleScope::RESPONSE)), $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
+
+        $unvaried = $this->decoded($fresh->example(self::NODE_POINTER, ExampleScope::RESPONSE));
+
+        self::assertSame($unvaried, $this->decoded($generator->example(self::NODE_POINTER, ExampleScope::RESPONSE)));
     }
 
     /**
