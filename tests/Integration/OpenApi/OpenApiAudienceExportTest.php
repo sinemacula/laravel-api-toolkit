@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Testing\PendingCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
@@ -38,6 +39,7 @@ use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\TraversingPostResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Resources\VerifiedUserResource;
 use Tests\TestCase;
 
 /**
@@ -258,12 +260,27 @@ final class OpenApiAudienceExportTest extends TestCase
     }
 
     /**
-     * Test that an enum referenced only by declared list items is exported to
-     * the audiences that document their resource, and to no other.
+     * Provide resources whose enums only declared fields reference, with the
+     * components of those enums.
      *
+     * @return iterable<string, array{class-string, list<string>}>
+     */
+    public static function declaredEnumProvider(): iterable
+    {
+        yield 'list items' => [ListedUserResource::class, ['Platform', 'UserLevel']];
+        yield 'an enum type' => [VerifiedUserResource::class, ['Platform', 'VerificationMethod']];
+    }
+
+    /**
+     * Test that an enum referenced only by a field's declaration is exported to
+     * the audiences that document its resource, and to no other.
+     *
+     * @param  class-string  $resource
+     * @param  list<string>  $components
      * @return void
      */
-    public function testEnumOfDeclaredItemsReachesOnlyTheAudiencesDocumentingTheList(): void
+    #[DataProvider('declaredEnumProvider')]
+    public function testEnumOfADeclarationReachesOnlyTheAudiencesDocumentingTheField(string $resource, array $components): void
     {
         $this->getConfig()->set('api-toolkit.openapi.audiences', [
             'public'   => [],
@@ -271,7 +288,7 @@ final class OpenApiAudienceExportTest extends TestCase
         ]);
 
         $this->getConfig()->set('api-toolkit.resources.resource_map', [
-            User::class         => ListedUserResource::class,
+            User::class         => $resource,
             Organization::class => OrganizationResource::class,
         ]);
 
@@ -283,10 +300,10 @@ final class OpenApiAudienceExportTest extends TestCase
         $public   = $this->export('public')->document;
         $internal = $this->export('internal')->document;
 
-        self::assertArrayNotHasKey('Platform', $this->schemasOf($public));
-        self::assertArrayNotHasKey('UserLevel', $this->schemasOf($public));
-        self::assertArrayHasKey('Platform', $this->schemasOf($internal));
-        self::assertArrayHasKey('UserLevel', $this->schemasOf($internal));
+        foreach ($components as $component) {
+            self::assertArrayNotHasKey($component, $this->schemasOf($public));
+            self::assertArrayHasKey($component, $this->schemasOf($internal));
+        }
 
         $this->assertValidDocument($public);
         $this->assertValidDocument($internal);
