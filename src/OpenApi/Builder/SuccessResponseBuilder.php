@@ -12,7 +12,8 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 /**
  * Applies what an action declares about its success response.
  *
- * A no-content status drops the body and the headers of the default response.
+ * A no-content status drops the body and the headers of the default response,
+ * and a declared description replaces the generated one.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -133,17 +134,17 @@ final readonly class SuccessResponseBuilder
         $directive = $this->responseStatus->resolve($controllerClass, $action);
         $default   = array_key_first($responses);
 
-        if ($directive === null || $directive->status->value === $default) {
+        if ($directive === null) {
             return $responses;
         }
 
-        $response = ['description' => $directive->status->getReasonPhrase() . '.'];
-
-        if ($directive->hasNoContent()) {
-            return [$directive->status->value => $response];
+        if ($directive->status->value === $default) {
+            return [$default => ['description' => $directive->description ?? $responses[$default]['description']] + $responses[$default]];
         }
 
-        return [$directive->status->value => $response + $responses[$default] + $this->body($controllerClass, $action)];
+        $response = ['description' => $directive->description ?? $directive->status->getReasonPhrase() . '.'];
+
+        return [$directive->status->value => $directive->hasNoContent() ? $response : $response + $responses[$default] + $this->body($controllerClass, $action)];
     }
 
     /**
