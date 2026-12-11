@@ -100,30 +100,27 @@ final readonly class ExportOpenApiComponents
             document         : $document,
             operationCount   : $this->countOperations($document),
             resourceCount    : count($resources),
-            parameterCount   : $this->countComponents($document, 'parameters'),
+            parameterCount   : $this->countQueryParameters($document),
             errorExampleCount: $this->countComponents($document, 'examples'),
             skippedExamples  : $composition->skipped,
         );
     }
 
     /**
-     * Count the operations across every path item of the assembled document.
+     * Count the operations across every path item and webhook of the assembled
+     * document.
      *
      * @param  array<string, mixed>  $document
      * @return int
      */
     private function countOperations(array $document): int
     {
-        $paths = $document['paths'] ?? null;
-
-        if (!is_array($paths)) {
-            return 0;
-        }
-
         $count = 0;
 
-        foreach ($paths as $operations) {
-            $count += is_array($operations) ? count($operations) : 0;
+        foreach (['paths', 'webhooks'] as $section) {
+            foreach (is_array($document[$section] ?? null) ? $document[$section] : [] as $operations) {
+                $count += is_array($operations) ? count($operations) : 0;
+            }
         }
 
         return $count;
@@ -141,6 +138,21 @@ final readonly class ExportOpenApiComponents
         $names = array_map(SchemaComponentName::fromResource(...), $this->catalogue->getResourceMap());
 
         return array_keys(array_intersect_key($this->componentSection($document, 'schemas'), array_flip($names)));
+    }
+
+    /**
+     * Count the document's query parameter components, leaving out the header
+     * parameters its webhooks reference.
+     *
+     * @param  array<string, mixed>  $document
+     * @return int
+     */
+    private function countQueryParameters(array $document): int
+    {
+        return count(array_filter(
+            $this->componentSection($document, 'parameters'),
+            static fn (mixed $parameter): bool => is_array($parameter) && ($parameter['in'] ?? null) === 'query',
+        ));
     }
 
     /**

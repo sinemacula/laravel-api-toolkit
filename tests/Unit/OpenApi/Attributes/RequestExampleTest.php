@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
+use Tests\Fixtures\OpenApi\Webhooks\TwiceExampledWebhook;
 
 /**
  * Tests for the RequestExample attribute.
@@ -60,17 +61,22 @@ final class RequestExampleTest extends TestCase
     }
 
     /**
-     * Test that the directive repeats on a method, read back in declaration
-     * order.
+     * Test that the directive repeats on a method or a webhook's class, read
+     * back in declaration order.
      *
      * @return void
      */
-    public function testRepeatsOnAMethodInDeclarationOrder(): void
+    public function testRepeatsOnAMethodOrClassInDeclarationOrder(): void
     {
         $attributes = (new \ReflectionMethod(PathDeclaredExampleController::class, 'signIn'))->getAttributes(RequestExample::class);
+        $onClass    = (new \ReflectionClass(TwiceExampledWebhook::class))->getAttributes(RequestExample::class);
         $target     = (new \ReflectionClass(RequestExample::class))->getAttributes(\Attribute::class)[0]->newInstance();
 
         self::assertSame(['password', 'passkey'], array_map(static fn (\ReflectionAttribute $attribute): string => $attribute->newInstance()->name, $attributes));
-        self::assertSame(\Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE, $target->flags);
+        self::assertSame(
+            ['webhooks/user-created.json', 'webhooks/user-created-again.json'],
+            array_map(static fn (\ReflectionAttribute $attribute): string => $attribute->newInstance()->file, $onClass),
+        );
+        self::assertSame(\Attribute::TARGET_CLASS | \Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE, $target->flags);
     }
 }

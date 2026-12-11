@@ -1678,6 +1678,12 @@ naming only a misspelt endpoint concerns no audience. `x-error-codes` is built f
 these refusals, replacing any a hook writes, so a response a hook removes takes its code with it; the codes a request
 can get before it reaches an operation stay while the document has paths.
 
+A change names a webhook by its name wherever it names an operation: `removesOperations()` leaves it out of that
+version's document and every newer one, `operation()` and `removeExamples()` reach it, and its note lists it as `POST
+<name>`. A webhook's `since` keeps it out of the documents of older versions and must name a published version. Webhooks
+are never negotiated, upgraded or downgraded at runtime, so an application sending versioned payloads shapes them
+itself.
+
 Exports never read the date they run on, so a committed document changes only with the code, configuration or database
 schema, provided the application's change hooks and examples do not read the clock either. A reader works out where a
 version stands against its own clock, each date a UTC day: a version with `retired` true is retired; otherwise before
@@ -2183,6 +2189,54 @@ in UTC unless `Date::serializeUsing()` changes it, and in ISO 8601 should that e
 `Field::timestamp()` or `Field::date()` field shows it as the field renders it. A model's `serializeDate()` plays no
 part, as attributes are read rather than converted with `toArray()`.
 
+#### Webhooks
+
+The document's `webhooks` describes the requests the application sends to its consumers; the toolkit documents them and
+never sends them. Declare each with `#[Webhook]` on any class, such as the event it reports, and list the class in
+`api-toolkit.openapi.webhooks.classes`, which sets their order:
+
+```php
+use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
+
+#[Webhook('user.updated', UserResource::class, summary: 'A user was updated')]
+#[RequestExample('updated', 'webhooks/user-updated.json')]
+final class UserUpdated {}
+```
+
+```php
+'webhooks' => [
+    'classes'        => [UserUpdated::class],
+    'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
+    'envelope'       => WebhookEnvelope::class,
+    'event_property' => 'type',
+    'responses'      => ['2XX' => 'The receiver accepted the request.'],
+],
+```
+
+Each webhook is one `POST` operation keyed by its name, which starts with a letter or digit, holds at most 255 letters,
+digits, `.`, `_` and `-`, is not only digits, and names no other webhook and no route. Its payload is a registered
+resource or a `DefinesSchema` class, a list of them exported as a `oneOf` as `#[ResponseSchema]` does, or an inline JSON
+Schema. `#[Tag]`, `#[DocumentedIn]`, `#[NotDocumentedIn]` and `#[Undocumented]` on the class work as on a controller;
+without a `#[Tag]` or a `tag_namespaces` match, the tag is a single resource payload's schema name, else `Webhooks`.
+While ids are on, the `operationId` is the attribute's `id`, else the name, and must be unique among every operation's.
+The description is read from `<docs_path>/webhooks/<name>.md`, with the per-audience override, blanking and checks of
+operation files, whether or not ids are on. `#[RequestExample]` on the class declares examples of the body as sent,
+envelope included; otherwise the body takes a generated example of its required and default fields, as a response does.
+
+Each `headers` entry is exported as a required header parameter component, a string unless it gives a `schema`, and
+every webhook references them all. They are added only to a document holding a webhook; a name a query parameter
+component already takes fails the export, and `Accept`, `Content-Type` and `Authorization`, which OpenAPI ignores as
+header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by status, range or `default`,
+and is all a webhook lists: no security, servers or error responses are added.
+
+`envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, and the
+property `event_property` names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its
+`description`. Both must be declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`,
+`if`, `$ref`, `examples` or `example` at its top level; `additionalProperties: false` is allowed. The export fails on an
+envelope breaking these rules, on a listed class that does not exist or declares no `#[Webhook]`, and on a payload class
+that is neither a registered resource nor a `DefinesSchema`.
+
 #### Operation Ids, Summaries and Descriptions
 
 Set `api-toolkit.openapi.operation_ids` to `true` to export an `operationId` on every operation. The id is the first
@@ -2305,6 +2359,12 @@ ordered by code:
         "description": "The information supplied was invalid",
         "status": 422,
         "group": "Platform"
+    },
+    {
+        "code": 20001,
+        "name": "Slot Taken",
+        "description": "The slot is already booked",
+        "status": 409
     }
 ]
 ```
@@ -2320,9 +2380,9 @@ toolkit's own codes:
 ],
 ```
 
-`group` names the mapped group where the document's `x-tagGroups` lists it, and is `null` for a code that is ungrouped
-in that document. A key that is not an enum implementing `ErrorCodeInterface`, or a group not in
-`api-toolkit.openapi.tag_groups`, is refused at boot and on export.
+`group` names the mapped group where the document's `x-tagGroups` lists it, and is absent for a code that is ungrouped
+in that document, as `20001` is: `AppErrorCode` maps to no group. A key that is not an enum implementing
+`ErrorCodeInterface`, or a group not in `api-toolkit.openapi.tag_groups`, is refused at boot and on export.
 
 A document with paths also lists the codes a request can get before it reaches an operation: the router's not-found and
 method-not-allowed codes, and the code of the maintenance middleware in the global stack, `10200` with the toolkit's,

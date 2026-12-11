@@ -25,6 +25,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
@@ -40,9 +41,11 @@ use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassNameResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ColumnTypeMapper;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentableRouteFilter;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhookCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RequestBodyResolver;
@@ -308,6 +311,8 @@ final class ExportOpenApiComponentsTest extends TestCase
         yield 'paths is absent' => [[], 0];
         yield 'paths is an empty object' => [['paths' => (object) []], 0];
         yield 'path item is not an array' => [['paths' => ['/a' => 'nope', '/b' => ['get' => [], 'post' => []]]], 2];
+        yield 'webhooks count beside paths' => [['paths' => ['/a' => ['get' => []]], 'webhooks' => ['user.updated' => ['post' => []], 'user.created' => 'nope']], 2];
+        yield 'webhooks alone' => [['paths' => (object) [], 'webhooks' => ['user.updated' => ['post' => []]]], 1];
     }
 
     /**
@@ -323,6 +328,25 @@ final class ExportOpenApiComponentsTest extends TestCase
         $useCase = (new \ReflectionClass(ExportOpenApiComponents::class))->newInstanceWithoutConstructor();
 
         self::assertSame($expected, $this->invokeMethod($useCase, 'countOperations', $document));
+    }
+
+    /**
+     * Test that only query parameter components are counted, so the header
+     * parameters webhooks reference are left out.
+     *
+     * @return void
+     */
+    public function testParameterCountLeavesOutWebhookHeaders(): void
+    {
+        $useCase  = (new \ReflectionClass(ExportOpenApiComponents::class))->newInstanceWithoutConstructor();
+        $document = ['components' => ['parameters' => [
+            'Limit'      => ['name' => 'limit', 'in' => 'query'],
+            'Webhook-Id' => ['name' => 'Webhook-Id', 'in' => 'header'],
+            'Page'       => ['name' => 'page', 'in' => 'query'],
+            'Malformed'  => 'query',
+        ]]];
+
+        self::assertSame(2, $this->invokeMethod($useCase, 'countQueryParameters', $document));
     }
 
     /**
@@ -543,12 +567,12 @@ final class ExportOpenApiComponentsTest extends TestCase
                 $errors,
                 new SuccessResponseBuilder(
                     new EnvelopeBuilder,
-                    new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas),
+                    new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder),
                     new ResponseHeaderResolver,
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($router),
-                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas)),
+                new DeclaredExampleBuilder(new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder)),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($router)),
             new EnumSchemaBuilder,
@@ -567,6 +591,8 @@ final class ExportOpenApiComponentsTest extends TestCase
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
+            new DocumentedWebhookCollector($router, new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
         );
 
         return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience, $apiVersion);

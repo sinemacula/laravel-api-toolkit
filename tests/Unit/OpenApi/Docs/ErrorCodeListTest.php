@@ -43,12 +43,12 @@ final class ErrorCodeListTest extends TestCase
     public function testListsTheDocumentedAndGlobalCodesOnceEach(): void
     {
         self::assertSame([
-            ['code' => 10001, 'name' => 'Unknown Error', 'description' => 'Something failed.', 'status' => 500, 'group' => null],
-            ['code' => 10103, 'name' => 'Not Found', 'description' => 'Nothing is there.', 'status' => 404, 'group' => null],
-            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'Not here.', 'status' => 405, 'group' => null],
-            ['code' => 10107, 'name' => 'Too Many Requests', 'description' => 'Slow down.', 'status' => 429, 'group' => null],
-            ['code' => 10200, 'name' => 'Maintenance Mode', 'description' => 'Back soon.', 'status' => 503, 'group' => null],
-            ['code' => 20001, 'name' => 'Error 20001', 'description' => 'The widget failed.', 'status' => 500, 'group' => null],
+            ['code' => 10001, 'name' => 'Unknown Error', 'description' => 'Something failed.', 'status' => 500],
+            ['code' => 10103, 'name' => 'Not Found', 'description' => 'Nothing is there.', 'status' => 404],
+            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'Not here.', 'status' => 405],
+            ['code' => 10107, 'name' => 'Too Many Requests', 'description' => 'Slow down.', 'status' => 429],
+            ['code' => 10200, 'name' => 'Maintenance Mode', 'description' => 'Back soon.', 'status' => 503],
+            ['code' => 20001, 'name' => 'Error 20001', 'description' => 'The widget failed.', 'status' => 500],
         ], $this->errorCodes()->for(['paths' => self::paths()]));
     }
 
@@ -95,7 +95,11 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform', 'Billing')]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', 'Billing'], array_column($codes, 'group'));
+        self::assertSame(
+            [10001 => 'Platform', 10103 => 'Platform', 10104 => 'Platform', 10107 => 'Platform', 10200 => 'Platform', 20001 => 'Billing'],
+            array_column($codes, 'group', 'code'),
+        );
+        self::assertSame(['code' => 20001, 'name' => 'Error 20001', 'description' => 'The widget failed.', 'status' => 500, 'group' => 'Billing'], $codes[5]);
     }
 
     /**
@@ -111,8 +115,9 @@ final class ErrorCodeListTest extends TestCase
         $partial = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform')]);
         $none    = $this->errorCodes()->for(['paths' => self::paths()]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', null], array_column($partial, 'group'));
-        self::assertSame([null, null, null, null, null, null], array_column($none, 'group'));
+        self::assertSame([10001 => 'Platform', 10103 => 'Platform', 10104 => 'Platform', 10107 => 'Platform', 10200 => 'Platform'], array_column($partial, 'group', 'code'));
+        self::assertSame(['code' => 20001, 'name' => 'Error 20001', 'description' => 'The widget failed.', 'status' => 500], $partial[5]);
+        self::assertSame([], array_column($none, 'group', 'code'));
     }
 
     /**
@@ -126,7 +131,7 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('Platform', 'Billing')]);
 
-        self::assertSame(['Platform', 'Platform', 'Platform', 'Platform', 'Platform', null], array_column($codes, 'group'));
+        self::assertSame([10001 => 'Platform', 10103 => 'Platform', 10104 => 'Platform', 10107 => 'Platform', 10200 => 'Platform'], array_column($codes, 'group', 'code'));
     }
 
     /**
@@ -141,7 +146,21 @@ final class ErrorCodeListTest extends TestCase
 
         $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('2024')]);
 
-        self::assertSame([null, null, null, null, null, '2024'], array_column($codes, 'group'));
+        self::assertSame([20001 => '2024'], array_column($codes, 'group', 'code'));
+    }
+
+    /**
+     * Test that a code mapped to a group named "0" keeps it.
+     *
+     * @return void
+     */
+    public function testGroupNamedZeroIsKept(): void
+    {
+        $this->configureGroups([AppErrorCode::class => '0']);
+
+        $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('0')]);
+
+        self::assertSame([20001 => '0'], array_column($codes, 'group', 'code'));
     }
 
     /**
@@ -176,7 +195,7 @@ final class ErrorCodeListTest extends TestCase
      */
     private function configureGroups(array $groups): void
     {
-        config()->set('api-toolkit.openapi.tag_groups', ['Platform' => ['Users'], 'Billing' => ['Invoices'], 2024 => ['Reports']]);
+        config()->set('api-toolkit.openapi.tag_groups', ['Platform' => ['Users'], 'Billing' => ['Invoices'], 2024 => ['Reports'], 0 => ['Ledger']]);
         config()->set('api-toolkit.openapi.error_code_groups', $groups);
     }
 

@@ -17,7 +17,8 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
  * Lists each code an error response's envelope schema references and, when the
  * document has paths, each code a request can get before it reaches an
  * operation, ordered by code. A code's group is the tag group its enum is
- * mapped to, provided the document's x-tagGroups lists it.
+ * mapped to, provided the document's x-tagGroups lists it; an ungrouped code
+ * has none.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -52,7 +53,7 @@ final readonly class ErrorCodeList
      * by code.
      *
      * @param  array<array-key, mixed>  $document
-     * @return list<array{code: int, name: string, description: string, status: int, group: string|null}>
+     * @return list<array{code: int, name: string, description: string, status: int, group?: string}>
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
@@ -70,13 +71,19 @@ final readonly class ErrorCodeList
                 continue;
             }
 
-            $entries[$descriptor->code] = [
+            $enum  = self::enumOf($descriptor);
+            $entry = [
                 'code'        => $descriptor->code,
                 'name'        => $descriptor->name(),
                 'description' => $descriptor->detail,
                 'status'      => $descriptor->httpStatus,
-                'group'       => $groups[self::enumOf($descriptor)] ?? null,
             ];
+
+            if (isset($groups[$enum])) {
+                $entry['group'] = $groups[$enum];
+            }
+
+            $entries[$descriptor->code] = $entry;
         }
 
         ksort($entries);

@@ -11,8 +11,8 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleMismatchException;
 
 /**
  * Validates the examples an assembled document carries, then generates one for
- * every JSON request body, success body and path parameter that has none, and
- * one for each named resource schema.
+ * every JSON request body, success body and path parameter that has none, a
+ * webhook's included, and one for each named resource schema.
  *
  * A body, path parameter or resource schema needing an undocumented value gets
  * no example and is reported; the envelope of a wholly undocumented body gets
@@ -99,7 +99,7 @@ final readonly class ExampleComposer
 
             $this->assertMatches($schemas, $body->schemaPointer(), $body->target, array_map(static fn (array $example): mixed => $example['value'], $examples), $audience);
 
-            $document['paths'] = $this->withValue((array) $document['paths'], array_slice($body->keys, 1), 'examples', $examples);
+            $document = $this->withValue($document, $body->keys, 'examples', $examples);
         }
 
         $document = $this->withPathParameterExamples($document, $schemas, $generator, $audience, $skipped);
