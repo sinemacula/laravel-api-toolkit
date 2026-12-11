@@ -1968,9 +1968,9 @@ enum.
 On a resource controller's `index`, `show`, `store`, `update` or `destroy`, declaring the controller's own resource
 (as a collection on `index`, a single item elsewhere) changes nothing: the action keeps its full resource
 documentation, including an `index`'s query parameters, both pagination shapes and the `Total-Count` header. Declaring
-it with `queryable: false` drops the `index`'s query parameters. Any other declared body replaces the resource body.
-Such an action keeps its status, headers, request body, tag and error responses, but lists none of the resource's query
-parameters, unless it declares another registered resource as a collection, which documents that resource's index:
+it with `queryable: false` keeps the page-or-list body without query parameters. Any other declared body replaces the
+resource body. Such an action keeps its status, headers, request body, tag and error responses, but lists none of the
+resource's query parameters, unless it is a GET listing another registered resource, documented as its index as above:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
