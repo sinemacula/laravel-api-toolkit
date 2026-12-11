@@ -32,6 +32,9 @@ final class OpenApiExtensionSettings
     /** @var string What the error code groups are keyed by */
     private const string ERROR_CODE_ENUMS = 'a map keyed by enums implementing ' . ErrorCodeInterface::class;
 
+    /** @var string What each error code group key must name */
+    private const string ONE_KEY_PER_ENUM = 'a map naming each enum once';
+
     /** @var int The deepest an extension value nests and still survives the export's JSON round trip */
     private const int DEPTH = 508;
 
@@ -90,7 +93,7 @@ final class OpenApiExtensionSettings
 
         foreach (ToolkitConfig::readMap('openapi.error_code_groups') as $enum => $group) {
 
-            if (!is_string($enum) || !enum_exists($enum) || !is_subclass_of($enum, ErrorCodeInterface::class)) {
+            if (!is_string($enum) || !self::isErrorCodeEnum($enum)) {
                 throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups'), self::ERROR_CODE_ENUMS, $enum);
             }
 
@@ -100,7 +103,14 @@ final class OpenApiExtensionSettings
                 throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups.' . $enum), $expectation, $group);
             }
 
-            $mapped[$enum] = (string) $group;
+            /** @var class-string<\SineMacula\ApiToolkit\Contracts\ErrorCodeInterface> $class */
+            $class = ltrim($enum, '\\');
+
+            if (array_key_exists($class, $mapped)) {
+                throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.error_code_groups'), self::ONE_KEY_PER_ENUM, $enum);
+            }
+
+            $mapped[$class] = (string) $group;
         }
 
         return $mapped;
@@ -134,6 +144,20 @@ final class OpenApiExtensionSettings
 
         /** @var array<string, mixed> */
         return $extensions;
+    }
+
+    /**
+     * Determine whether the given name is an error-code enum's class name,
+     * written in the class's own letter case.
+     *
+     * @param  string  $name
+     * @return bool
+     *
+     * @phpstan-assert-if-true class-string<\SineMacula\ApiToolkit\Contracts\ErrorCodeInterface> $name
+     */
+    private static function isErrorCodeEnum(string $name): bool
+    {
+        return enum_exists($name) && is_subclass_of($name, ErrorCodeInterface::class) && (new \ReflectionEnum($name))->getName() === ltrim($name, '\\');
     }
 
     /**
