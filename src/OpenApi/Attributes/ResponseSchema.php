@@ -24,6 +24,7 @@ final readonly class ResponseSchema
      *
      * @param  array<array-key, mixed>|string  $schema
      * @param  bool  $collection
+     * @param  bool  $queryable
      *
      * @throws \InvalidArgumentException
      */
@@ -34,8 +35,15 @@ final readonly class ResponseSchema
 
         /** Whether the data shape is a collection rather than a single item. */
         public bool $collection = false,
+
+        /** Whether a collection of one registered resource reads the query. */
+        public bool $queryable = true,
     ) {
         $classes = is_array($schema) ? $schema : [$schema];
+
+        if (!$queryable && !$collection) {
+            throw new \InvalidArgumentException('A response schema must be a collection to be read without the query');
+        }
 
         if ($classes === []) {
             throw new \InvalidArgumentException('A response schema must name at least one class');

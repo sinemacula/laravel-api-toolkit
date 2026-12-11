@@ -10,7 +10,9 @@ use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathForm;
 use Tests\Concerns\BuildsDocumentedRoutes;
+use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\PathPlainController;
+use Tests\Fixtures\Resources\UserResource;
 
 /**
  * Tests for the documented route value.
@@ -49,6 +51,21 @@ final class DocumentedRouteTest extends TestCase
         $route   = new DocumentedRoute($closure, null, \Closure::class, new RoutePathForm('/health', [], [], true), ['get'], null, 'health', [], null, false, '/health', null);
 
         self::assertSame('GET /health (Closure)', $route->label('get'));
+    }
+
+    /**
+     * Test that a route lists no resource unless it is given one.
+     *
+     * @return void
+     */
+    public function testListsNoResourceUnlessGivenOne(): void
+    {
+        $route  = new Route(['GET'], 'users', static fn (): null => null);
+        $form   = new RoutePathForm('/users', [], [], true);
+        $listed = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'];
+
+        self::assertNull((new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null))->listed);
+        self::assertSame($listed, (new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null, $listed))->listed);
     }
 
     /**

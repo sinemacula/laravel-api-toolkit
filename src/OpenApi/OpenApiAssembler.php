@@ -251,8 +251,8 @@ final readonly class OpenApiAssembler
 
     /**
      * Map each operation to the qualified key column of the model its route
-     * serves, the route claiming it as in the paths: a form omitting optional
-     * parameters never replaces an earlier route.
+     * lists, else serves, the route claiming it as in the paths: a form
+     * omitting optional parameters never replaces an earlier route.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>  $routes
      * @return array<string, array<string, string>>
@@ -263,7 +263,7 @@ final readonly class OpenApiAssembler
 
         foreach ($routes as $route) {
 
-            $model  = $route->resource['model'] ?? null;
+            $model  = $route->listed['model'] ?? $route->resource['model'] ?? null;
             $column = $model === null ? null : (new $model)->getQualifiedKeyName();
             $claims = $columns[$route->form->path] ?? [];
 

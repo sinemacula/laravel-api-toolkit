@@ -445,7 +445,8 @@ final class ResponseSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a directive declares no resource it names otherwise.
+     * Test that a directive declares no resource it names otherwise, or lists
+     * without the query.
      *
      * @return void
      */
@@ -459,6 +460,7 @@ final class ResponseSchemaResolverTest extends TestCase
         self::assertFalse($resolver->declaresResource(PathResponseSchemaController::class, 'single', ArticleResource::class, false));
         self::assertFalse($resolver->declaresResource(PathResponseSchemaController::class, 'bare', UserResource::class, false));
         self::assertFalse($resolver->declaresResource(null, 'single', UserResource::class, false));
+        self::assertFalse($resolver->declaresResource(PathResponseSchemaController::class, 'queryless', UserResource::class, true));
     }
 
     /**

@@ -17,17 +17,25 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
+use Tests\Fixtures\Models\ManualUser;
+use Tests\Fixtures\Models\Organization;
+use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathAttributelessController;
+use Tests\Fixtures\OpenApi\PathDeclaredResourceUserController;
 use Tests\Fixtures\OpenApi\PathExcludedController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathInvalidOperationController;
 use Tests\Fixtures\OpenApi\PathOperationController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathReflectionGapController;
+use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\PathUnmappedController;
 use Tests\Fixtures\OpenApi\Vendor\PathVendorController;
+use Tests\Fixtures\OpenApi\WidgetShape;
+use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -79,6 +87,80 @@ final class DocumentedRouteCollectorTest extends TestCase
         }
 
         self::assertSame('PathPlain', $this->route('/plain')->tag);
+    }
+
+    /**
+     * Test that an action declaring a collection of one registered resource
+     * lists it over the model the map pairs with it.
+     *
+     * @return void
+     */
+    public function testDeclaredCollectionOfARegisteredResourceIsListed(): void
+    {
+        $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('repeated', [PathResponseSchemaController::class, 'duplicatedList']);
+
+        $listed = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'];
+
+        self::assertSame($listed, $this->route('/lists')->listed);
+        self::assertSame($listed, $this->route('/repeated')->listed);
+    }
+
+    /**
+     * Test that a nested index authorizing its parent lists the resource it
+     * declares, not the parent's.
+     *
+     * @return void
+     */
+    public function testNestedIndexListsTheResourceItDeclares(): void
+    {
+        $this->router()->get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
+
+        $route = $this->route('/organizations/{organization}/users', 'get', [User::class => UserResource::class, Organization::class => OrganizationResource::class]);
+
+        self::assertSame(['model' => Organization::class, 'resource' => OrganizationResource::class, 'schema' => 'Organization'], $route->resource);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'], $route->listed);
+    }
+
+    /**
+     * Test that nothing is listed without a queryable collection naming one
+     * registered resource alone.
+     *
+     * @return void
+     */
+    public function testOnlyAQueryableCollectionOfOneRegisteredResourceIsListed(): void
+    {
+        $actions = ['bare', 'single', 'unionList', 'resourcesList', 'widgets', 'unregisteredList', 'queryless'];
+
+        foreach ($actions as $action) {
+            $this->router()->get($action, [PathResponseSchemaController::class, $action]);
+        }
+
+        $this->router()->get('health', static fn (): null => null);
+
+        $resourceMap = [User::class => UserResource::class, Organization::class => OrganizationResource::class, Tag::class => WidgetShape::class];
+        $routes      = $this->collect(['public'], $resourceMap)->operations('public');
+
+        foreach ([...$actions, 'health'] as $path) {
+            self::assertNull($routes['/' . $path]['get']->listed, $path);
+        }
+    }
+
+    /**
+     * Test that a resource the map pairs with several models is listed only
+     * over the one the route serves.
+     *
+     * @return void
+     */
+    public function testResourceOfSeveralModelsIsListedOnlyOverTheRoutesOwn(): void
+    {
+        $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('users', [PathDeclaredResourceUserController::class, 'index']);
+
+        $routes = $this->collect(['public'], [User::class => UserResource::class, ManualUser::class => UserResource::class])->operations('public');
+
+        self::assertNull($routes['/lists']['get']->listed);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'], $routes['/users']['get']->listed);
     }
 
     /**
@@ -537,15 +619,16 @@ final class DocumentedRouteCollectorTest extends TestCase
     }
 
     /**
-     * Collect the routes of the given audiences.
+     * Collect the routes of the given audiences under the resource map.
      *
      * @param  list<string>  $audiences
+     * @param  array<class-string, class-string>  $resourceMap
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
      */
-    private function collect(array $audiences): DocumentedRoutes
+    private function collect(array $audiences, array $resourceMap = [User::class => UserResource::class]): DocumentedRoutes
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
-        $catalogue->method('getResourceMap')->willReturn([User::class => UserResource::class]);
+        $catalogue->method('getResourceMap')->willReturn($resourceMap);
 
         return (new DocumentedRouteCollector(
             $this->router(),
@@ -558,16 +641,17 @@ final class DocumentedRouteCollectorTest extends TestCase
     }
 
     /**
-     * Collect the public audience and return the route owning the path and
-     * verb.
+     * Collect the public audience under the resource map and return the route
+     * owning the path and verb.
      *
      * @param  string  $path
      * @param  string  $verb
+     * @param  array<class-string, class-string>  $resourceMap
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute
      */
-    private function route(string $path, string $verb = 'get'): DocumentedRoute
+    private function route(string $path, string $verb = 'get', array $resourceMap = [User::class => UserResource::class]): DocumentedRoute
     {
-        $route = $this->collect(['public'])->operations('public')[$path][$verb] ?? null;
+        $route = $this->collect(['public'], $resourceMap)->operations('public')[$path][$verb] ?? null;
 
         self::assertInstanceOf(DocumentedRoute::class, $route, $path);
 
