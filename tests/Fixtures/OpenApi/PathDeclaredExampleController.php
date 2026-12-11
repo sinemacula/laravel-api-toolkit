@@ -112,11 +112,11 @@ final class PathDeclaredExampleController
     public function everyRejection(): void {}
 
     /**
-     * Declare one error example name twice for a status.
+     * Declare one error example name twice for a status, on two codes.
      *
      * @return void
      */
     #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-up-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, AppErrorCode::WIDGET_FAILURE, 'email-taken', 'auth/sign-up-422.json')]
     public function duplicatedError(): void {}
 }

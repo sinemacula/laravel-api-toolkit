@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\Versioning\OpenApi;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use Tests\Fixtures\OpenApi\PathFixtureController;
@@ -230,17 +231,31 @@ final class VersionedDocumentTest extends TestCase
     }
 
     /**
+     * Provide the examples of a response where a restored shared error example
+     * meets another example under its name, before or after it.
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function conflictingExamples(): iterable
+    {
+        $held     = ['value' => ['error' => ['status' => 422, 'code' => '10106']]];
+        $declared = ['value' => ['error' => ['status' => 422, 'code' => 10106]]];
+
+        yield 'held first' => [['Error10106' => $held, 'email-taken' => $declared]];
+        yield 'restored first' => [['email-taken' => $declared, 'Error10106' => $held]];
+    }
+
+    /**
      * Test that restoring a shared error example over another example already
      * held under its name fails.
      *
+     * @param  array<string, mixed>  $examples
      * @return void
      */
-    public function testRestoringOverAnotherExampleOfTheSameNameFails(): void
+    #[DataProvider('conflictingExamples')]
+    public function testRestoringOverAnotherExampleOfTheSameNameFails(array $examples): void
     {
-        $media = ['schema' => ['$ref' => '#/components/schemas/Error10106'], 'examples' => [
-            'Error10106'  => ['value' => ['error' => ['status' => 422, 'code' => '10106']]],
-            'email-taken' => ['value' => ['error' => ['status' => 422, 'code' => 10106]]],
-        ]];
+        $media    = ['schema' => ['$ref' => '#/components/schemas/Error10106'], 'examples' => $examples];
         $document = new VersionedDocument(
             ['paths' => ['/sign-in' => ['post' => ['responses' => [422 => ['description' => 'Invalid.', 'content' => ['application/json' => $media]]]]]]],
             ['auth.sign-in' => [['/sign-in', 'post']]],

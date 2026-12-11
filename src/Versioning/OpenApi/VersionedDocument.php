@@ -180,6 +180,8 @@ final class VersionedDocument
      *
      * @param  array<array-key, mixed>  $responses
      * @return array<array-key, mixed>
+     *
+     * @throws \LogicException
      */
     private static function withoutResponseExamples(array $responses): array
     {
@@ -203,6 +205,8 @@ final class VersionedDocument
      *
      * @param  array<array-key, mixed>  $response
      * @return array<array-key, mixed>
+     *
+     * @throws \LogicException
      */
     private static function withSharedErrorExamples(array $response): array
     {
