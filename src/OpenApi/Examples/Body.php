@@ -41,10 +41,12 @@ final readonly class Body
     ) {}
 
     /**
-     * List every request and response body the document's operations carry.
+     * List every request and response body the document's operations and
+     * webhooks carry.
      *
      * A JSON request or success body with a schema and no example of its own
-     * takes a generated one.
+     * takes a generated one. The API sends a webhook's request body, so its
+     * example is generated as a response's is.
      *
      * @param  array<array-key, mixed>  $document
      * @return list<self>
@@ -55,7 +57,13 @@ final readonly class Body
 
         foreach (self::mapAt($document, 'paths') as $path => $operations) {
             foreach (is_array($operations) ? $operations : [] as $verb => $operation) {
-                $bodies = [...$bodies, ...self::operationBodies(['paths', $path, $verb], strtoupper((string) $verb) . ' ' . $path, $operation)];
+                $bodies = [...$bodies, ...self::operationBodies(['paths', $path, $verb], strtoupper((string) $verb) . ' ' . $path, $operation, ExampleScope::REQUEST)];
+            }
+        }
+
+        foreach (self::mapAt($document, 'webhooks') as $name => $operations) {
+            foreach (is_array($operations) ? $operations : [] as $verb => $operation) {
+                $bodies = [...$bodies, ...self::operationBodies(['webhooks', $name, $verb], 'webhook ' . $name, $operation, ExampleScope::RESPONSE)];
             }
         }
 
@@ -73,16 +81,18 @@ final readonly class Body
     }
 
     /**
-     * List the request body and response bodies of an operation.
+     * List the request body and response bodies of an operation, the request
+     * body's example generated in the given scope.
      *
      * @param  list<int|string>  $keys
      * @param  string  $name
      * @param  mixed  $operation
+     * @param  \SineMacula\ApiToolkit\OpenApi\Examples\Enums\ExampleScope  $requestScope
      * @return list<self>
      */
-    private static function operationBodies(array $keys, string $name, mixed $operation): array
+    private static function operationBodies(array $keys, string $name, mixed $operation, ExampleScope $requestScope): array
     {
-        $bodies = self::media(is_array($operation) ? $operation['requestBody'] ?? null : null, [...$keys, 'requestBody'], $name . ' request body', ExampleScope::REQUEST);
+        $bodies = self::media(is_array($operation) ? $operation['requestBody'] ?? null : null, [...$keys, 'requestBody'], $name . ' request body', $requestScope);
 
         foreach (self::mapAt($operation, 'responses') as $status => $response) {
 

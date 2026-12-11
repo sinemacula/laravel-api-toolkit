@@ -5,13 +5,18 @@ declare(strict_types = 1);
 namespace Tests\Concerns;
 
 use Illuminate\Routing\Route;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use Tests\Fixtures\OpenApi\PathPlainController;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
+use Tests\Fixtures\Resources\UserResource;
 
 /**
- * Builds documented routes over a plain controller action, outside any router.
+ * Builds documented routes over a plain controller action, and documented
+ * webhooks, outside any router.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -68,6 +73,26 @@ trait BuildsDocumentedRoutes
         }
 
         return $built;
+    }
+
+    /**
+     * Build a documented webhook carrying a user resource.
+     *
+     * @param  string  $name
+     * @param  string  $tag
+     * @param  string|null  $operationId
+     * @param  class-string  $class
+     * @param  string|null  $since
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook
+     */
+    private static function documentedWebhook(
+        string $name,
+        string $tag = 'Webhooks',
+        ?string $operationId = null,
+        string $class = UserUpdatedWebhook::class,
+        ?string $since = null,
+    ): DocumentedWebhook {
+        return new DocumentedWebhook($class, new Webhook($name, UserResource::class, since: $since), $tag, $operationId);
     }
 
     /**

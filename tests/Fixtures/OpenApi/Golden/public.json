@@ -2347,6 +2347,72 @@
             }
         }
     },
+    "webhooks": {
+        "article.published": {
+            "post": {
+                "tags": [
+                    "TaggedArticle"
+                ],
+                "summary": "An article was published",
+                "description": "Sent once an article is visible to readers.",
+                "operationId": "article.published",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Webhook-Signature"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "examples": [
+                                            "evt_1"
+                                        ]
+                                    },
+                                    "type": {
+                                        "description": "The event the request reports.",
+                                        "const": "article.published"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/TaggedArticle"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "type",
+                                    "data"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "examples": {
+                                "published": {
+                                    "value": {
+                                        "id": "evt_1",
+                                        "type": "article.published",
+                                        "data": {
+                                            "_type": "tagged_articles",
+                                            "id": 1,
+                                            "title": "Hello"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "The receiver accepted the request."
+                    }
+                }
+            }
+        }
+    },
     "components": {
         "schemas": {
             "CursorPaginationLinks": {
@@ -4049,6 +4115,15 @@
                         "with",
                         "only"
                     ]
+                }
+            },
+            "Webhook-Signature": {
+                "name": "Webhook-Signature",
+                "in": "header",
+                "description": "The HMAC-SHA256 of the body.",
+                "required": true,
+                "schema": {
+                    "type": "string"
                 }
             }
         },

@@ -1164,6 +1164,41 @@
             }
         }
     },
+    "webhooks": {
+        "user.renamed": {
+            "post": {
+                "tags": [
+                    "FilterableUser"
+                ],
+                "summary": "A user was renamed",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FilterableUser"
+                            },
+                            "examples": {
+                                "default": {
+                                    "value": {
+                                        "_type": "filterable_users",
+                                        "id": 1,
+                                        "full_name": "string",
+                                        "email": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "The receiver accepted the request."
+                    }
+                }
+            }
+        }
+    },
     "components": {
         "schemas": {
             "CursorPaginationLinks": {
@@ -2545,6 +2580,15 @@
                         "before": "`GET /reports/legacy`",
                         "after": "`GET /reports`"
                     }
+                },
+                {
+                    "kind": "breaking",
+                    "title": "The user renamed webhook is no longer sent.",
+                    "description": null,
+                    "endpoints": [
+                        "POST user.renamed"
+                    ],
+                    "migration": null
                 }
             ]
         },

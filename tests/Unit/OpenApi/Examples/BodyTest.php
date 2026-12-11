@@ -67,6 +67,36 @@ final class BodyTest extends TestCase
     }
 
     /**
+     * Test that a webhook's bodies follow the operations', its request body's
+     * example generated as a response's is.
+     *
+     * @return void
+     */
+    public function testWebhookBodiesFollowTheOperationsAndGenerateAsAResponse(): void
+    {
+        $media = ['schema' => ['type' => 'object']];
+
+        $bodies = Body::in([
+            'webhooks' => [
+                'user.updated' => ['post' => [
+                    'requestBody' => ['content' => ['application/json' => $media]],
+                    'responses'   => ['2XX' => ['description' => 'Accepted.'], 200 => ['content' => ['application/json' => $media]]],
+                ]],
+                'user.created' => 'none',
+                'user.deleted' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]]]],
+            ],
+            'paths' => ['/users' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]]]]],
+        ]);
+
+        self::assertSame([
+            ['POST /users request body', ['paths', '/users', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::REQUEST],
+            ['webhook user.updated request body', ['webhooks', 'user.updated', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::RESPONSE],
+            ['webhook user.updated response 200', ['webhooks', 'user.updated', 'post', 'responses', 200, 'content', 'application/json'], ExampleScope::RESPONSE],
+            ['webhook user.deleted request body', ['webhooks', 'user.deleted', 'post', 'requestBody', 'content', 'application/json'], ExampleScope::RESPONSE],
+        ], array_map(static fn (Body $body): array => [$body->target, $body->keys, $body->scope], $bodies));
+    }
+
+    /**
      * Test that a document without paths has no bodies.
      *
      * @return void
