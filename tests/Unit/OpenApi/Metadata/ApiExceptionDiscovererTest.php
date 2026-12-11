@@ -4,10 +4,15 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Metadata;
 
+use Composer\Autoload\ClassLoader;
+use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Exceptions\NotFoundException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ApiExceptionDiscoverer;
+use SineMacula\ApiToolkit\OpenApi\Metadata\Psr4RootMap;
+use Tests\Fixtures\Enums\AppErrorCode;
 use Tests\Fixtures\Exceptions\ServiceExecutionException;
 use Tests\Fixtures\Exceptions\WidgetFailureException;
 use Tests\Fixtures\Exceptions\WidgetLockedException;
@@ -40,44 +45,6 @@ final class ApiExceptionDiscovererTest extends TestCase
 
         self::assertContains(WidgetFailureException::class, $discovered);
         self::assertNotContains(ServiceExecutionException::class, $discovered);
-    }
-
-    /**
-     * Test that a root whose real path is inside vendor is excluded.
-     *
-     * @return void
-     */
-    public function testExcludesVendorRoots(): void
-    {
-        $base   = sys_get_temp_dir() . '/api-toolkit-discoverer-' . uniqid('', true);
-        $plain  = $base . '/plain';
-        $vendor = $base . '/vendor/pkg';
-
-        mkdir($plain, 0777, true);
-        mkdir($vendor, 0777, true);
-
-        // Both stubs derive the same FQCN; only vendor exclusion differs
-        file_put_contents($plain . '/WidgetFailureException.php', "<?php\n");
-        file_put_contents($vendor . '/WidgetFailureException.php', "<?php\n");
-
-        try {
-
-            $discoverer = new ApiExceptionDiscoverer([
-                'Tests\Fixtures\Exceptions\\' => [$plain, $vendor],
-            ]);
-
-            $discovered = $discoverer->discover();
-
-            self::assertSame([WidgetFailureException::class], $discovered);
-
-        } finally {
-            unlink($plain . '/WidgetFailureException.php');
-            unlink($vendor . '/WidgetFailureException.php');
-            rmdir($vendor);
-            rmdir($base . '/vendor');
-            rmdir($plain);
-            rmdir($base);
-        }
     }
 
     /**
@@ -162,53 +129,100 @@ final class ApiExceptionDiscovererTest extends TestCase
     }
 
     /**
-     * Test that a discoverer built from Composer scans the non-vendor roots.
+     * Test that a development and a no-dev install discover the same
+     * exceptions, never scanning or loading the autoload-dev roots.
      *
      * @return void
      */
-    public function testFromComposerScansNonVendorRoots(): void
+    public function testDevelopmentAndNoDevInstallsDiscoverTheSameExceptions(): void
     {
-        $discovered = ApiExceptionDiscoverer::fromComposer()->discover();
+        $namespace = 'Discovered' . uniqid();
+        $base      = $this->temporaryDirectory();
 
-        self::assertContains(NotFoundException::class, $discovered);
-        self::assertContains(WidgetFailureException::class, $discovered);
+        mkdir($base . '/app');
+        mkdir($base . '/tests');
+
+        file_put_contents($base . '/composer.json', json_encode([
+            'autoload'     => ['psr-4' => [$namespace . '\App\\' => 'app/']],
+            'autoload-dev' => ['psr-4' => [$namespace . '\Tests\\' => 'tests/']],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->writeException($base . '/app', $namespace . '\App', 'OrderFailedException');
+        $this->writeException($base . '/tests', $namespace . '\Tests', 'OrderFakedException');
+
+        $application = Psr4RootMap::fromComposerJson($base . '/composer.json');
+        $discover    = static fn (): array => ApiExceptionDiscoverer::fromComposer($application)->discover();
+
+        // A loaded class stays loaded, so the no-dev install runs first
+        $noDev       = $this->withLoader([$namespace . '\App\\' => $base . '/app'], $discover);
+        $development = $this->withLoader([$namespace . '\App\\' => $base . '/app', $namespace . '\Tests\\' => $base . '/tests'], $discover);
+
+        self::assertSame([$namespace . '\App\OrderFailedException'], $noDev);
+        self::assertSame($noDev, $development);
+        self::assertFalse(class_exists($namespace . '\Tests\OrderFakedException', false));
     }
 
     /**
-     * Test that an extra namespace is scanned even when under vendor.
+     * Test that a file under a fallback root derives an unqualified class.
      *
      * @return void
      */
-    public function testExtraNamespaceIncludesAVendorRoot(): void
+    public function testFallbackPrefixDerivesAnUnqualifiedClass(): void
     {
-        $base   = sys_get_temp_dir() . '/api-toolkit-extra-' . uniqid('', true);
-        $vendor = $base . '/vendor/pkg';
+        $class     = 'DiscoveredFailure' . uniqid();
+        $directory = $this->temporaryDirectory();
 
-        mkdir($vendor, 0777, true);
+        $this->writeException($directory, null, $class);
 
-        // The stub derives a real FQCN; only vendor exclusion decides
-        file_put_contents($vendor . '/WidgetFailureException.php', "<?php\n");
+        $discovered = $this->withLoader(['' => $directory], static fn (): array => (new ApiExceptionDiscoverer(['' => [$directory]]))->discover());
 
-        $prefixes = ['Tests\Fixtures\Exceptions\\' => [$vendor]];
+        self::assertSame([$class], $discovered);
+    }
 
-        try {
+    /**
+     * Test that an extra namespace is resolved against the installed roots.
+     *
+     * @return void
+     */
+    public function testExtraNamespaceResolvesAgainstTheInstalledRoots(): void
+    {
+        $installed = ['Tests\Fixtures\Exceptions\\' => [$this->fixtureExceptionsDirectory()]];
 
-            self::assertNotContains(
-                WidgetFailureException::class,
-                (new ApiExceptionDiscoverer($prefixes))->discover(),
-            );
+        self::assertSame([], (new ApiExceptionDiscoverer([], $installed))->discover());
+        self::assertSame(
+            [WidgetFailureException::class, WidgetLockedException::class, WidgetSealedException::class],
+            (new ApiExceptionDiscoverer([], $installed, ['Tests\Fixtures\Exceptions']))->discover(),
+        );
+    }
 
-            self::assertContains(
-                WidgetFailureException::class,
-                (new ApiExceptionDiscoverer($prefixes, ['Tests\Fixtures\Exceptions\\']))->discover(),
-            );
+    /**
+     * Test that an extra namespace below an installed prefix scans only its own
+     * directory under that prefix's root.
+     *
+     * @return void
+     */
+    public function testExtraNamespaceBelowAnInstalledPrefixScansItsDirectory(): void
+    {
+        $installed = ['Tests\Fixtures\\' => [dirname($this->fixtureExceptionsDirectory())]];
 
-        } finally {
-            unlink($vendor . '/WidgetFailureException.php');
-            rmdir($vendor);
-            rmdir($base . '/vendor');
-            rmdir($base);
-        }
+        self::assertSame(
+            [WidgetFailureException::class, WidgetLockedException::class, WidgetSealedException::class],
+            (new ApiExceptionDiscoverer([], $installed, ['Tests\Fixtures\Exceptions\\']))->discover(),
+        );
+    }
+
+    /**
+     * Test that an extra namespace is not resolved under an installed prefix it
+     * does not start with.
+     *
+     * @return void
+     */
+    public function testExtraNamespaceIgnoresAnInstalledPrefixItIsNotWithin(): void
+    {
+        // As long as Tests\Fixtures\, so a misresolved directory exists
+        $installed = ['Other\Packages\\' => [dirname($this->fixtureExceptionsDirectory())]];
+
+        self::assertSame([], (new ApiExceptionDiscoverer([], $installed, ['Tests\Fixtures\Exceptions\\']))->discover());
     }
 
     /**
@@ -216,11 +230,11 @@ final class ApiExceptionDiscovererTest extends TestCase
      *
      * @return void
      */
-    public function testExtraNamespaceDoesNotDuplicateANonVendorRoot(): void
+    public function testExtraNamespaceDoesNotDuplicateAnApplicationRoot(): void
     {
         $prefixes = ['Tests\Fixtures\Exceptions\\' => [$this->fixtureExceptionsDirectory()]];
 
-        $discovered = (new ApiExceptionDiscoverer($prefixes, ['Tests\Fixtures\Exceptions\\']))->discover();
+        $discovered = (new ApiExceptionDiscoverer($prefixes, $prefixes, ['Tests\Fixtures\Exceptions\\']))->discover();
 
         self::assertCount(1, array_keys($discovered, WidgetFailureException::class, true));
     }
@@ -232,9 +246,11 @@ final class ApiExceptionDiscovererTest extends TestCase
      */
     public function testFromComposerReadsConfiguredExtraNamespaces(): void
     {
+        self::assertNotContains(NotFoundException::class, ApiExceptionDiscoverer::fromComposer(new Psr4RootMap([]))->discover());
+
         config()->set('api-toolkit.openapi.exception_namespaces', ['SineMacula\ApiToolkit\\']);
 
-        self::assertContains(NotFoundException::class, ApiExceptionDiscoverer::fromComposer()->discover());
+        self::assertContains(NotFoundException::class, ApiExceptionDiscoverer::fromComposer(new Psr4RootMap([]))->discover());
     }
 
     /**
@@ -250,7 +266,7 @@ final class ApiExceptionDiscovererTest extends TestCase
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('The api-toolkit.openapi.exception_namespaces.1 setting must be a non-empty string; [123] given.');
 
-        ApiExceptionDiscoverer::fromComposer();
+        ApiExceptionDiscoverer::fromComposer(new Psr4RootMap([]));
     }
 
     /**
@@ -262,26 +278,21 @@ final class ApiExceptionDiscovererTest extends TestCase
     {
         $prefixes = ['Tests\Fixtures\Exceptions\\' => [$this->fixtureExceptionsDirectory()]];
 
-        $discovered = (new ApiExceptionDiscoverer($prefixes, ['Unregistered\Package\\']))->discover();
-
-        self::assertContains(WidgetFailureException::class, $discovered);
+        self::assertSame([], (new ApiExceptionDiscoverer([], $prefixes, ['Unregistered\Package\\']))->discover());
     }
 
     /**
-     * Test that an extra namespace with a missing directory is skipped.
+     * Test that an extra namespace skips a missing directory of its prefix and
+     * scans the next.
      *
      * @return void
      */
     public function testExtraNamespaceSkipsADirectoryThatDoesNotExist(): void
     {
-        $missing = sys_get_temp_dir() . '/api-toolkit-extra-missing-' . uniqid('', true);
+        $missing   = sys_get_temp_dir() . '/api-toolkit-extra-missing-' . uniqid('', true);
+        $installed = ['Tests\Fixtures\Exceptions\\' => [$missing, $this->fixtureExceptionsDirectory()]];
 
-        $prefixes = [
-            'Absent\Package\\'            => [$missing],
-            'Tests\Fixtures\Exceptions\\' => [$this->fixtureExceptionsDirectory()],
-        ];
-
-        $discovered = (new ApiExceptionDiscoverer($prefixes, ['Absent\Package\\']))->discover();
+        $discovered = (new ApiExceptionDiscoverer([], $installed, ['Tests\Fixtures\Exceptions\\']))->discover();
 
         self::assertSame([WidgetFailureException::class, WidgetLockedException::class, WidgetSealedException::class], $discovered);
     }
@@ -298,5 +309,71 @@ final class ApiExceptionDiscovererTest extends TestCase
         self::assertIsString($file);
 
         return dirname($file);
+    }
+
+    /**
+     * Run the callback with a Composer loader for the given roots registered
+     * ahead of every other.
+     *
+     * @param  array<string, string>  $roots
+     * @param  callable(): array<int, string>  $callback
+     * @return array<int, string>
+     */
+    private function withLoader(array $roots, callable $callback): array
+    {
+        $loader = new ClassLoader;
+
+        foreach ($roots as $prefix => $directory) {
+            $loader->addPsr4($prefix, $directory);
+        }
+
+        $loader->register(true);
+
+        try {
+            return $callback();
+        } finally {
+            $loader->unregister();
+        }
+    }
+
+    /**
+     * Write an ApiException subclass declaring a CODE into the directory.
+     *
+     * @param  string  $directory
+     * @param  string|null  $namespace
+     * @param  string  $class
+     * @return void
+     */
+    private function writeException(string $directory, ?string $namespace, string $class): void
+    {
+        $declaration = $namespace === null ? '' : 'namespace ' . $namespace . ";\n";
+
+        $source = sprintf(
+            "<?php\n%sfinal class %s extends \\%s { public const CODE = \\%s::WIDGET_FAILURE; }\n",
+            $declaration,
+            $class,
+            ApiException::class,
+            AppErrorCode::class,
+        );
+
+        file_put_contents($directory . '/' . $class . '.php', $source);
+    }
+
+    /**
+     * Create a temporary directory removed with the application.
+     *
+     * @return string
+     */
+    private function temporaryDirectory(): string
+    {
+        $directory = sys_get_temp_dir() . '/api-toolkit-discoverer-' . uniqid('', true);
+
+        mkdir($directory);
+
+        $this->beforeApplicationDestroyed(static function () use ($directory): void {
+            (new Filesystem)->deleteDirectory($directory);
+        });
+
+        return $directory;
     }
 }

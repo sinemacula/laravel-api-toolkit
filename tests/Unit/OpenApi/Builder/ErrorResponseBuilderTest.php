@@ -34,6 +34,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseHeaderResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ThrowsErrorResolver;
+use Tests\Concerns\CataloguesFixtureExceptions;
 use Tests\Fixtures\Controllers\ClassAuthorizedController;
 use Tests\Fixtures\Controllers\CustomActionController;
 use Tests\Fixtures\Middleware\EnforceQuota;
@@ -61,6 +62,8 @@ use Tests\TestCase;
 #[CoversClass(ErrorResponseBuilder::class)]
 final class ErrorResponseBuilderTest extends TestCase
 {
+    use CataloguesFixtureExceptions;
+
     /** @var array<string, array<string, mixed>> The headers the toolkit's TooManyRequestsException declares */
     private const array RATE_LIMIT_HEADERS = [
         'Retry-After'           => ['description' => 'The number of seconds to wait before retrying.', 'schema' => ['type' => 'integer']],
@@ -73,6 +76,19 @@ final class ErrorResponseBuilderTest extends TestCase
     private const array PAYMENT_HEADERS = [
         'X-Upgrade-Url' => ['description' => 'The page where the subscription can be renewed.', 'schema' => ['type' => 'string']],
     ];
+
+    /**
+     * Set up each test.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->catalogueFixtureExceptions();
+    }
 
     /**
      * Test that each route fact documents its status with the example and

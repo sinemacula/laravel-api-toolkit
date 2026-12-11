@@ -19,6 +19,7 @@
     "require": {
         "php": "^8.3",
         "ext-pdo": "*",
+        "composer-runtime-api": "^2.0",
         "laravel/framework": "^13.45",
         "opis/json-schema": "^2.6",
         "sinemacula/http-primitives-php": "^2.0",

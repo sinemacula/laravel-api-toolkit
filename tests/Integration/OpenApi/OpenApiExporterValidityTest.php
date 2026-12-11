@@ -21,13 +21,13 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\OpenApi\ExportResult;
-use SineMacula\ApiToolkit\OpenApi\Metadata\ApiExceptionDiscoverer;
 use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ReachableSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ServerListValidator;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use Tests\Concerns\CataloguesFixtureExceptions;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\Enums\TicketPriority;
@@ -92,7 +92,7 @@ use Tests\TestCase;
 #[CoversClass(ServerListValidator::class)]
 final class OpenApiExporterValidityTest extends TestCase
 {
-    use ValidatesOpenApiDocuments, WritesDocsDirectories;
+    use CataloguesFixtureExceptions, ValidatesOpenApiDocuments, WritesDocsDirectories;
 
     /** @var list<string> The temporary docs directories to clean up. */
     private array $docsDirs = [];
@@ -773,6 +773,7 @@ final class OpenApiExporterValidityTest extends TestCase
      */
     public function testErrorExamplesAreReferencedAndValidateAgainstTheirEnvelopes(): void
     {
+        $this->catalogueFixtureExceptions();
         $this->registerUserRoutes();
         $this->router()->post('sign-in', [PathRouteFactsController::class, 'signIn'])->middleware(['auth', 'throttle:60,1']);
         $this->router()->post('spend', [PathRouteFactsController::class, 'spend']);
@@ -1762,6 +1763,7 @@ final class OpenApiExporterValidityTest extends TestCase
      */
     public function testMiddlewareThrowsSurviveAssemblyAndStayValid(): void
     {
+        $this->catalogueFixtureExceptions();
         $this->router()->middlewareGroup('billing', [RequireSubscription::class]);
         $this->router()->get('reports', [PathRouteFactsController::class, 'report'])->middleware('billing');
 
@@ -1786,7 +1788,6 @@ final class OpenApiExporterValidityTest extends TestCase
      */
     public function testMiddlewareNamingAnUncataloguedCodeFailsTheExport(): void
     {
-        $this->makeApplication()->instance(ApiExceptionDiscoverer::class, new ApiExceptionDiscoverer([], []));
         $this->router()->get('reports', [PathRouteFactsController::class, 'report'])->middleware(RequireSubscription::class);
 
         $this->expectException(ErrorCatalogueMismatchException::class);

@@ -28,6 +28,7 @@ use SineMacula\ApiToolkit\Exceptions\NotFoundException;
 use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Metadata\ApiExceptionDiscoverer;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ConfigMetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Output\FilesystemDocumentWriter;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
@@ -45,6 +46,7 @@ use SineMacula\ApiToolkit\Search\SearchDriverRegistry;
 use SineMacula\ApiToolkit\Services\ServiceRunner;
 use SineMacula\ApiToolkit\Versioning\CurrentApiVersion;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Fixtures\Exceptions\WidgetFailureException;
 use Tests\Fixtures\Input\StorePayload;
 use Tests\Fixtures\Models\DefaultLoadingUser;
 use Tests\Fixtures\Models\Gathering;
@@ -159,6 +161,26 @@ final class ContainerBindingRegistrarTest extends TestCase
         self::assertNotSame($default, $configured);
         self::assertSame(NotFoundException::class, $default->targetFor(NotFoundHttpException::class));
         self::assertSame(GoneException::class, $configured->targetFor(NotFoundHttpException::class));
+    }
+
+    /**
+     * Test that the exception discoverer scans the root package's autoload
+     * roots and none of its autoload-dev roots.
+     *
+     * @return void
+     */
+    public function testRegisterBindsTheDiscovererToTheRootPackageAutoloadRoots(): void
+    {
+        $app = $this->getApplication();
+
+        (new ContainerBindingRegistrar($app))->register();
+
+        $discoverer = $app->make(ApiExceptionDiscoverer::class);
+        $discovered = $discoverer->discover();
+
+        self::assertSame($discoverer, $app->make(ApiExceptionDiscoverer::class));
+        self::assertContains(NotFoundException::class, $discovered);
+        self::assertNotContains(WidgetFailureException::class, $discovered);
     }
 
     /**
