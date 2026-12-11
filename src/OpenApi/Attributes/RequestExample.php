@@ -5,8 +5,9 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Attributes;
 
 /**
- * Declare a named example of an action's request body, read from a JSON file
- * holding the body as sent, or an Example Object in a `.example.json` file.
+ * Declare a named example of an action's request body, or on a webhook's class
+ * of the webhook's, read from a JSON file holding the body as sent, or an
+ * Example Object in a `.example.json` file.
  *
  * The file is relative to `<docs_path>/examples/`; an audience's copy under
  * `audiences/<name>/examples/` replaces it for that audience.
@@ -14,7 +15,7 @@ namespace SineMacula\ApiToolkit\OpenApi\Attributes;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[\Attribute(\Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE)]
+#[\Attribute(\Attribute::TARGET_CLASS | \Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE)]
 final readonly class RequestExample
 {
     /** The kind of example the failure messages name */

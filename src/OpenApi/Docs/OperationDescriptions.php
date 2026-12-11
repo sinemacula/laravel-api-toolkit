@@ -9,10 +9,12 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 
 /**
- * Resolves the operation descriptions filed under `operations/<id>.md`.
+ * Resolves the operation descriptions filed under `operations/<id>.md`, and the
+ * webhook descriptions under `webhooks/<name>.md`.
  *
- * The files are keyed by operationId, so any of them fails the export while
- * operation ids are off.
+ * Operation files are keyed by operationId, so any of them fails the export
+ * while operation ids are off; webhook files are keyed by name, so they never
+ * depend on ids.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -60,5 +62,25 @@ final readonly class OperationDescriptions
         }
 
         return $this->files->resolve(DocKind::OPERATION, $keys, $audience);
+    }
+
+    /**
+     * Resolve the audience's webhook descriptions, keyed by webhook name.
+     *
+     * @param  string  $audience
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
+     * @return array<string, string>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     */
+    public function forWebhooks(string $audience, DocumentedRoutes $routes): array
+    {
+        $keys = [];
+
+        foreach ($routes->audiences() as $name) {
+            $keys[$name] = $routes->webhookNames($name);
+        }
+
+        return $this->files->resolve(DocKind::WEBHOOK, $keys, $audience);
     }
 }

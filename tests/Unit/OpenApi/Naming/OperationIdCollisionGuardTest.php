@@ -15,6 +15,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
 use Tests\Concerns\BuildsDocumentedRoutes;
 use Tests\Fixtures\OpenApi\PathOperationController;
 use Tests\Fixtures\OpenApi\PathPlainController;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 
 /**
  * Tests for the operationId collision guard.
@@ -267,6 +268,24 @@ final class OperationIdCollisionGuardTest extends TestCase
     }
 
     /**
+     * Test that a route name clashing with an earlier declared id fails with
+     * the remedy for a declared id.
+     *
+     * @return void
+     */
+    public function testRouteNameClashingWithAnEarlierDeclaredIdThrows(): void
+    {
+        $this->expectDeclaredCollision(
+            sprintf('[GET /widgets (%s::index)] and [GET /listings (%s::report)]', PathOperationController::class, PathPlainController::class),
+        );
+
+        (new OperationIdCollisionGuard)->assertUnique(['public' => $this->operations(
+            self::handledBy(PathOperationController::class, 'index', ['get' => 'widgets.listing'], '/widgets', true),
+            self::handledBy(PathPlainController::class, 'report', ['get' => 'widgets.listing'], '/listings'),
+        )]);
+    }
+
+    /**
      * Test that a declared id clashing with an earlier route's name fails with
      * the remedy for a declared id.
      *
@@ -324,6 +343,77 @@ final class OperationIdCollisionGuardTest extends TestCase
     }
 
     /**
+     * Test that a webhook claiming a route's id fails, naming both, with the
+     * webhook's remedy.
+     *
+     * @return void
+     */
+    public function testWebhookClaimingARoutesIdThrows(): void
+    {
+        $this->expectException(OperationIdCollisionException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(sprintf(
+            'The operationId "users.index" is claimed by both [GET /users (%s::report)] and [webhook user.updated (%s)].'
+                . ' Ids must be unique across every audience: a webhook takes its #[Webhook] id, else its name, so declare a distinct id on the webhook.',
+            PathPlainController::class,
+            UserUpdatedWebhook::class,
+        ), '/') . '$/');
+
+        (new OperationIdCollisionGuard)->assertUnique(
+            ['public' => $this->operations(self::documentedRoute('/users', operationIds: ['get' => 'users.index']))],
+            ['internal' => [self::documentedWebhook('user.updated', operationId: 'users.index')]],
+        );
+    }
+
+    /**
+     * Test that a webhook claiming a declared #[Operation] id fails with the
+     * webhook's remedy, since only the webhook can be renamed freely.
+     *
+     * @return void
+     */
+    public function testWebhookClaimingADeclaredIdTakesTheWebhooksRemedy(): void
+    {
+        $this->expectWebhookCollision('widgets.listing', sprintf('[GET /widgets (%s::index)]', PathOperationController::class), '[webhook user.updated (%s)]');
+
+        (new OperationIdCollisionGuard)->assertUnique(
+            ['public' => $this->operations(self::handledBy(PathOperationController::class, 'index', ['get' => 'widgets.listing'], '/widgets', true))],
+            ['public' => [self::documentedWebhook('user.updated', operationId: 'widgets.listing')]],
+        );
+    }
+
+    /**
+     * Test that two webhooks claiming one id fail with the webhook's remedy.
+     *
+     * @return void
+     */
+    public function testTwoWebhooksSharingAnIdThrow(): void
+    {
+        $this->expectWebhookCollision('userChanged', '[webhook user.updated (%s)]', '[webhook user.renamed (%s)]');
+
+        (new OperationIdCollisionGuard)->assertUnique([], ['public' => [
+            self::documentedWebhook('user.updated', operationId: 'userChanged'),
+            self::documentedWebhook('user.renamed', operationId: 'userChanged'),
+        ]]);
+    }
+
+    /**
+     * Test that one webhook in several audiences claims its id once, and that a
+     * webhook without an id claims none.
+     *
+     * @return void
+     */
+    public function testOneWebhookInSeveralAudiencesClaimsItsIdOnce(): void
+    {
+        $webhook = self::documentedWebhook('user.updated', operationId: 'user.updated');
+
+        (new OperationIdCollisionGuard)->assertUnique(
+            ['public' => $this->operations(self::documentedRoute('/users'))],
+            ['public' => [$webhook, self::documentedWebhook('user.created')], 'internal' => [$webhook, self::documentedWebhook('user.deleted')]],
+        );
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
      * Expect a collision on the declared widgets.listing id between the
      * labelled operations.
      *
@@ -337,6 +427,25 @@ final class OperationIdCollisionGuardTest extends TestCase
             sprintf('The operationId "widgets.listing" is claimed by both %s.', $labels)
                 . ' Ids must be unique across every audience: a declared #[Operation] id overrides the route name,'
                 . ' so drop it and name the routes apart, or declare distinct ids on separate controller actions.',
+            '/',
+        ) . '$/');
+    }
+
+    /**
+     * Expect a collision on the id between the two labelled claims with the
+     * webhook's remedy, each %s in a label standing for the webhook's class.
+     *
+     * @param  string  $id
+     * @param  string  $first
+     * @param  string  $second
+     * @return void
+     */
+    private function expectWebhookCollision(string $id, string $first, string $second): void
+    {
+        $this->expectException(OperationIdCollisionException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            sprintf('The operationId "%s" is claimed by both %s and %s.', $id, sprintf($first, UserUpdatedWebhook::class), sprintf($second, UserUpdatedWebhook::class))
+                . ' Ids must be unique across every audience: a webhook takes its #[Webhook] id, else its name, so declare a distinct id on the webhook.',
             '/',
         ) . '$/');
     }

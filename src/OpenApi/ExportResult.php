@@ -27,7 +27,7 @@ final readonly class ExportResult
         /** The assembled OpenAPI 3.1 components document */
         public array $document,
 
-        /** The number of path operations emitted across every path item */
+        /** The number of operations emitted across every path item and webhook */
         public int $operationCount,
 
         /** The number of resource component schemas the document contains */

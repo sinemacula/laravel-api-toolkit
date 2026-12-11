@@ -10,8 +10,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
+use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathForm;
 use SineMacula\ApiToolkit\Versioning\Contracts\ResolvesPinnedApiVersion;
 use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
@@ -19,6 +21,8 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument;
 use SineMacula\ApiToolkit\Versioning\VersionChange;
 use Tests\Fixtures\Controllers\TestingController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
+use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Versioning\DowngradeUserFullName;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
 use Tests\Fixtures\Versioning\RenameUserFullName;
@@ -98,6 +102,80 @@ final class DocumentVersionerTest extends TestCase
         self::assertSame($routes, $this->versioner('2026-01-01')->served($routes));
         self::assertSame([$routes[0], $routes[4], $routes[5]], $this->versioner('2026-06-01')->served($routes));
         self::assertSame([$routes[0], $routes[4], $routes[5]], $this->versioner('2027-01-01')->served($routes));
+    }
+
+    /**
+     * Test that a webhook is sent from the version it is sent since until a
+     * change at or before the version removes it by name.
+     *
+     * @return void
+     */
+    public function testWebhooksAreSentFromTheirVersionUntilRemoved(): void
+    {
+        $updated = self::webhook('user.updated');
+        $legacy  = self::webhook('reports.legacy');
+        $sent    = self::webhook('invoice.sent', '2026-06-01');
+        $paid    = self::webhook('invoice.paid', '2027-01-01');
+
+        $webhooks = [$updated, $legacy, $sent, $paid];
+
+        self::assertSame([$updated, $legacy], $this->versioner('2026-01-01')->servedWebhooks($webhooks));
+        self::assertSame([$updated, $sent], $this->versioner('2026-06-01')->servedWebhooks($webhooks));
+        self::assertSame([$updated, $sent, $paid], $this->versioner('2027-01-01')->servedWebhooks($webhooks));
+    }
+
+    /**
+     * Test that a newer change's document hook finds a webhook by its name,
+     * reshaping it and removing its examples.
+     *
+     * @return void
+     */
+    public function testNewerChangesDowngradeAWebhookByItsName(): void
+    {
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
+            $document->operation('user.updated', static fn (array $operation): array => [...$operation, 'summary' => 'A user changed']);
+            $document->removeExamples('user.updated');
+        }));
+
+        $media     = ['schema' => ['type' => 'object'], 'examples' => ['default' => ['value' => []]]];
+        $responses = ['2XX' => ['description' => 'Accepted.']];
+        $document  = [
+            'webhooks'   => ['user.updated' => ['post' => ['requestBody' => ['content' => ['application/json' => $media]], 'responses' => $responses]]],
+            'components' => ['schemas' => ['FilterableUser' => ['properties' => ['id' => [], 'name' => []], 'required' => ['id', 'name']]]],
+        ];
+
+        self::assertSame(
+            ['user.updated' => ['post' => [
+                'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object']]]],
+                'responses'   => ['2XX' => ['description' => 'Accepted.']],
+                'summary'     => 'A user changed',
+            ]]],
+            $this->versioner('2026-01-01')->downgrade($document, [], [self::webhook('user.updated')])['webhooks'],
+        );
+        self::assertSame($document['webhooks'], $this->versioner('2026-01-01')->downgrade($document, [])['webhooks']);
+    }
+
+    /**
+     * Test that a change naming a webhook concerns the audiences sending it and
+     * lists it among its endpoints.
+     *
+     * @return void
+     */
+    public function testChangeNamingAWebhookConcernsTheAudiencesSendingIt(): void
+    {
+        $this->app?->instance(ScriptedChange::class, new ScriptedChange(['user.updated']));
+
+        $routes = new DocumentedRoutes(['public' => [], 'internal' => []], false, ['public' => [self::webhook('user.updated')]]);
+        $notes  = function (string $audience) use ($routes): array {
+            $changes = $this->versioner('2027-01-01')->describe(['components' => ['schemas' => []]], $routes, $audience)['x-api-versions'][2]['changes'];
+
+            self::assertIsArray($changes);
+
+            return array_map(static fn (mixed $note): array => array_intersect_key((array) $note, ['title' => true, 'endpoints' => true]), $changes);
+        };
+
+        self::assertSame([['title' => 'A change scripted by the test.', 'endpoints' => ['POST user.updated']]], $notes('public'));
+        self::assertSame([], $notes('internal'));
     }
 
     /**
@@ -546,6 +624,18 @@ final class DocumentVersionerTest extends TestCase
     private static function form(Route $route, string $path, array $verbs = ['get'], bool $full = true): DocumentedRoute
     {
         return new DocumentedRoute($route, null, '', new RoutePathForm($path, [], [], $full), $verbs, null, 'Users', [], null, false, $path, null);
+    }
+
+    /**
+     * Build a documented webhook sent since the given version.
+     *
+     * @param  string  $name
+     * @param  string|null  $since
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook
+     */
+    private static function webhook(string $name, ?string $since = null): DocumentedWebhook
+    {
+        return new DocumentedWebhook(UserUpdatedWebhook::class, new Webhook($name, UserResource::class, since: $since), 'Webhooks', null);
     }
 
     /**

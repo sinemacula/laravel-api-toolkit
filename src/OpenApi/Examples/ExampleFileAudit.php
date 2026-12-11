@@ -4,13 +4,14 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Examples;
 
+use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocsDirectory;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
 
 /**
- * Fails the export on an example file no exported operation names.
+ * Fails the export on an example file no exported operation or webhook names.
  *
  * A shared file must be named in some audience and an audience's own file in
  * that audience. Every exported audience's files are audited, whichever one is
@@ -50,9 +51,9 @@ final readonly class ExampleFileAudit
     ) {}
 
     /**
-     * Assert that every example file is named by an operation of the routes'
-     * audiences: shared files first, then each audience's, then those of
-     * audiences outside the export.
+     * Assert that every example file is named by an operation or webhook of the
+     * routes' audiences: shared files first, then each audience's, then those
+     * of audiences outside the export.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return void
@@ -85,7 +86,8 @@ final readonly class ExampleFileAudit
     }
 
     /**
-     * List the example files the audience's exported operations name.
+     * List the example files the audience's exported operations and webhooks
+     * name.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @param  string  $audience
@@ -101,6 +103,10 @@ final readonly class ExampleFileAudit
             foreach ($verbs as $route) {
                 array_push($files, ...$this->declarations->files($route->controllerClass, $route->action));
             }
+        }
+
+        foreach ($routes->webhooks($audience) as $webhook) {
+            array_push($files, ...array_map(static fn (RequestExample $example): string => $example->file, $this->declarations->webhookRequests($webhook->class)));
         }
 
         return $files;

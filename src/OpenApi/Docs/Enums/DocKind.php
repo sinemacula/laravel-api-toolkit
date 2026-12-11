@@ -24,6 +24,9 @@ enum DocKind: string
     /** Tag group descriptions, keyed by group name */
     case TAG_GROUP = 'tag-groups';
 
+    /** Webhook descriptions, keyed by webhook name */
+    case WEBHOOK = 'webhooks';
+
     /**
      * Name what a file of the kind describes, for failure messages.
      *
@@ -36,6 +39,7 @@ enum DocKind: string
             self::TAG       => 'tag',
             self::SCHEMA    => 'resource schema',
             self::TAG_GROUP => 'tag group',
+            self::WEBHOOK   => 'webhook',
         };
     }
 }

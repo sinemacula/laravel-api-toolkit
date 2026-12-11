@@ -28,6 +28,7 @@ use Tests\Fixtures\OpenApi\PathExampleController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
+use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\UserResource;
@@ -215,6 +216,26 @@ final class ExportOpenApiCommandTest extends TestCase
             ->assertExitCode(0);
 
         self::assertArrayHasKey('/widget', $this->decodePaths($this->outputPath));
+    }
+
+    /**
+     * Test that an audience documenting only webhooks is written without
+     * --allow-empty, its header components left out of the query parameters.
+     *
+     * @return void
+     */
+    public function testCommandWritesAnAudienceDocumentingOnlyWebhooks(): void
+    {
+        $this->registerResourceMap();
+
+        $this->getConfig()->set('api-toolkit.openapi.webhooks.classes', [PaymentFailedWebhook::class]);
+        $this->getConfig()->set('api-toolkit.openapi.webhooks.headers', ['Webhook-Id' => []]);
+
+        $this->runCommand(['--output' => $this->outputPath])
+            ->expectsOutputToContain('Exported 1 operation(s), 0 resource schema(s), 8 query parameter(s)')
+            ->assertExitCode(0);
+
+        self::assertSame([], $this->decodePaths($this->outputPath));
     }
 
     /**

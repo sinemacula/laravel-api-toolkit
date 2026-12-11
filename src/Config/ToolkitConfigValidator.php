@@ -155,6 +155,11 @@ final class ToolkitConfigValidator
             OpenApiSettings::excludedNamespaces(...),
             OpenApiSettings::exceptionNamespaces(...),
             OpenApiGuideSettings::generatedGuides(...),
+            OpenApiWebhookSettings::classes(...),
+            OpenApiWebhookSettings::headers(...),
+            OpenApiWebhookSettings::envelope(...),
+            OpenApiWebhookSettings::eventProperty(...),
+            OpenApiWebhookSettings::responses(...),
         ];
     }
 

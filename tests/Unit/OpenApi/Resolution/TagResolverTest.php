@@ -13,6 +13,8 @@ use Tests\Fixtures\OpenApi\Billing\InvoiceController;
 use Tests\Fixtures\OpenApi\PathInvokableController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathTaggedController;
+use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\TestCase;
 
 /**
@@ -330,6 +332,24 @@ final class TagResolverTest extends TestCase
         Config::set('api-toolkit.openapi.tag_namespaces', ['Tests' => 'Tests']);
 
         self::assertSame('health', $this->resolver->resolve(null, \Closure::class, $this->route('health'), null));
+    }
+
+    /**
+     * Test that a webhook takes its class's tag, else its namespace's, else its
+     * payload's schema name, else the webhooks tag.
+     *
+     * @return void
+     */
+    public function testWebhookTagFallsBackInOrder(): void
+    {
+        self::assertSame('Sessions', $this->resolver->resolveWebhook(SessionStartedWebhook::class, 'Session'));
+        self::assertSame('User', $this->resolver->resolveWebhook(UserUpdatedWebhook::class, 'User'));
+        self::assertSame('Webhooks', $this->resolver->resolveWebhook(UserUpdatedWebhook::class, null));
+
+        Config::set('api-toolkit.openapi.tag_namespaces', ['Tests\Fixtures\OpenApi\Webhooks' => 'Events']);
+
+        self::assertSame('Sessions', $this->resolver->resolveWebhook(SessionStartedWebhook::class, 'Session'));
+        self::assertSame('Events', $this->resolver->resolveWebhook(UserUpdatedWebhook::class, 'User'));
     }
 
     /**
