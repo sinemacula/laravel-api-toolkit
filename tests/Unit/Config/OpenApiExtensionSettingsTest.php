@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
+use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\ApiToolkit\Enums\AudiencePosture;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
@@ -220,6 +221,20 @@ final class OpenApiExtensionSettingsTest extends TestCase
     }
 
     /**
+     * Test that an enum key written with a leading backslash is read as the
+     * enum's class name, and that two enums may share a group.
+     *
+     * @return void
+     */
+    public function testErrorCodeGroupsReadALeadingBackslashAsTheClassName(): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.error_code_groups', ['\\' . ErrorCode::class => 'Billing', AppErrorCode::class => 'Billing']);
+
+        self::assertSame([ErrorCode::class => 'Billing', AppErrorCode::class => 'Billing'], OpenApiExtensionSettings::errorCodeGroups());
+    }
+
+    /**
      * Provide malformed error code groups, with the message each fails with.
      *
      * @return iterable<string, array{mixed, string}>
@@ -234,6 +249,10 @@ final class OpenApiExtensionSettingsTest extends TestCase
         yield 'an enum of no error code' => [[UserStatus::class => 'Billing'], sprintf($keys, '\'' . UserStatus::class . '\'')];
         yield 'an unconfigured group' => [[AppErrorCode::class => 'Shipping'], sprintf($group, AppErrorCode::class, '\'Shipping\'')];
         yield 'a group that is not a name' => [[AppErrorCode::class => ['Billing']], sprintf($group, AppErrorCode::class, 'array')];
+        yield 'one enum named twice' => [
+            [AppErrorCode::class => 'Billing', '\\' . AppErrorCode::class => 'Platform'],
+            'The api-toolkit.openapi.error_code_groups setting must be a map naming each enum once; [\'\\' . AppErrorCode::class . '\'] given.',
+        ];
     }
 
     /**
@@ -246,10 +265,32 @@ final class OpenApiExtensionSettingsTest extends TestCase
     #[DataProvider('malformedErrorCodeGroupProvider')]
     public function testErrorCodeGroupsRefuseMalformedEntries(mixed $groups, string $message): void
     {
-        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders'], 'Platform' => ['Status']]);
         Config::set('api-toolkit.openapi.error_code_groups', $groups);
 
         $this->assertRefused(OpenApiExtensionSettings::errorCodeGroups(...), $message);
+    }
+
+    /**
+     * Test that an enum key in another letter case is refused even once the
+     * enum is loaded, when PHP would otherwise resolve it.
+     *
+     * @return void
+     */
+    public function testErrorCodeGroupsRefuseAnEnumInAnotherLetterCase(): void
+    {
+        $key = strtolower(AppErrorCode::class);
+
+        self::assertTrue(enum_exists(AppErrorCode::class));
+        self::assertTrue(enum_exists($key, false));
+
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders']]);
+        Config::set('api-toolkit.openapi.error_code_groups', [$key => 'Billing']);
+
+        $this->assertRefused(
+            OpenApiExtensionSettings::errorCodeGroups(...),
+            sprintf('The api-toolkit.openapi.error_code_groups setting must be a map keyed by enums implementing %s; [\'%s\'] given.', ErrorCodeInterface::class, $key),
+        );
     }
 
     /**
