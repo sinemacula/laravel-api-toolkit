@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Schema;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 use Tests\Fixtures\Enums\TicketPriority;
@@ -149,15 +150,30 @@ final class SchemaReferenceTest extends TestCase
     }
 
     /**
-     * Test that narrowing to a case of another enum is refused.
+     * Provide values that are not a case of the referenced enum, each with how
+     * the refusal names it.
      *
+     * @return iterable<string, array{mixed, string}>
+     */
+    public static function foreignCases(): iterable
+    {
+        yield 'another enum\'s case' => [TicketPriority::HIGH, TicketPriority::class . '::HIGH'];
+        yield 'a backing value' => ['active', 'string'];
+    }
+
+    /**
+     * Test that narrowing to a value that is not a case of the enum is refused.
+     *
+     * @param  mixed  $value
+     * @param  string  $given
      * @return void
      */
-    public function testNarrowingToAnotherEnumsCaseIsRefused(): void
+    #[DataProvider('foreignCases')]
+    public function testNarrowingToAValueNotACaseIsRefused(mixed $value, string $given): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(sprintf('The case [%s::HIGH] is not a case of [%s]', TicketPriority::class, UserStatus::class));
+        $this->expectExceptionMessage(sprintf('Only a case of [%s] narrows its reference, [%s] given', UserStatus::class, $given));
 
-        SchemaReference::to(UserStatus::class)->only([UserStatus::ACTIVE, TicketPriority::HIGH]);
+        SchemaReference::to(UserStatus::class)->only([UserStatus::ACTIVE, $value]); // @phpstan-ignore argument.type
     }
 }

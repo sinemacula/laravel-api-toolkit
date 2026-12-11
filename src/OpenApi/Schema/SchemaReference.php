@@ -25,8 +25,8 @@ final readonly class SchemaReference
     /** The message for narrowing a reference to a class that is not an enum */
     private const string NOT_AN_ENUM_MESSAGE = 'Only an enum reference is narrowed to cases, [%s] is not an enum';
 
-    /** The message for narrowing an enum reference to another enum's case */
-    private const string FOREIGN_CASE_MESSAGE = 'The case [%s::%s] is not a case of [%s]';
+    /** The message for narrowing an enum reference to a value not its case */
+    private const string FOREIGN_CASE_MESSAGE = 'Only a case of [%s] narrows its reference, [%s] given';
 
     /**
      * Constructor.
@@ -114,7 +114,7 @@ final readonly class SchemaReference
     /**
      * Resolve the given cases of the referenced enum.
      *
-     * @param  array<array-key, \UnitEnum>|\Illuminate\Contracts\Support\Arrayable<covariant array-key, covariant \UnitEnum>|\UnitEnum  $cases
+     * @param  mixed  $cases
      * @return array<array-key, \UnitEnum>
      *
      * @throws \InvalidArgumentException
@@ -125,15 +125,15 @@ final readonly class SchemaReference
             throw new \InvalidArgumentException(sprintf(self::NOT_AN_ENUM_MESSAGE, $this->class));
         }
 
-        /** @var array<array-key, \UnitEnum> $cases */
         $cases = $cases instanceof Arrayable ? $cases->toArray() : Arr::wrap($cases);
 
         foreach ($cases as $case) {
             if (!$case instanceof $this->class) {
-                throw new \InvalidArgumentException(sprintf(self::FOREIGN_CASE_MESSAGE, $case::class, $case->name, $this->class));
+                throw new \InvalidArgumentException(sprintf(self::FOREIGN_CASE_MESSAGE, $this->class, $case instanceof \UnitEnum ? $case::class . '::' . $case->name : get_debug_type($case)));
             }
         }
 
+        /** @var array<array-key, \UnitEnum> $cases */
         return $cases;
     }
 }
