@@ -242,6 +242,9 @@ final class OpenApiFieldTypeParityTest extends TestCase
             'undeclared_statuses'               => self::UNDOCUMENTED,
             'levels'                            => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserLevel']],
             'platforms'                         => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Platform']],
+            'declared_status'                   => $status,
+            'nullable_declared_status'          => ['anyOf' => [$status, ['type' => 'null']]],
+            'declared_platform'                 => ['$ref' => '#/components/schemas/Platform'],
             'created_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
             'updated_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
         ];
@@ -310,6 +313,8 @@ final class OpenApiFieldTypeParityTest extends TestCase
             'undeclared_statuses'               => ['active'],
             'levels'                            => [1, 3],
             'platforms'                         => ['WEB', 'MOBILE_APP'],
+            'declared_status'                   => 'banned',
+            'nullable_declared_status'          => $filled ? 'inactive' : null,
         ]);
     }
 

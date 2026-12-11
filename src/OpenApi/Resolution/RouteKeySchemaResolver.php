@@ -134,8 +134,9 @@ final readonly class RouteKeySchemaResolver
     }
 
     /**
-     * Resolve the schema of a key from its column: a scalar without null, else
-     * a reference to the backed enum the key is cast to.
+     * Resolve the schema of a key from its column without null: a scalar or the
+     * enum its field declares, else a reference to the backed enum the key is
+     * cast to.
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  string  $key
@@ -153,7 +154,7 @@ final readonly class RouteKeySchemaResolver
 
         $schema = $this->fields->resolveColumn($key, $model::class, $field);
 
-        if ($schema->ref === null && in_array($schema->type, self::SCALAR_TYPES, true)) {
+        if ($schema->ref === null ? in_array($schema->type, self::SCALAR_TYPES, true) : $field?->openApi?->enumClass !== null) {
             return $schema->withoutNull()->toArray();
         }
 

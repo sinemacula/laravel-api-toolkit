@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUniqueStringIds;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
@@ -21,12 +22,14 @@ use SineMacula\ApiToolkit\OpenApi\Schema\RoutePatternTranslator;
 use SineMacula\ApiToolkit\Schema\Introspection\ColumnDefinition;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 use Tests\Fixtures\Enums\TicketPriority;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Account;
 use Tests\Fixtures\Models\Invoice;
 use Tests\Fixtures\Models\Shipment;
 use Tests\Fixtures\Models\Ticket;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Models\Voucher;
+use Tests\Fixtures\Resources\GradedTicketResource;
 use Tests\Fixtures\Resources\KeyExampleTicketResource;
 use Tests\Fixtures\Resources\TicketResource;
 
@@ -322,6 +325,20 @@ final class RouteKeySchemaResolverTest extends TestCase
     }
 
     /**
+     * Test that an enum-cast key whose resource field declares nothing
+     * references its enum.
+     *
+     * @return void
+     */
+    public function testEnumCastKeyOfAnUndeclaredFieldReferencesItsEnum(): void
+    {
+        self::assertSame(
+            ['$ref' => '#/components/schemas/TicketPriority'],
+            $this->resolver([], [Ticket::class => TicketResource::class])->resolve(Ticket::class, 'escalation', false),
+        );
+    }
+
+    /**
      * Test that a key cast to an enum Eloquent does not store by its backing
      * value yields nothing and registers nothing.
      *
@@ -367,6 +384,77 @@ final class RouteKeySchemaResolverTest extends TestCase
         $enums->register(TicketPriority::class);
 
         self::assertNull($this->resolver([], [Ticket::class => TicketResource::class], $enums)->resolve(Ticket::class, 'rank', false));
+    }
+
+    /**
+     * Test that a declared enum type on an uncast key references and registers
+     * the enum, without null and keeping its description.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumTypeOnAnUncastKeyReferencesTheEnum(): void
+    {
+        $enums    = new EnumSchemaRegistry;
+        $resolver = $this->resolver([
+            'grade' => new ColumnDefinition(name: 'grade', typeName: 'varchar', nullable: true),
+        ], [Ticket::class => GradedTicketResource::class], $enums);
+
+        self::assertSame(
+            ['$ref' => '#/components/schemas/TicketPriority', 'description' => 'How urgent the ticket is.'],
+            $resolver->resolve(Ticket::class, 'grade', false),
+        );
+        self::assertSame([TicketPriority::class], $enums->classes());
+    }
+
+    /**
+     * Test that a declared enum type on a key cast to another enum wins.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumTypeWinsOverTheKeysEnumCast(): void
+    {
+        $enums = new EnumSchemaRegistry;
+
+        self::assertSame(
+            ['$ref' => '#/components/schemas/UserStatus'],
+            $this->resolver([], [Ticket::class => GradedTicketResource::class], $enums)->resolve(Ticket::class, 'priority', false),
+        );
+        self::assertSame([UserStatus::class], $enums->classes());
+    }
+
+    /**
+     * Test that a declared enum type the key cannot use yields the key's enum
+     * cast, leaving the declared enum unregistered.
+     *
+     * @param  string  $key
+     * @return void
+     */
+    #[TestWith(['escalation'], 'transformed')]
+    #[TestWith(['urgency'], 'computed')]
+    #[TestWith(['triage'], 'read through a model accessor')]
+    public function testUnusableDeclaredEnumTypeYieldsTheKeysEnumCast(string $key): void
+    {
+        $enums = new EnumSchemaRegistry;
+
+        self::assertSame(
+            ['$ref' => '#/components/schemas/TicketPriority'],
+            $this->resolver([], [Ticket::class => GradedTicketResource::class], $enums)->resolve(Ticket::class, $key, false),
+        );
+        self::assertSame([TicketPriority::class], $enums->classes());
+    }
+
+    /**
+     * Test that a declared enum type on a key cast to an enum Eloquent does not
+     * store by its backing value yields nothing and registers nothing.
+     *
+     * @return void
+     */
+    public function testDeclaredEnumTypeOnAKeyNotStoredByValueYieldsNothing(): void
+    {
+        $enums = new EnumSchemaRegistry;
+
+        self::assertNull($this->resolver([], [Ticket::class => GradedTicketResource::class], $enums)->resolve(Ticket::class, 'format', false));
+        self::assertSame([], $enums->classes());
     }
 
     /**

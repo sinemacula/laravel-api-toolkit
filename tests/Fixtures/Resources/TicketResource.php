@@ -13,7 +13,8 @@ use SineMacula\ApiToolkit\Schema\OpenApiFieldSchema;
  *
  * `code` emits its column and `reference` transforms it. `priority` declares a
  * reference other than its enum cast, and `rank` a string-typed reference to an
- * enum component without that enum's cast.
+ * enum component without that enum's cast. `escalation` declares nothing over
+ * its enum cast.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -42,6 +43,7 @@ final class TicketResource extends ApiResource
                 ->openapi()->type('string')->end(),
             Field::scalar('priority'),
             Field::scalar('rank'),
+            Field::scalar('escalation'),
         );
 
         $schema['priority']['openapi'] = OpenApiFieldSchema::reference('#/components/schemas/Widget');
