@@ -1956,7 +1956,12 @@ A route outside the resource pipeline documents its success body with `#[Respons
 registered resource to reference its component, or a class implementing `DefinesSchema` to export the JSON Schema its
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and
 referenced wherever it is named. `collection: true` documents a collection of the shape: a length-aware page with its
-`Total-Count` header, a cursor page or an unpaginated list. Name several classes to document a response that may be any
+`Total-Count` header, a cursor page or an unpaginated list. A GET declaring a collection of one registered resource is
+documented as that resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query
+parameters, filters and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add
+`queryable: false` to a collection built without the request's query to keep the page-or-list body without query
+parameters. A collection of several classes or a `DefinesSchema`, a write, and a resource the map pairs with several
+models on a route serving none of them keep that body too. Name several classes to document a response that may be any
 one of them, exported as a `oneOf` of their references under `data` (or under each item of a collection). Give each
 member an object schema (`type` exactly `object`) with a required property holding its own string `const`, such as a
 `status`. When every member pins the same property to a distinct value, the `oneOf` carries a `discriminator` mapping
@@ -1968,9 +1973,10 @@ enum.
 
 On a resource controller's `index`, `show`, `store`, `update` or `destroy`, declaring the controller's own resource
 (as a collection on `index`, a single item elsewhere) changes nothing: the action keeps its full resource
-documentation, including an `index`'s query parameters, both pagination shapes and the `Total-Count` header. Any other
-declared body replaces the resource body. Such an action keeps its status, headers, request body, tag and error
-responses, but lists none of the resource's query parameters:
+documentation, including an `index`'s query parameters, both pagination shapes and the `Total-Count` header. Declaring
+it with `queryable: false` keeps the page-or-list body without query parameters. Any other declared body replaces the
+resource body. Such an action keeps its status, headers, request body, tag and error responses, but lists none of the
+resource's query parameters, unless it is a GET listing another registered resource, documented as its index as above:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
@@ -1996,6 +2002,9 @@ public function me(): JsonResponse {}
 
 #[ResponseSchema(UserResource::class, collection: true)]
 public function team(): JsonResponse {}
+
+#[ResponseSchema(UserResource::class, collection: true, queryable: false)]
+public function admins(): JsonResponse {}
 
 #[ResponseSchema([SignedIn::class, PendingSignIn::class])]
 public function signIn(): JsonResponse {}

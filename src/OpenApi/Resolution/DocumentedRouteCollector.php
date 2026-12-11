@@ -4,11 +4,13 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Http\Routing\AuthorizedController;
 use SineMacula\ApiToolkit\OpenApi\Attributes\Operation;
+use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Naming\OperationIdCollisionGuard;
 use SineMacula\ApiToolkit\OpenApi\Naming\OperationIds;
@@ -178,7 +180,8 @@ final readonly class DocumentedRouteCollector
     private function documentRoute(Route $route, ?string $controllerClass, string $action, array $verbs, bool $idsEnabled): array
     {
         $resource  = $this->resourceFor($controllerClass, $action);
-        $operation = $this->operationOf($controllerClass, $action);
+        $listed    = $this->listedFor($controllerClass, $action, $resource);
+        $operation = $this->attributeOf($controllerClass, $action, Operation::class);
         $tag       = $this->tags->resolve($controllerClass, $action, $route, $resource['schema'] ?? null);
         $forms     = (new RoutePathFormResolver)->resolve($route);
         $shared    = OperationIds::base($route, $controllerClass, $action, $operation?->id) !== null;
@@ -200,25 +203,59 @@ final readonly class DocumentedRouteCollector
             $operation?->id !== null,
             $forms[$shared ? 0 : $index]->path,
             $ids[$shared ? 0 : $index][$verbs[0]] ?? null,
+            $listed,
         ), $forms, $ids, array_keys($forms));
     }
 
     /**
-     * Read the #[Operation] declared on the action, if any.
+     * Read the given attribute declared on the action, if any.
+     *
+     * @template TAttribute of object
      *
      * @param  class-string|null  $controllerClass
      * @param  string  $action
-     * @return \SineMacula\ApiToolkit\OpenApi\Attributes\Operation|null
+     * @param  class-string<TAttribute>  $attribute
+     * @return TAttribute|null
      */
-    private function operationOf(?string $controllerClass, string $action): ?Operation
+    private function attributeOf(?string $controllerClass, string $action, string $attribute): ?object
     {
         if ($controllerClass === null || !method_exists($controllerClass, $action)) {
             return null;
         }
 
-        $attributes = (new \ReflectionMethod($controllerClass, $action))->getAttributes(Operation::class);
+        $attributes = (new \ReflectionMethod($controllerClass, $action))->getAttributes($attribute);
 
         return $attributes === [] ? null : $attributes[0]->newInstance();
+    }
+
+    /**
+     * Resolve the registered resource the action declares it lists through the
+     * query, read over the action's own model when it serves the same resource,
+     * else over the one model the map pairs with it.
+     *
+     * @param  class-string|null  $controllerClass
+     * @param  string  $action
+     * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}|null  $resource
+     * @return array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}|null
+     */
+    private function listedFor(?string $controllerClass, string $action, ?array $resource): ?array
+    {
+        $directive = $this->attributeOf($controllerClass, $action, ResponseSchema::class);
+        $classes   = $directive !== null && $directive->collection && $directive->queryable ? array_unique($directive->schemas) : [];
+        $class     = count($classes) === 1 ? reset($classes) : null;
+
+        if ($class === null || !is_subclass_of($class, JsonResource::class)) {
+            return null;
+        }
+
+        if ($resource !== null && $resource['resource'] === $class) {
+            return $resource;
+        }
+
+        /** @var list<class-string<\Illuminate\Database\Eloquent\Model>> $models */
+        $models = array_keys($this->catalogue->getResourceMap(), $class, true);
+
+        return count($models) === 1 ? ['model' => $models[0], 'resource' => $class, 'schema' => SchemaComponentName::fromResource($class)] : null;
     }
 
     /**

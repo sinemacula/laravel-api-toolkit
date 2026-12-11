@@ -46,6 +46,32 @@ final class ResponseSchemaTest extends TestCase
     }
 
     /**
+     * Test that a single item and a collection are read through the query
+     * unless a collection is told otherwise.
+     *
+     * @return void
+     */
+    public function testIsQueryableUnlessACollectionIsToldOtherwise(): void
+    {
+        self::assertTrue((new ResponseSchema(UserResource::class))->queryable);
+        self::assertTrue((new ResponseSchema(UserResource::class, collection: true))->queryable);
+        self::assertFalse((new ResponseSchema(UserResource::class, collection: true, queryable: false))->queryable);
+    }
+
+    /**
+     * Test that a single item is refused when told not to read the query.
+     *
+     * @return void
+     */
+    public function testRejectsASingleItemReadWithoutTheQuery(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('A response schema must be a collection to be read without the query');
+
+        new ResponseSchema(UserResource::class, queryable: false);
+    }
+
+    /**
      * Test that a list of classes keeps its declared order.
      *
      * @return void

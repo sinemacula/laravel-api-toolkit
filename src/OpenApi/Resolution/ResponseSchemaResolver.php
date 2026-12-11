@@ -44,7 +44,8 @@ final readonly class ResponseSchemaResolver
 
     /**
      * Determine whether the action's #[ResponseSchema] directive names the
-     * given resource and no other class, in the given shape.
+     * given resource and no other class, in the given shape, read through the
+     * query.
      *
      * @param  class-string|null  $controllerClass
      * @param  string  $action
@@ -57,7 +58,8 @@ final readonly class ResponseSchemaResolver
         $directive = $this->directive($controllerClass, $action);
 
         return $directive !== null
-            && $directive->collection            === $collection
+            && $directive->collection === $collection
+            && $directive->queryable
             && array_unique($directive->schemas) === [$resourceClass];
     }
 

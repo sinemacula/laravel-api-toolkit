@@ -87,6 +87,7 @@ use Tests\Fixtures\OpenApi\Billing\InvoiceController;
 use Tests\Fixtures\OpenApi\EnvelopeNamedShape;
 use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\NumericNamedShape;
+use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathDocumentController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
@@ -699,9 +700,24 @@ final class OpenApiAssemblerTest extends TestCase
             '/users/{organization}'   => ['get' => 'organizations.id'],
             '/members'                => ['get' => 'users.id'],
             '/members/{organization}' => ['get' => 'organizations.id'],
+            '/lists'                  => ['get' => 'users.id'],
             '/lists/{organization}'   => ['get' => 'organizations.id'],
+            '/teams'                  => ['get' => 'users.id'],
             '/teams/{organization}'   => ['get' => 'organizations.id'],
         ], $this->makeAssembler()->build()->cursorColumns);
+    }
+
+    /**
+     * Test that a nested index's key column is the one of the model it lists,
+     * not of the parent it authorizes.
+     *
+     * @return void
+     */
+    public function testKeyColumnOfANestedIndexIsTheListedModels(): void
+    {
+        $this->router()->get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
+
+        self::assertSame(['/organizations/{organization}/users' => ['get' => 'users.id']], $this->makeAssembler()->build()->cursorColumns);
     }
 
     /**
