@@ -51,6 +51,18 @@ final class EnumDocumentationTest extends TestCase
     }
 
     /**
+     * Test that the type is integer for an int-backed enum, else string.
+     *
+     * @return void
+     */
+    public function testTypeIsIntegerForAnIntBackedEnumElseString(): void
+    {
+        self::assertSame('integer', EnumDocumentation::type(UserLevel::class));
+        self::assertSame('string', EnumDocumentation::type(UserStatus::class));
+        self::assertSame('string', EnumDocumentation::type(DeliveryChannel::class));
+    }
+
+    /**
      * Test that the cases are listed in declaration order with their backing
      * values and declared descriptions.
      *

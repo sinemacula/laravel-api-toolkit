@@ -11,6 +11,8 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 
 /**
  * Builds the webhooks object from an audience's documented webhooks, and the
@@ -52,6 +54,7 @@ final readonly class WebhookBuilder
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver  $classes
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver  $references
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver  $declarations
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory  $files
      */
@@ -59,6 +62,9 @@ final readonly class WebhookBuilder
 
         /** The resolver of the schema a payload's classes describe. */
         private ClassSchemaResolver $classes,
+
+        /** The resolver of the classes the envelope's schema references. */
+        private SchemaReferenceResolver $references,
 
         /** The resolver of the examples a webhook's class declares. */
         private ExampleDeclarationResolver $declarations = new ExampleDeclarationResolver,
@@ -77,6 +83,7 @@ final readonly class WebhookBuilder
      * @return array<string, array{post: array<string, mixed>}>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     public function build(array $webhooks, array $descriptions, string $audience): array
@@ -214,7 +221,7 @@ final readonly class WebhookBuilder
         $properties[self::DATA_PROPERTY] = $payload;
 
         if ($event !== null) {
-            $properties[$event] = array_intersect_key($properties[$event], ['description' => true]) + ['const' => $webhook->webhook->name];
+            $properties[$event] += ['const' => $webhook->webhook->name];
         }
 
         $envelope['properties'] = $properties;
@@ -223,11 +230,13 @@ final readonly class WebhookBuilder
     }
 
     /**
-     * Read the configured envelope's schema, or null when none is configured,
+     * Read the configured envelope's schema with the properties each body fills
+     * cleared and its references resolved, or null when none is configured,
      * failing when it breaks the contract a filled body relies on.
      *
      * @return array<string, mixed>|null
      *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     private function envelope(): ?array
@@ -249,7 +258,19 @@ final readonly class WebhookBuilder
             throw new WebhookDeclarationException(sprintf(self::ENVELOPE_MESSAGE, $class, $broken));
         }
 
-        return $schema;
+        /** @var array<string, mixed> $properties */
+        $properties = $schema['properties'];
+        $event      = OpenApiWebhookSettings::eventProperty();
+
+        $properties[self::DATA_PROPERTY] = [];
+
+        if ($event !== null) {
+            $properties[$event] = is_array($properties[$event]) ? array_intersect_key($properties[$event], ['description' => true]) : [];
+        }
+
+        $schema['properties'] = $properties;
+
+        return $this->references->resolve($schema, $class);
     }
 
     /**
@@ -265,7 +286,7 @@ final readonly class WebhookBuilder
         $closed     = array_values(array_intersect(self::CLOSED_KEYWORDS, array_keys($schema)));
         $undeclared = array_values(array_filter(
             [self::DATA_PROPERTY, OpenApiWebhookSettings::eventProperty()],
-            static fn (?string $property): bool => $property !== null && (!is_array($schema['properties'][$property] ?? null) || !in_array($property, $required, true)),
+            static fn (?string $property): bool => $property !== null && (!self::declares($schema, $property) || !in_array($property, $required, true)),
         ));
 
         $broken = array_filter([
@@ -275,5 +296,20 @@ final readonly class WebhookBuilder
         ]);
 
         return array_values($broken)[0] ?? null;
+    }
+
+    /**
+     * Determine whether the schema declares the property as a schema or a
+     * reference.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  string  $property
+     * @return bool
+     */
+    private static function declares(array $schema, string $property): bool
+    {
+        $declared = $schema['properties'][$property] ?? null;
+
+        return is_array($declared) || $declared instanceof SchemaReference;
     }
 }

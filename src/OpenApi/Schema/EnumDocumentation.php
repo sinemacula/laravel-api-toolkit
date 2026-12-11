@@ -43,6 +43,19 @@ final readonly class EnumDocumentation
     }
 
     /**
+     * Resolve the JSON Schema type of the enum's wire values.
+     *
+     * @param  class-string<\UnitEnum>  $enum
+     * @return string
+     */
+    public static function type(string $enum): string
+    {
+        $backing = (new \ReflectionEnum($enum))->getBackingType();
+
+        return $backing instanceof \ReflectionNamedType && $backing->getName() === 'int' ? 'integer' : 'string';
+    }
+
+    /**
      * List the enum's cases in declaration order, each with its wire value and
      * declared description.
      *

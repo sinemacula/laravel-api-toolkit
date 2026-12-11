@@ -7,10 +7,13 @@ namespace SineMacula\ApiToolkit\OpenApi\Builder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
+use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
+use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 
 /**
  * Builds one titled components.schemas entry per referenced DefinesSchema
- * class.
+ * class, and per DefinesSchema its schema references in turn.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -22,24 +25,52 @@ final readonly class DefinedSchemaBuilder
         . ' #[ResponseSchema] shape. Declare the response shape on a class that is not an enum.';
 
     /**
-     * Build the schema map for the referenced classes, claiming each name.
+     * Constructor.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver  $references
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry  $definedSchemas
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry  $enums
+     */
+    public function __construct(
+
+        /** The resolver of the classes a schema references. */
+        private SchemaReferenceResolver $references,
+
+        /** The registry collecting DefinesSchema classes referenced by a $ref. */
+        private DefinedSchemaRegistry $definedSchemas,
+
+        /** The registry collecting enum classes referenced by a $ref. */
+        private EnumSchemaRegistry $enums,
+    ) {}
+
+    /**
+     * Build the schema map for the registered classes and every class their
+     * schemas reference, claiming each name.
      *
      * A title the fragment declares replaces the default title. A class also
      * referenced as an enum fails, since both schemas derive its one name.
      *
-     * @param  list<class-string<\SineMacula\ApiToolkit\OpenApi\Contracts\DefinesSchema>>  $classes
-     * @param  list<class-string>  $enums
      * @param  array<string, string>  $claimed
      * @return array<string, array<string, mixed>>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      */
-    public function build(array $classes, array $enums, array &$claimed): array
+    public function build(array &$claimed): array
     {
+        $fragments = [];
+
+        while (($pending = array_diff($this->definedSchemas->classes(), array_keys($fragments))) !== []) {
+            foreach ($pending as $class) {
+                $fragments[$class] = $this->references->resolve($class::schema(), $class);
+            }
+        }
+
+        $enums   = $this->enums->classes();
         $guard   = new SchemaNameCollisionGuard;
         $schemas = [];
 
-        foreach ($classes as $class) {
+        foreach ($fragments as $class => $fragment) {
 
             $name = SchemaComponentName::fromClass($class);
 
@@ -49,7 +80,7 @@ final readonly class DefinedSchemaBuilder
 
             $guard->claim($claimed, $name, $class);
 
-            $schemas[$name] = ['title' => $name, ...$class::schema()];
+            $schemas[$name] = ['title' => $name, ...$fragment];
         }
 
         return $schemas;
