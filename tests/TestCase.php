@@ -784,6 +784,9 @@ abstract class TestCase extends OrchestraTestCase
             $table->json('levels');
             $table->json('platforms');
 
+            $table->string('declared_status');
+            $table->string('nullable_declared_status')->nullable();
+
             $table->timestamps();
 
             $table->index('user_id');
