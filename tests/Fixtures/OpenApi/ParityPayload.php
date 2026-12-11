@@ -11,8 +11,9 @@ use SineMacula\ApiToolkit\Services\Input\Payload;
  *
  * Returns the same rule set the plain and FormRequest parity fixtures declare,
  * read through its static rules(), so the resolver can be proven to document a
- * byte-identical body from the Payload discovery path. The promoted properties
- * mirror the rule set so the input stays a legitimate, hydratable Payload.
+ * byte-identical body from the Payload discovery path, but for the default its
+ * omitted tags take. The promoted properties mirror the rule set so the input
+ * stays a legitimate, hydratable Payload.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

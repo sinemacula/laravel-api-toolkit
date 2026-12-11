@@ -4,8 +4,10 @@ declare(strict_types = 1);
 
 namespace Tests\Fixtures\OpenApi;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestSchema;
+use SineMacula\ApiToolkit\Support\PureEnumName;
 
 /**
  * Fixture controller materialising the shared rule set through every source.
@@ -13,11 +15,12 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\RequestSchema;
  * Carries one action per request-body discovery path over the same rule set: a
  * type-hinted plain self-describing input, a type-hinted Payload, a type-hinted
  * FormRequest, and a directive naming the plain input. The resolver must
- * document a byte-identical body from each, which is the flow-parity oracle.
- * The plain input and the directive validate the request themselves, as an
- * application must. A sign-in action validates a plain input whose fields
- * depend on the value of another, and a subscribe action one whose presence
- * rules are rule objects.
+ * document a byte-identical body from each, but for the payload's defaults,
+ * which is the flow-parity oracle. The plain input and the directive validate
+ * the request themselves, as an application must. A sign-in action validates a
+ * plain input whose fields depend on the value of another, and a subscribe
+ * action one whose presence rules are rule objects. A defaults action echoes
+ * the values a payload holds for the fields it was sent without.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -88,5 +91,25 @@ final class ParityRequestBodyController
     public function subscribe(SubscriptionRequestInput $input, Request $request): void
     {
         $request->validate($input::rules());
+    }
+
+    /**
+     * Echo the value of each property of a type-hinted payload, an enum case in
+     * its wire form.
+     *
+     * @param  \Tests\Fixtures\OpenApi\DefaultedPayload  $input
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function defaults(DefaultedPayload $input): JsonResponse
+    {
+        return new JsonResponse([
+            'name'        => $input->name,
+            'notify'      => $input->notify,
+            'retry_limit' => $input->retryLimit,
+            'magnitude'   => $input->magnitude->value,
+            'platform'    => PureEnumName::of($input->platform),
+            'labels'      => $input->labels,
+            'note'        => $input->note,
+        ]);
     }
 }

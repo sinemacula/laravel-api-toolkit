@@ -7,6 +7,7 @@ namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 use Illuminate\Container\Container;
 use Illuminate\Foundation\Http\FormRequest;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestSchema;
+use SineMacula\ApiToolkit\OpenApi\Schema\FieldDefaults;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldExamples;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
 use SineMacula\ApiToolkit\Services\Contracts\DefinesInputSchema;
@@ -30,6 +31,7 @@ final readonly class RequestBodyResolver
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator  $translator
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldExamples  $examples
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldDefaults  $defaults
      */
     public function __construct(
 
@@ -38,6 +40,9 @@ final readonly class RequestBodyResolver
 
         /** The writer of the example values the rules source gives its fields. */
         private FieldExamples $examples = new FieldExamples,
+
+        /** The writer of the values a payload's omitted fields take. */
+        private FieldDefaults $defaults = new FieldDefaults,
     ) {}
 
     /**
@@ -48,6 +53,7 @@ final readonly class RequestBodyResolver
      * @return array<string, mixed>|null
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \LogicException
      */
     public function resolve(?string $controllerClass, string $action): ?array
     {
@@ -66,18 +72,24 @@ final readonly class RequestBodyResolver
 
     /**
      * Translate the source's rules into the body schema, carrying the examples
-     * the source gives its fields, or none when it has no rules.
+     * the source gives its fields and the defaults its omitted fields take, or
+     * none when it has no rules.
      *
      * @param  string  $source
      * @return array<array-key, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \LogicException
      */
     private function schemaFor(string $source): array
     {
         $rules = $this->rulesFromSource($source);
 
-        return $rules === null ? [] : $this->examples->apply($this->translator->translate($rules), $source);
+        if ($rules === null) {
+            return [];
+        }
+
+        return $this->defaults->apply($this->examples->apply($this->translator->translate($rules), $source), $source);
     }
 
     /**

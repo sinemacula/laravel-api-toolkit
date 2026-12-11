@@ -27,6 +27,7 @@ use Tests\Fixtures\Input\OptionalRulePayload;
 use Tests\Fixtures\Input\SampleInput;
 use Tests\Fixtures\Input\StorePayload;
 use Tests\Fixtures\Input\UndefaultedContactPayload;
+use Tests\Fixtures\OpenApi\DefaultedPayload;
 use Tests\Fixtures\Services\Input\BackedEnumInput;
 use Tests\Fixtures\Services\Input\Concerns\DescribesInput;
 use Tests\Fixtures\Services\Input\Concerns\SensitiveCredentials;
@@ -1873,6 +1874,74 @@ final class PayloadTest extends TestCase
         };
 
         self::assertSame(['nickName' => 'Ace'], $input->toArray());
+    }
+
+    /**
+     * Test that defaults() keys each promoted parameter's default by its body
+     * key, null and enum defaults as declared.
+     *
+     * @return void
+     */
+    public function testDefaultsKeysEachDefaultByItsBodyKey(): void
+    {
+        self::assertSame([
+            'name'        => 'Untitled',
+            'notify'      => true,
+            'retry_limit' => 3,
+            'magnitude'   => Magnitude::ONE,
+            'platform'    => Platform::MOBILE_APP,
+            'labels'      => [],
+            'note'        => null,
+        ], DefaultedPayload::defaults());
+    }
+
+    /**
+     * Test that defaults() leaves out a parameter with no default and one not
+     * promoted, and keeps the property name when no rule key maps it.
+     *
+     * @return void
+     */
+    public function testDefaultsLeaveOutUndefaultedAndUnpromotedParameters(): void
+    {
+        $input = new class (title: 'Title') extends Payload {
+            /** @var string The alias, from a non-promoted parameter. */
+            public readonly string $alias;
+
+            /**
+             * Create a new instance with a required, a defaulted and a
+             * non-promoted parameter.
+             *
+             * @param  string  $title
+             * @param  string  $nickName
+             * @param  string  $aliasInput
+             */
+            public function __construct(
+
+                /** The required title. */
+                public readonly string $title,
+
+                /** The nickname, which no rule key maps. */
+                public readonly string $nickName = 'Ace',
+
+                // The alias from a non-promoted parameter.
+                string $aliasInput = 'Alias',
+            ) {
+                $this->alias = $aliasInput;
+            }
+
+            /**
+             * Return the Laravel validation rules for this input.
+             *
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public static function rules(): array
+            {
+                return ['title' => ['required', 'string']];
+            }
+        };
+
+        self::assertSame(['nickName' => 'Ace'], $input::defaults());
     }
 
     /**

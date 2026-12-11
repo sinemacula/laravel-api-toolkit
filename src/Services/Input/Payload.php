@@ -162,6 +162,29 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
     }
 
     /**
+     * Return the default of each promoted parameter declaring one, keyed by its
+     * body key: the value the property holds when from() omits the key.
+     *
+     * @return array<string, mixed>
+     */
+    final public static function defaults(): array
+    {
+        $keys     = self::bodyKeys(static::class);
+        $defaults = [];
+
+        foreach (self::promotedParameters() as $name => $parameter) {
+
+            if (!$parameter->isOptional()) {
+                continue;
+            }
+
+            $defaults[$keys[$name] ?? $name] = $parameter->getDefaultValue();
+        }
+
+        return $defaults;
+    }
+
+    /**
      * Determine whether the payload promotes a #[\SensitiveParameter]
      * parameter, which encrypts a queued service carrying it.
      *
@@ -177,7 +200,8 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
     }
 
     /**
-     * Return the body key each property of a class maps to.
+     * Return the body key each property of a class maps to: each rules() first
+     * segment, from its own and its camelCase name.
      *
      * @param  class-string<static>  $class
      * @return array<string, string>
@@ -185,28 +209,18 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
     private static function bodyKeys(string $class): array
     {
         if (!isset(self::$bodyKeys[$class])) {
-            self::$bodyKeys[$class] = self::resolveBodyKeys($class);
+
+            $segments = array_map(static fn (int|string $key): string => Str::before((string) $key, '.'), array_keys($class::rules()));
+            $camel    = [];
+
+            foreach ($segments as $segment) {
+                $camel[Str::camel($segment)] ??= $segment;
+            }
+
+            self::$bodyKeys[$class] = array_combine($segments, $segments) + $camel;
         }
 
         return self::$bodyKeys[$class];
-    }
-
-    /**
-     * Map each rules() first segment from its own and its camelCase name.
-     *
-     * @param  class-string<static>  $class
-     * @return array<string, string>
-     */
-    private static function resolveBodyKeys(string $class): array
-    {
-        $segments = array_map(static fn (int|string $key): string => Str::before((string) $key, '.'), array_keys($class::rules()));
-        $camel    = [];
-
-        foreach ($segments as $segment) {
-            $camel[Str::camel($segment)] ??= $segment;
-        }
-
-        return array_combine($segments, $segments) + $camel;
     }
 
     /**

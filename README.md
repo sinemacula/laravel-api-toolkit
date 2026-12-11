@@ -2552,6 +2552,12 @@ Form, multipart and query string values arrive as strings, so an `int`, `float` 
 value the `integer`, `numeric`, `boolean`, `accepted` or `declined` rule accepts. A property its rules let be absent
 needs a default; without one, `from()` throws a `LogicException` naming it.
 
+The exported request body gives an optional field the non-null default of its property as `default`, an enum case as
+its wire value, so `public readonly bool $notify = true` exports `"default": true`. The value is the constructor
+parameter's default, so a constructor that replaces it is not reflected, and an object other than an enum fails the
+export. A `null` default, the way a partial update marks a field left unchanged, is not exported, so default a partial
+update's properties to `null`.
+
 `toArray()` of a payload built by `from()` returns only the validated fields the input sent, an explicit `null`
 included, so a partial update persists them without resetting the rest. A payload built with `new` includes its
 defaults:

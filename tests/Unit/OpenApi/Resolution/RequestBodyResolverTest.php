@@ -329,11 +329,12 @@ final class RequestBodyResolverTest extends TestCase
     }
 
     /**
-     * Test that every discovery path documents a byte-identical body.
+     * Test that every discovery path documents a byte-identical body, but for
+     * the defaults a payload's omitted fields take.
      *
      * @return void
      */
-    public function testAllDiscoveryPathsDocumentIdenticalBody(): void
+    public function testAllDiscoveryPathsDocumentIdenticalBodyButForPayloadDefaults(): void
     {
         $expected = [
             'required' => true,
@@ -357,7 +358,11 @@ final class RequestBodyResolverTest extends TestCase
         $resolver = $this->resolver();
 
         self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'plain'));
-        self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'payload'));
+        $payload = $expected;
+
+        $payload['content']['application/json']['schema']['properties']['tags']['default'] = [];
+
+        self::assertSame($payload, $resolver->resolve(ParityRequestBodyController::class, 'payload'));
         self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'formRequest'));
         self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'attribute'));
     }
