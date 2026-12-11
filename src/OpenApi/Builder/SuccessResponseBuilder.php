@@ -120,7 +120,8 @@ final readonly class SuccessResponseBuilder
     }
 
     /**
-     * Move the success response under the status the action declares.
+     * Move the success response under the status the action declares, with the
+     * description it declares.
      *
      * @param  array<int|string, array<string, mixed>>  $responses
      * @param  class-string|null  $controllerClass
