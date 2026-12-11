@@ -1820,6 +1820,15 @@ descriptions. `nullable()` admits `null` beside it, and `format()` or `enum()` a
 Field::scalar('status')->openapi()->type(Status::class)->nullable()->end(),
 ```
 
+`uniqueItems()` marks a list's items distinct and is refused unless the field is an array. `minimum()` and `maximum()`
+are inclusive bounds, refused unless the type is `integer` or `number`, or when the minimum is above the maximum. A
+declared example that breaks either fails the export:
+
+```php
+Field::scalar('tags')->openapi()->items('string')->uniqueItems()->end(),
+Field::scalar('duration')->openapi()->type('integer')->minimum(0)->end(),
+```
+
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
 related schema, and a to-one relation as the related schema or `null`, since it renders `null` when the related row is
 absent. A to-one relation with a default model from `withDefault()` never does, so it is the related schema alone. A

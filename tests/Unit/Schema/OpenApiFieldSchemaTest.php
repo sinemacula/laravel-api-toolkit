@@ -364,6 +364,9 @@ final class OpenApiFieldSchemaTest extends TestCase
             ref         : '#/components/schemas/Address',
             items       : new OpenApiFieldSchema(type: 'string'),
             enumClass   : UserStatus::class,
+            uniqueItems : true,
+            minimum     : 1,
+            maximum     : 2.5,
         );
 
         $copy = $schema->withoutNull();
@@ -380,6 +383,9 @@ final class OpenApiFieldSchemaTest extends TestCase
         self::assertSame('#/components/schemas/Address', $copy->ref);
         self::assertSame($schema->items, $copy->items);
         self::assertSame(UserStatus::class, $copy->enumClass);
+        self::assertTrue($copy->uniqueItems);
+        self::assertSame(1, $copy->minimum);
+        self::assertSame(2.5, $copy->maximum);
     }
 
     /**
@@ -439,6 +445,38 @@ final class OpenApiFieldSchemaTest extends TestCase
     }
 
     /**
+     * Test that a list marks its items distinct after its items, and omits the
+     * keyword when they need not be.
+     *
+     * @return void
+     */
+    public function testListExportsUniqueItemsAfterItsItems(): void
+    {
+        $items = new OpenApiFieldSchema(type: 'string');
+
+        self::assertSame(
+            ['type' => 'array', 'items' => ['type' => 'string'], 'uniqueItems' => true, 'description' => 'The tags.'],
+            (new OpenApiFieldSchema(type: 'array', description: 'The tags.', items: $items, uniqueItems: true))->toArray(),
+        );
+        self::assertSame(['type' => 'array', 'items' => ['type' => 'string']], (new OpenApiFieldSchema(type: 'array', items: $items))->toArray());
+    }
+
+    /**
+     * Test that a number exports its bounds after its shape, a zero bound
+     * included.
+     *
+     * @return void
+     */
+    public function testNumberExportsItsBounds(): void
+    {
+        self::assertSame(
+            ['type' => ['integer', 'null'], 'minimum' => 0, 'maximum' => 10, 'examples' => [5]],
+            (new OpenApiFieldSchema(type: 'integer', nullable: true, examples: [5], minimum: 0, maximum: 10))->toArray(),
+        );
+        self::assertSame(['type' => 'number', 'maximum' => 0.5], (new OpenApiFieldSchema(type: 'number', maximum: 0.5))->toArray());
+    }
+
+    /**
      * Provide schemas naming an enum never resolved to its component.
      *
      * @return iterable<string, array{\SineMacula\ApiToolkit\Schema\OpenApiFieldSchema}>
@@ -479,7 +517,7 @@ final class OpenApiFieldSchemaTest extends TestCase
             enumClass  : UserStatus::class,
         );
 
-        $list = new OpenApiFieldSchema(type: 'array', format: 'set', enum: ['active'], undocumented: true, items: $schema);
+        $list = new OpenApiFieldSchema(type: 'array', format: 'set', enum: ['active'], undocumented: true, items: $schema, uniqueItems: true, minimum: 0, maximum: 9.5);
 
         $resolved = $list->resolveEnums(static fn (string $enum): string => '#/components/schemas/' . class_basename($enum));
 
@@ -488,6 +526,9 @@ final class OpenApiFieldSchemaTest extends TestCase
         self::assertSame('set', $resolved->format);
         self::assertSame(['active'], $resolved->enum);
         self::assertTrue($resolved->undocumented);
+        self::assertTrue($resolved->uniqueItems);
+        self::assertSame(0, $resolved->minimum);
+        self::assertSame(9.5, $resolved->maximum);
         self::assertNull($resolved->ref);
         self::assertNotNull($resolved->items);
         self::assertNull($resolved->items->enumClass);

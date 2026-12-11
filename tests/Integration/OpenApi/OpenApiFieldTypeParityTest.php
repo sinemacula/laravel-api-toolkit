@@ -240,11 +240,12 @@ final class OpenApiFieldTypeParityTest extends TestCase
             'statuses'                          => $statuses,
             'nullable_statuses'                 => [...$statuses, 'type' => ['array', 'null']],
             'undeclared_statuses'               => self::UNDOCUMENTED,
-            'levels'                            => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserLevel']],
+            'levels'                            => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserLevel'], 'uniqueItems' => true],
             'platforms'                         => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Platform']],
             'declared_status'                   => $status,
             'nullable_declared_status'          => ['anyOf' => [$status, ['type' => 'null']]],
             'declared_platform'                 => ['$ref' => '#/components/schemas/Platform'],
+            'declared_duration'                 => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3600],
             'created_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
             'updated_at'                        => ['type' => ['string', 'null'], 'format' => 'date-time'],
         ];
