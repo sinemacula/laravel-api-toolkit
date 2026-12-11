@@ -51,6 +51,8 @@ final class ToolkitConfig
         'openapi.tag_extensions',
         'openapi.audiences',
         'openapi.security.drivers',
+        'openapi.webhooks.headers',
+        'openapi.webhooks.responses',
     ];
 
     /** @var array<int|string, bool> The accepted spellings of a boolean */

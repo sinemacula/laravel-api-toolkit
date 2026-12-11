@@ -5,7 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
 /**
- * The documentable routes of every exported audience.
+ * The documentable routes and webhooks of every exported audience.
  *
  * Two routes may claim one path and verb; as in the built paths, the later
  * route owns the operation and the path and verb keep their first position. A
@@ -21,6 +21,7 @@ final readonly class DocumentedRoutes
      *
      * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute>>  $byAudience
      * @param  bool  $operationIdsEnabled
+     * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooksByAudience
      */
     public function __construct(
 
@@ -29,6 +30,9 @@ final readonly class DocumentedRoutes
 
         /** Whether operations carry an operationId. */
         public bool $operationIdsEnabled,
+
+        /** Each audience's webhooks in configured order. */
+        public array $webhooksByAudience = [],
     ) {}
 
     /**
@@ -50,6 +54,28 @@ final readonly class DocumentedRoutes
     public function in(string $audience): array
     {
         return $this->byAudience[$audience] ?? [];
+    }
+
+    /**
+     * List the audience's webhooks.
+     *
+     * @param  string  $audience
+     * @return list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>
+     */
+    public function webhooks(string $audience): array
+    {
+        return $this->webhooksByAudience[$audience] ?? [];
+    }
+
+    /**
+     * List the names of the audience's webhooks.
+     *
+     * @param  string  $audience
+     * @return list<string>
+     */
+    public function webhookNames(string $audience): array
+    {
+        return array_map(static fn (DocumentedWebhook $webhook): string => $webhook->webhook->name, $this->webhooks($audience));
     }
 
     /**
@@ -100,7 +126,8 @@ final readonly class DocumentedRoutes
     }
 
     /**
-     * List the distinct tags of the audience's exported operations.
+     * List the distinct tags of the audience's exported operations and
+     * webhooks.
      *
      * @param  string  $audience
      * @return list<string>
@@ -113,6 +140,10 @@ final readonly class DocumentedRoutes
             foreach ($verbs as $route) {
                 $tags[] = $route->tag;
             }
+        }
+
+        foreach ($this->webhooks($audience) as $webhook) {
+            $tags[] = $webhook->tag;
         }
 
         return array_values(array_unique($tags));

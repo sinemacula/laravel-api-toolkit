@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RoutePathFormResolver;
@@ -657,6 +658,8 @@ final class DeclaredExampleBuilderTest extends TestCase
             new ErrorDescriptor(code: 20001, httpStatus: 422, title: null, detail: 'The widget is invalid.'),
         ]);
 
-        return new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry), new ErrorExampleBuilder($catalogue));
+        $schemas = new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder);
+
+        return new DeclaredExampleBuilder($schemas, new ErrorExampleBuilder($catalogue));
     }
 }

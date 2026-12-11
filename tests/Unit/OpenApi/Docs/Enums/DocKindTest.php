@@ -34,5 +34,7 @@ final class DocKindTest extends TestCase
         self::assertSame('resource schema', DocKind::SCHEMA->noun());
         self::assertSame('tag-groups', DocKind::TAG_GROUP->value);
         self::assertSame('tag group', DocKind::TAG_GROUP->noun());
+        self::assertSame('webhooks', DocKind::WEBHOOK->value);
+        self::assertSame('webhook', DocKind::WEBHOOK->noun());
     }
 }
