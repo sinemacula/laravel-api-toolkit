@@ -55,7 +55,6 @@ final readonly class DeclaredExampleBuilder
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver  $responseSchema
-     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder  $errorExamples
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver  $declarations
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleDirectory  $files
      */
@@ -63,9 +62,6 @@ final readonly class DeclaredExampleBuilder
 
         /** The resolver of an action's declared response body. */
         private ResponseSchemaResolver $responseSchema,
-
-        /** The builder of each error code's shared example. */
-        private ErrorExampleBuilder $errorExamples,
 
         /** The resolver of the examples an action declares. */
         private ExampleDeclarationResolver $declarations = new ExampleDeclarationResolver,
@@ -208,8 +204,8 @@ final readonly class DeclaredExampleBuilder
     }
 
     /**
-     * Replace the shared example of each declared error with the declared one,
-     * under the same name and its file's summary, else the shared one's.
+     * Replace each code's shared example on an error response by the examples
+     * declared for it, under their names and in declaration order.
      *
      * @param  array<string, mixed>  $operation
      * @param  class-string|null  $controllerClass
@@ -221,29 +217,59 @@ final readonly class DeclaredExampleBuilder
      */
     private function withErrorExamples(array $operation, ?string $controllerClass, string $action, string $audience): array
     {
+        foreach ($this->errorExamples($operation, $controllerClass, $action, $audience) as $status => $declared) {
+
+            /** @var array<string, mixed> $examples */
+            $examples = $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'];
+            $replaced = [];
+
+            foreach ($examples as $name => $example) {
+                $replaced += $declared[$name] ?? [$name => $example];
+            }
+
+            $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'] = $replaced;
+        }
+
+        return $operation;
+    }
+
+    /**
+     * Read the declared error examples, by status, then by the name of the
+     * shared example of their code, then by their own name.
+     *
+     * @param  array<string, mixed>  $operation
+     * @param  class-string|null  $controllerClass
+     * @param  string  $action
+     * @param  string  $audience
+     * @return array<int, array<string, array<string, array<string, mixed>>>>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     */
+    private function errorExamples(array $operation, ?string $controllerClass, string $action, string $audience): array
+    {
+        $examples = [];
+
         foreach ($this->declarations->errors($controllerClass, $action) as $example) {
 
             $status = $example->status->value;
             $code   = $example->code->getCode();
-            $name   = sprintf(ErrorExampleBuilder::NAME_FORMAT, $code);
+            $shared = sprintf(ErrorExampleBuilder::NAME_FORMAT, $code);
 
-            if (!isset($operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$name])) {
-                throw new ExampleDeclarationException(sprintf(self::UNANSWERED_ERROR_MESSAGE, $example->file, $controllerClass, $action, $status, $code));
+            if (!isset($operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$shared])) {
+                throw new ExampleDeclarationException(sprintf(self::UNANSWERED_ERROR_MESSAGE, $example->name, $controllerClass, $action, $status, $code));
             }
 
             $declared = $this->files->read($example->file, $audience);
             $error    = (array) (((array) $declared->value)['error'] ?? []);
 
             if ([$error['status'] ?? null, $error['code'] ?? null] !== [$status, $code]) {
-                throw new ExampleDeclarationException(sprintf(self::MISMATCHED_ERROR_MESSAGE, $example->file, $controllerClass, $action, $status, $code));
+                throw new ExampleDeclarationException(sprintf(self::MISMATCHED_ERROR_MESSAGE, $example->name, $controllerClass, $action, $status, $code));
             }
 
-            $summary = $declared->summary ?? $this->errorExamples->summary($code);
-
-            $operation['responses'][$status]['content'][self::MEDIA_TYPE]['examples'][$name] = ['summary' => $summary] + $declared->toArray();
+            $examples[$status][$shared][$example->name] = $declared->toArray();
         }
 
-        return $operation;
+        return $examples;
     }
 
     /**

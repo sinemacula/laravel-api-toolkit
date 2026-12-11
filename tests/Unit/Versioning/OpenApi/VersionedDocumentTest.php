@@ -158,45 +158,98 @@ final class VersionedDocumentTest extends TestCase
     }
 
     /**
-     * Test that removing an operation's examples points each error example it
-     * declares back at its code's shared example, under any status outside the
-     * success range, leaving its other examples.
+     * Test that removing an operation's examples points each inline error
+     * example, under any name and status outside the success range, back at the
+     * shared example of a code whose envelope its schema references, at the
+     * first one's position, leaving its other examples.
      *
      * @return void
      */
     public function testRemovingExamplesRestoresTheSharedErrorExamples(): void
     {
-        $declared = ['summary' => 'Invalid Input', 'value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.']]];
-        $examples = ['MyError1' => $declared, 'Error10106' => $declared, 'Error20001' => ['$ref' => '#/components/examples/Error20001'], 'Error1-alt' => $declared];
-        $restored = ['Error10001' => ['$ref' => '#/components/examples/Error10001']];
-        $media    = ['schema' => ['$ref' => '#/components/schemas/Error10106'], 'examples' => $examples];
+        $wrong    = (object) ['summary' => 'Wrong password', 'value' => (object) ['error' => (object) ['status' => 422, 'code' => 10106]]];
+        $foreign  = ['value' => ['error' => ['status' => 422, 'code' => 10201]]];
+        $codeless = ['value' => ['error' => ['status' => 422, 'code' => '10106']]];
+        $failed   = ['value' => ['error' => ['status' => 500, 'code' => 10001]]];
+        $invalid  = [
+            'schema'   => ['oneOf' => [['$ref' => '#/components/schemas/Error10106'], ['$ref' => '#/components/schemas/Error20001']]],
+            'examples' => [
+                'Error20001'     => ['$ref' => '#/components/examples/Error20001'],
+                'email-taken'    => ['value' => ['error' => ['status' => 422, 'code' => 10106]]],
+                'foreign'        => $foreign,
+                'wrong-password' => $wrong,
+                'codeless'       => $codeless,
+                'widget-failed'  => ['value' => ['error' => ['status' => 422, 'code' => 20001]]],
+                'Error10106'     => ['$ref' => '#/components/examples/Error10106'],
+                'linked'         => ['$ref' => '#/components/examples/Linked'],
+                'bare'           => 'Malformed.',
+            ],
+        ];
+        $failure = ['description' => 'Failed.', 'content' => ['application/json' => [
+            'schema'   => ['$ref' => '#/components/schemas/Error10001'],
+            'examples' => ['oops' => $failed],
+        ]]];
         $document = new VersionedDocument(['paths' => ['/sign-in' => ['post' => ['responses' => [
-            422       => ['description' => 'Invalid.', 'content' => ['text/plain' => 'Malformed.', 'text/csv' => [], 'application/json' => $media]],
+            422 => ['description' => 'Invalid.', 'content' => [
+                'text/plain'           => 'Malformed.',
+                'text/csv'             => [],
+                'application/json'     => $invalid,
+                'application/xml'      => ['examples' => ['email-taken' => $failed]],
+                'application/vnd+json' => ['schema' => 'Malformed.', 'examples' => ['oops' => $failed]],
+            ]],
             500       => 'Malformed.',
             '5XX'     => ['description' => 'Failed.'],
-            'default' => ['description' => 'Failed.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
-            1200      => ['description' => 'Odd.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
-            2000      => ['description' => 'Odd.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
+            'default' => $failure,
+            1200      => $failure,
+            2000      => $failure,
         ]]]]], ['auth.sign-in' => [['/sign-in', 'post']]]);
 
         $document->removeExamples('auth.sign-in');
 
         $responses = ((array) ((array) $document->toArray()['paths'])['/sign-in'])['post']['responses'];
         $content   = $responses[422]['content'];
+        $restored  = ['Error10001' => ['$ref' => '#/components/examples/Error10001']];
 
         self::assertIsArray($content);
         self::assertSame(['text/plain' => 'Malformed.', 'text/csv' => []], array_slice($content, 0, 2));
         self::assertSame([
-            'MyError1'   => $declared,
-            'Error10106' => ['$ref' => '#/components/examples/Error10106'],
             'Error20001' => ['$ref' => '#/components/examples/Error20001'],
-            'Error1-alt' => $declared,
+            'Error10106' => ['$ref' => '#/components/examples/Error10106'],
+            'foreign'    => $foreign,
+            'codeless'   => $codeless,
+            'linked'     => ['$ref' => '#/components/examples/Linked'],
+            'bare'       => 'Malformed.',
         ], $content['application/json']['examples']);
+        self::assertSame(['email-taken' => $failed], $content['application/xml']['examples']);
+        self::assertSame(['oops' => $failed], $content['application/vnd+json']['examples']);
         self::assertSame('Malformed.', $responses[500]);
         self::assertSame(['description' => 'Failed.'], $responses['5XX']);
         self::assertSame($restored, $responses['default']['content']['application/json']['examples']);
         self::assertSame($restored, $responses[1200]['content']['application/json']['examples']);
         self::assertSame($restored, $responses[2000]['content']['application/json']['examples']);
+    }
+
+    /**
+     * Test that restoring a shared error example over another example already
+     * held under its name fails.
+     *
+     * @return void
+     */
+    public function testRestoringOverAnotherExampleOfTheSameNameFails(): void
+    {
+        $media = ['schema' => ['$ref' => '#/components/schemas/Error10106'], 'examples' => [
+            'Error10106'  => ['value' => ['error' => ['status' => 422, 'code' => '10106']]],
+            'email-taken' => ['value' => ['error' => ['status' => 422, 'code' => 10106]]],
+        ]];
+        $document = new VersionedDocument(
+            ['paths' => ['/sign-in' => ['post' => ['responses' => [422 => ['description' => 'Invalid.', 'content' => ['application/json' => $media]]]]]]],
+            ['auth.sign-in' => [['/sign-in', 'post']]],
+        );
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('The shared error example [Error10106] cannot be restored: the response already holds another example under that name.');
+
+        $document->removeExamples('auth.sign-in');
     }
 
     /**

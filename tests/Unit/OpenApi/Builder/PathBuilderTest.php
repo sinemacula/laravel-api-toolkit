@@ -2877,7 +2877,7 @@ final class PathBuilderTest extends TestCase
                 new ResponseStatusResolver,
             ),
             new RouteMiddlewareResolver($this->router()),
-            new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry), new ErrorExampleBuilder($catalogue)),
+            new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry)),
         );
     }
 

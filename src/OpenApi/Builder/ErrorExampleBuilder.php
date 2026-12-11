@@ -132,19 +132,6 @@ final class ErrorExampleBuilder
     }
 
     /**
-     * Summarise a catalogued code's example by its title, else its detail.
-     *
-     * @param  int  $code
-     * @return string
-     */
-    public function summary(int $code): string
-    {
-        $descriptor = $this->descriptors()[$code];
-
-        return $descriptor->title ?? $descriptor->detail;
-    }
-
-    /**
      * Resolve the descriptor of each code whose component is among the names,
      * keyed by that name and ordered by code.
      *
@@ -179,7 +166,7 @@ final class ErrorExampleBuilder
     private function example(ErrorDescriptor $descriptor): array
     {
         return [
-            'summary' => $this->summary($descriptor->code),
+            'summary' => $descriptor->title ?? $descriptor->detail,
             'value'   => [
                 'error' => array_filter([
                     'status' => $descriptor->httpStatus,

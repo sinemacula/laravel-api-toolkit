@@ -2082,7 +2082,7 @@ final class OpenApiAssemblerTest extends TestCase
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($this->router()),
-                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas), new ErrorExampleBuilder($catalogue)),
+                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas)),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($this->router())),
             new EnumSchemaBuilder,

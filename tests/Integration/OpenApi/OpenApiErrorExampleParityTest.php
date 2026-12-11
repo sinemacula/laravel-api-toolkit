@@ -171,7 +171,7 @@ final class OpenApiErrorExampleParityTest extends TestCase
         $response = $this->json('POST', '/sign-in');
         $document = $this->app->make(ExportOpenApiComponents::class)->export()->document;
         $media    = '/paths/~1sign-in/post/responses/422/content/application~1json';
-        $example  = json_encode($this->resolveReference($document, '#' . $media . '/examples/Error10106'), JSON_THROW_ON_ERROR);
+        $example  = json_encode($this->resolveReference($document, '#' . $media . '/examples/email-taken'), JSON_THROW_ON_ERROR);
         $result   = $this->validateAgainstExported($document, $media . '/schema', json_decode((string) $response->baseResponse->getContent(), false, 512, JSON_THROW_ON_ERROR));
 
         $response->assertStatus(422);

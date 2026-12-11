@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Versioning\OpenApi;
 
+use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 
 /**
@@ -21,6 +22,12 @@ final class VersionedDocument
 {
     /** The path prefix under which example components are referenced */
     private const string EXAMPLE_REF_PREFIX = '#/components/examples/';
+
+    /** The path prefix under which schema components are referenced */
+    private const string SCHEMA_REF_PREFIX = '#/components/schemas/';
+
+    /** The message for a restored example meeting another under its name */
+    private const string RESTORE_CONFLICT_MESSAGE = 'The shared error example [%s] cannot be restored: the response already holds another example under that name.';
 
     /**
      * Constructor.
@@ -200,17 +207,82 @@ final class VersionedDocument
     private static function withSharedErrorExamples(array $response): array
     {
         foreach (is_array($response['content'] ?? null) ? $response['content'] : [] as $type => $media) {
-            foreach (array_keys(is_array($media) && is_array($media['examples'] ?? null) ? $media['examples'] : []) as $name) {
 
-                if (preg_match('/^Error\d+$/', (string) $name) !== 1) {
-                    continue;
-                }
-
-                $response['content'][$type]['examples'][$name] = ['$ref' => self::EXAMPLE_REF_PREFIX . $name];
+            if (!is_array($media) || !is_array($media['examples'] ?? null)) {
+                continue;
             }
+
+            $response['content'][$type]['examples'] = self::sharedErrorExamples($media['examples'], self::schemaReferences($media['schema'] ?? null));
         }
 
         return $response;
+    }
+
+    /**
+     * Replace each inline example carrying the code of an envelope the schema
+     * references by a reference to the code's shared example, at the position
+     * of the first, keeping every other example.
+     *
+     * @param  array<array-key, mixed>  $examples
+     * @param  array<array-key, mixed>  $references
+     * @return array<array-key, mixed>
+     *
+     * @throws \LogicException
+     */
+    private static function sharedErrorExamples(array $examples, array $references): array
+    {
+        $restored = [];
+
+        foreach ($examples as $name => $example) {
+
+            $shared = self::sharedName($example, $references);
+
+            if ($shared !== null) {
+                [$name, $example] = [$shared, ['$ref' => self::EXAMPLE_REF_PREFIX . $shared]];
+            }
+
+            if (array_key_exists($name, $restored) && $restored[$name] !== $example) {
+                throw new \LogicException(sprintf(self::RESTORE_CONFLICT_MESSAGE, $name));
+            }
+
+            $restored += [$name => $example];
+        }
+
+        return $restored;
+    }
+
+    /**
+     * Name the shared example of the code an inline example carries, null when
+     * it carries none or none whose envelope the schema references.
+     *
+     * @param  mixed  $example
+     * @param  array<array-key, mixed>  $references
+     * @return string|null
+     */
+    private static function sharedName(mixed $example, array $references): ?string
+    {
+        $value = ((array) $example)['value'] ?? null;
+        $error = ((array) $value)['error']   ?? null;
+        $code  = ((array) $error)['code']    ?? null;
+        $name  = is_int($code) ? sprintf(ErrorExampleBuilder::NAME_FORMAT, $code) : null;
+
+        return $name !== null && in_array(self::SCHEMA_REF_PREFIX . $name, $references, true) ? $name : null;
+    }
+
+    /**
+     * List the references a schema makes, alone or as the options of a oneOf.
+     *
+     * @param  mixed  $schema
+     * @return array<array-key, mixed>
+     */
+    private static function schemaReferences(mixed $schema): array
+    {
+        $schema = is_array($schema) ? $schema : [];
+
+        return array_map(
+            static fn (mixed $option): mixed => is_array($option) ? $option['$ref'] ?? null : null,
+            [$schema, ...is_array($schema['oneOf'] ?? null) ? $schema['oneOf'] : []],
+        );
     }
 
     /**

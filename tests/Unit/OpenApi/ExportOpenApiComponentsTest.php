@@ -548,7 +548,7 @@ final class ExportOpenApiComponentsTest extends TestCase
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($router),
-                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas), new ErrorExampleBuilder($catalogue)),
+                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas)),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($router)),
             new EnumSchemaBuilder,

@@ -6,12 +6,14 @@ namespace Tests\Fixtures\OpenApi;
 
 use Illuminate\Http\Request;
 use SineMacula\ApiToolkit\Enums\ErrorCode;
+use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestSchema;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
 use SineMacula\Http\Enums\HttpStatus;
+use Tests\Fixtures\Enums\AppErrorCode;
 
 /**
  * Fixture controller declaring request and error examples.
@@ -28,7 +30,7 @@ final class PathDeclaredExampleController
      * @param  \Illuminate\Http\Request  $request
      * @return void
      */
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
     #[RequestExample('password', 'auth/sign-in-password.json')]
     #[RequestExample('passkey', 'auth/sign-in-passkey.json')]
     #[RequestSchema(SignInRequestInput::class)]
@@ -42,7 +44,7 @@ final class PathDeclaredExampleController
      *
      * @return void
      */
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
     #[RequestExample('password', 'auth/sign-in-password.json')]
     #[RequestSchema(SignInRequestInput::class)]
     #[ResponseExample(HttpStatus::OK, 'signed-in', 'auth/signed-in.json')]
@@ -55,7 +57,7 @@ final class PathDeclaredExampleController
      *
      * @return void
      */
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.example.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.example.json')]
     #[RequestExample('password', 'auth/sign-in-password.json')]
     #[RequestExample('passkey', 'auth/sign-in-passkey.example.json')]
     #[RequestSchema(SignInRequestInput::class)]
@@ -81,11 +83,40 @@ final class PathDeclaredExampleController
     public function duplicatedRequest(): void {}
 
     /**
-     * Declare one error example status and code twice.
+     * Sign a member in, showing two cases of its validation error and a
+     * malformed request.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\BadRequestException
+     */
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'wrong-password', 'auth/wrong-password-422.json')]
+    #[ErrorExample(HttpStatus::BAD_REQUEST, ErrorCode::BAD_REQUEST, 'malformed', 'auth/sign-in-400.json')]
+    #[RequestSchema(SignInRequestInput::class)]
+    public function rejectedSignIn(): void
+    {
+        throw new BadRequestException;
+    }
+
+    /**
+     * Show error examples of two codes interleaved on one status, and one name
+     * on two statuses.
      *
      * @return void
      */
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
-    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-up-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, AppErrorCode::WIDGET_FAILURE, 'widget-failed', 'auth/widget-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'wrong-password', 'auth/wrong-password-422.json')]
+    #[ErrorExample(HttpStatus::BAD_REQUEST, ErrorCode::BAD_REQUEST, 'email-taken', 'auth/sign-in-400.json')]
+    public function everyRejection(): void {}
+
+    /**
+     * Declare one error example name twice for a status.
+     *
+     * @return void
+     */
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
+    #[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-up-422.json')]
     public function duplicatedError(): void {}
 }

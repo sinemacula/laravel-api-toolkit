@@ -76,7 +76,7 @@ final readonly class ExampleDeclarationResolver
         return $this->unique(
             'error',
             $this->declared($controllerClass, $action, ErrorExample::class),
-            static fn (ErrorExample $example): string => sprintf('for status %d and error code %d', $example->status->value, $example->code->getCode()),
+            static fn (ErrorExample $example): string => sprintf('[%s] for status %d', $example->name, $example->status->value),
             $controllerClass,
             $action,
         );

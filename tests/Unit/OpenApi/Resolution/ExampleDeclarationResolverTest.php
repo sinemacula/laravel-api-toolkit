@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseExample;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ExampleDeclarationResolver;
 use SineMacula\Http\Enums\HttpStatus;
+use Tests\Fixtures\Enums\AppErrorCode;
 use Tests\Fixtures\OpenApi\PathDeclaredExampleController;
 use Tests\Fixtures\OpenApi\PathParameterExampleController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
@@ -52,8 +53,27 @@ final class ExampleDeclarationResolverTest extends TestCase
             $resolver->responses(PathResponseExampleController::class, 'challenge'),
         );
         self::assertEquals(
-            [new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')],
+            [new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')],
             $resolver->errors(PathDeclaredExampleController::class, 'signIn'),
+        );
+    }
+
+    /**
+     * Test that one code may carry several error examples, and one name serve
+     * two statuses, each resolved in declaration order.
+     *
+     * @return void
+     */
+    public function testResolvesSeveralErrorExamplesOfACodeAndANameOnTwoStatuses(): void
+    {
+        self::assertEquals(
+            [
+                new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json'),
+                new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, AppErrorCode::WIDGET_FAILURE, 'widget-failed', 'auth/widget-422.json'),
+                new ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'wrong-password', 'auth/wrong-password-422.json'),
+                new ErrorExample(HttpStatus::BAD_REQUEST, ErrorCode::BAD_REQUEST, 'email-taken', 'auth/sign-in-400.json'),
+            ],
+            (new ExampleDeclarationResolver)->errors(PathDeclaredExampleController::class, 'everyRejection'),
         );
     }
 
@@ -125,14 +145,14 @@ final class ExampleDeclarationResolverTest extends TestCase
     }
 
     /**
-     * Test that an error example status and code declared twice fails.
+     * Test that an error example name declared twice for a status fails.
      *
      * @return void
      */
-    public function testErrorStatusAndCodeDeclaredTwiceFails(): void
+    public function testErrorNameDeclaredTwiceForAStatusFails(): void
     {
         $this->expectDuplicate(sprintf(
-            'The error example for status 422 and error code 10106 is declared more than once on %s::duplicatedError.',
+            'The error example [email-taken] for status 422 is declared more than once on %s::duplicatedError.',
             PathDeclaredExampleController::class,
         ));
 
