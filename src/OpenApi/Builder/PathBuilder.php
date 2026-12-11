@@ -22,10 +22,11 @@ use SineMacula\Http\Enums\HttpHeader;
  * Builds the OpenAPI paths object from an audience's documented routes.
  *
  * A resource action keeps the full resource contract, less its query parameters
- * where it answers with no content; any other route still documents an
- * operation with an undocumented body. A verb that replaces, modifies or
- * deletes documents its If-Match precondition, one that sends a body its JSON
- * body refusals, and either its Idempotency-Key.
+ * where it answers with no content, and a GET declaring a registered resource
+ * collection is documented as that resource's index; any other route still
+ * documents an operation with an undocumented body. A verb that replaces,
+ * modifies or deletes documents its If-Match precondition, one that sends a
+ * body its JSON body refusals, and either its Idempotency-Key.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -132,7 +133,8 @@ final readonly class PathBuilder
                 $claim       = $claims[$path][$verb] ?? null;
                 $conditional = in_array(strtoupper($verb), RequireIfMatch::METHODS, true);
                 $bodied      = in_array(strtoupper($verb), RequireJsonBody::METHODS, true);
-                $operation   = $resolved[$conditional][$bodied] ??= $this->resolveOperation($route, $conditional, $bodied);
+                $listing     = $verb === 'get';
+                $operation   = $resolved[$conditional][$bodied][$listing] ??= $this->resolveOperation($route, $conditional, $bodied, $listing);
 
                 $built = ['tags' => [$route->tag]] + $this->documentation($route, $verb, $descriptions) + $operation;
 
@@ -295,22 +297,22 @@ final readonly class PathBuilder
 
     /**
      * Resolve the operation object shared by the route's verbs that agree on
-     * whether they are conditional and whether they send a body.
+     * whether they are conditional, whether they send a body and whether they
+     * list.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
      * @param  bool  $conditional
      * @param  bool  $bodied
+     * @param  bool  $listing
      * @return array<string, mixed>
      */
-    private function resolveOperation(DocumentedRoute $route, bool $conditional, bool $bodied): array
+    private function resolveOperation(DocumentedRoute $route, bool $conditional, bool $bodied, bool $listing): array
     {
         $controllerClass = $route->controllerClass;
         $action          = $route->action;
         $resource        = $route->resource;
 
-        $contract = $resource === null || $this->successResponse->replacesResource($controllerClass, $action, $resource['resource'], $action === 'index')
-            ? null
-            : $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], Versioned::class, true));
+        [$contract, $queryParameters, $queryExceptions] = $this->contractOf($route, $listing);
 
         $idempotent  = $this->idempotency->accepts($route->route, $conditional || $bodied);
         $responses   = $contract ?? $this->declaredResponses($controllerClass, $action);
@@ -319,8 +321,6 @@ final readonly class PathBuilder
             ? []
             : $this->requestBody->resolve($controllerClass, $action) ?? [];
         $bodyExceptions = $requestBody !== [] || ($resource !== null && in_array($action, ['store', 'update'], true)) ? [ValidationException::class] : [];
-
-        [$queryParameters, $queryExceptions] = $contract === null ? [[], []] : $this->queryInputs($route, $resource);
 
         $inputExceptions = [
             ...$bodyExceptions,
@@ -338,22 +338,36 @@ final readonly class PathBuilder
     }
 
     /**
-     * List the query parameters a resource action documents and the exceptions
-     * only they raise, none where it answers with no content.
+     * Resolve the resource contract of the route's operation: its responses,
+     * the query parameters it takes and the exceptions only they raise, none
+     * where it answers with no content. The GET of an action listing a
+     * registered resource is documented as that resource's index.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
-     * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}  $resource
-     * @return array{list<array<string, mixed>>, list<class-string<\Throwable>>}
+     * @param  bool  $listing
+     * @return array{array<int|string, array<string, mixed>>|null, list<array<string, mixed>>, list<class-string<\Throwable>>}
      */
-    private function queryInputs(DocumentedRoute $route, array $resource): array
+    private function contractOf(DocumentedRoute $route, bool $listing): array
     {
+        $action   = $route->action;
+        $resource = $route->resource;
+
+        if ($resource !== null && !$this->successResponse->replacesResource($route->controllerClass, $action, $resource['resource'], $action === 'index')) {
+            $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], Versioned::class, true));
+        } elseif ($listing && $route->listed !== null) {
+            [$responses, $resource, $action] = [$this->collectionResponse(self::SCHEMA_REF_PREFIX . $route->listed['schema']), $route->listed, 'index'];
+        } else {
+            return [null, [], []];
+        }
+
         if ($this->successResponse->hasNoContent($route->controllerClass, $route->action)) {
-            return [[], []];
+            return [$responses, [], []];
         }
 
         return [
-            $this->queryParameters->referencesFor($route->action, $resource['model'], $resource['resource']),
-            $this->queryParameters->exceptionsFor($route->action, $resource['model'], $resource['resource']),
+            $responses,
+            $this->queryParameters->referencesFor($action, $resource['model'], $resource['resource']),
+            $this->queryParameters->exceptionsFor($action, $resource['model'], $resource['resource']),
         ];
     }
 

@@ -6,9 +6,13 @@ namespace Tests\Fixtures\OpenApi;
 
 use SineMacula\ApiToolkit\OpenApi\Attributes\DocumentedIn;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
+use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseStatus;
 use SineMacula\ApiToolkit\OpenApi\Attributes\Undocumented;
+use SineMacula\Http\Enums\HttpStatus;
 use Tests\Fixtures\Enums\SelfDescribingPlan;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\Resources\CappedPageUserResource;
+use Tests\Fixtures\Resources\CommentResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PlainJsonResource;
 use Tests\Fixtures\Resources\PostResource;
@@ -37,6 +41,66 @@ final class PathResponseSchemaController
      */
     #[ResponseSchema(UserResource::class, collection: true)]
     public function list(): void {}
+
+    /**
+     * Respond with a collection of a registered resource built without the
+     * request's query.
+     *
+     * @return void
+     */
+    #[ResponseSchema(UserResource::class, collection: true, queryable: false)]
+    public function queryless(): void {}
+
+    /**
+     * Respond with a collection of a registered resource under a declared
+     * status.
+     *
+     * @return void
+     */
+    #[ResponseSchema(UserResource::class, collection: true)]
+    #[ResponseStatus(HttpStatus::PARTIAL_CONTENT)]
+    public function partial(): void {}
+
+    /**
+     * Respond with a collection of a resource over a soft-deleting model.
+     *
+     * @return void
+     */
+    #[ResponseSchema(CommentResource::class, collection: true)]
+    public function comments(): void {}
+
+    /**
+     * Respond with a collection of a resource with its own page size.
+     *
+     * @return void
+     */
+    #[ResponseSchema(CappedPageUserResource::class, collection: true)]
+    public function capped(): void {}
+
+    /**
+     * Respond with a collection of a registered resource named twice.
+     *
+     * @return void
+     */
+    #[ResponseSchema([UserResource::class, UserResource::class], collection: true)]
+    public function duplicatedList(): void {}
+
+    /**
+     * Respond with a collection whose items are either of two registered
+     * resources.
+     *
+     * @return void
+     */
+    #[ResponseSchema([UserResource::class, OrganizationResource::class], collection: true)]
+    public function resourcesList(): void {}
+
+    /**
+     * Respond with a collection of a resource absent from the resource map.
+     *
+     * @return void
+     */
+    #[ResponseSchema(PostResource::class, collection: true)]
+    public function unregisteredList(): void {}
 
     /**
      * Respond with a self-describing DTO.

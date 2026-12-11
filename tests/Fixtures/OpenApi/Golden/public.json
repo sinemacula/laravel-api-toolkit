@@ -2345,6 +2345,306 @@
                     }
                 ]
             }
+        },
+        "/organizations/{organization}/users": {
+            "get": {
+                "tags": [
+                    "Organization"
+                ],
+                "operationId": "organization-user.index",
+                "parameters": [
+                    {
+                        "name": "organization",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "example": 1
+                    },
+                    {
+                        "$ref": "#/components/parameters/Fields"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Aggregates"
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "description": "Filters: a JSON object, URL-encoded under the one key, e.g. filters={\"status\":{\"$eq\":\"active\"}}. The entries of a document AND together. A field takes a value, matched for equality, or an object of operators. $and and $or take a non-empty list of filter documents, joined by AND or OR, e.g. filters={\"status\":\"active\",\"$or\":[{\"role\":\"admin\"},{\"role\":\"owner\"}]}. A traversable relation key takes a filter document for the related resource. $has and $hasnt take a relation name, a list of names, or relation names keyed to filter documents. $scope invokes the named scopes the resource declares: a scope name, a list of names, or names keyed to objects of arguments, e.g. filters={\"$scope\":{\"near\":{\"lat\":51.5,\"lng\":-0.12,\"km\":5}}}. The schema lists the fields, operators and values this resource accepts; a date-time is sent in the form the field emits. A document is held to at most 8192 bytes encoded, 16 levels of JSON nesting, 3 levels of groups and relations, 100 keys in all.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserFilters"
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "required": false,
+                        "description": "Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case, e.g. order=name,created_at:desc. Any other direction, or a repeated key, is rejected. The key is appended last when the order lacks it, so tied rows never repeat or go missing between pages. Random order and columns that admit null cannot order a cursor-paginated read. order=relevance ranks rows by how closely they match search: the whole value, then the start, then the start of a word, then anywhere; it needs search and offset pagination. A sortable aggregate orders by aggregates.<key>, e.g. order=aggregates.posts_count:desc, and a sortable to-one relation by a sortable column of the resource it renders, e.g. order=customer.name; neither can order a cursor-paginated read, and a NULL value sorts where the database places NULL.",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "id",
+                                    "id:asc",
+                                    "id:desc",
+                                    "name",
+                                    "name:asc",
+                                    "name:desc",
+                                    "email",
+                                    "email:asc",
+                                    "email:desc",
+                                    "status",
+                                    "status:asc",
+                                    "status:desc",
+                                    "created_at",
+                                    "created_at:asc",
+                                    "created_at:desc",
+                                    "updated_at",
+                                    "updated_at:asc",
+                                    "updated_at:desc"
+                                ]
+                            },
+                            "maxItems": 3
+                        },
+                        "style": "form",
+                        "explode": false
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Cursor"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Pagination"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A paginated collection of resources. Length-aware by default; sending ?cursor or ?pagination=cursor returns the cursor shape.",
+                        "headers": {
+                            "Total-Count": {
+                                "$ref": "#/components/headers/Total-Count"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "title": "Length-aware page",
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/User"
+                                                    }
+                                                },
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/PaginationMeta"
+                                                },
+                                                "links": {
+                                                    "$ref": "#/components/schemas/PaginationLinks"
+                                                }
+                                            },
+                                            "required": [
+                                                "data",
+                                                "meta",
+                                                "links"
+                                            ]
+                                        },
+                                        {
+                                            "title": "Cursor page",
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/User"
+                                                    }
+                                                },
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/CursorPaginationMeta"
+                                                },
+                                                "links": {
+                                                    "$ref": "#/components/schemas/CursorPaginationLinks"
+                                                }
+                                            },
+                                            "required": [
+                                                "data",
+                                                "meta",
+                                                "links"
+                                            ]
+                                        }
+                                    ]
+                                },
+                                "examples": {
+                                    "LengthAwarePage": {
+                                        "summary": "Length-aware page",
+                                        "value": {
+                                            "data": [
+                                                {
+                                                    "_type": "users",
+                                                    "id": 3,
+                                                    "name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "users",
+                                                    "id": 4,
+                                                    "name": "string4",
+                                                    "email": "string4"
+                                                }
+                                            ],
+                                            "meta": {
+                                                "total": 5,
+                                                "total_capped": false,
+                                                "count": 2,
+                                                "continue": true
+                                            },
+                                            "links": {
+                                                "self": "https://api.example.com/organizations/1/users?limit=2&page=2",
+                                                "first": "https://api.example.com/organizations/1/users?limit=2&page=1",
+                                                "prev": "https://api.example.com/organizations/1/users?limit=2&page=1",
+                                                "next": "https://api.example.com/organizations/1/users?limit=2&page=3",
+                                                "last": "https://api.example.com/organizations/1/users?limit=2&page=3"
+                                            }
+                                        }
+                                    },
+                                    "CursorPage": {
+                                        "summary": "Cursor page",
+                                        "value": {
+                                            "data": [
+                                                {
+                                                    "_type": "users",
+                                                    "id": 3,
+                                                    "name": "string3",
+                                                    "email": "string3"
+                                                },
+                                                {
+                                                    "_type": "users",
+                                                    "id": 4,
+                                                    "name": "string4",
+                                                    "email": "string4"
+                                                }
+                                            ],
+                                            "meta": {
+                                                "continue": true
+                                            },
+                                            "links": {
+                                                "self": "https://api.example.com/organizations/1/users?cursor=eyJ1c2Vycy5pZCI6MiwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ&limit=2",
+                                                "prev": "https://api.example.com/organizations/1/users?limit=2&cursor=eyJ1c2Vycy5pZCI6MywiX3BvaW50c1RvTmV4dEl0ZW1zIjpmYWxzZX0",
+                                                "next": "https://api.example.com/organizations/1/users?limit=2&cursor=eyJ1c2Vycy5pZCI6NCwiX3BvaW50c1RvTmV4dEl0ZW1zIjp0cnVlfQ"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error10101"
+                                },
+                                "examples": {
+                                    "Error10101": {
+                                        "$ref": "#/components/examples/Error10101"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error10102"
+                                },
+                                "examples": {
+                                    "Error10102": {
+                                        "$ref": "#/components/examples/Error10102"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The requested resource does not exist.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error10103"
+                                },
+                                "examples": {
+                                    "Error10103": {
+                                        "$ref": "#/components/examples/Error10103"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request failed validation.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Error10106"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Error10201"
+                                        }
+                                    ]
+                                },
+                                "examples": {
+                                    "Error10106": {
+                                        "$ref": "#/components/examples/Error10106"
+                                    },
+                                    "Error10201": {
+                                        "$ref": "#/components/examples/Error10201"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "An unexpected server error occurred.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error10001"
+                                },
+                                "examples": {
+                                    "Error10001": {
+                                        "$ref": "#/components/examples/Error10001"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
         }
     },
     "webhooks": {
@@ -4235,6 +4535,9 @@
     },
     "tags": [
         {
+            "name": "Organization"
+        },
+        {
             "name": "Post"
         },
         {
@@ -4257,6 +4560,7 @@
         {
             "name": "Other",
             "tags": [
+                "Organization",
                 "User"
             ]
         }

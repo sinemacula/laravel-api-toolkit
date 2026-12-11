@@ -25,6 +25,7 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\InternalOnlyTagController;
+use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\UserPostController;
 use Tests\Fixtures\OpenApi\Webhooks\ArticlePublishedWebhook;
@@ -119,6 +120,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
             Route::apiResource('articles', ArticleController::class);
             Route::apiResource('users', PathFixtureController::class);
             Route::apiResource('users.posts', UserPostController::class)->only(['index', 'show']);
+            Route::get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
             Route::get('tags', [InternalOnlyTagController::class, 'index'])->name('tags.index');
         });
 

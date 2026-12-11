@@ -60,9 +60,12 @@ use SineMacula\ApiToolkit\Query\PageSize;
 use SineMacula\ApiToolkit\Query\QueryCostLimits;
 use Tests\Concerns\WritesDocsDirectories;
 use Tests\Fixtures\Models\Article;
+use Tests\Fixtures\Models\Comment;
 use Tests\Fixtures\Models\Document;
+use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\ArticleRequestInput;
+use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathArticleController;
 use Tests\Fixtures\OpenApi\PathAttributelessController;
 use Tests\Fixtures\OpenApi\PathBindingController;
@@ -87,9 +90,12 @@ use Tests\Fixtures\OpenApi\PathResponseStatusController;
 use Tests\Fixtures\OpenApi\PathStatusConflictController;
 use Tests\Fixtures\OpenApi\PathStatusUserController;
 use Tests\Fixtures\OpenApi\PathUnmappedController;
+use Tests\Fixtures\OpenApi\PathUnqueriedUserController;
 use Tests\Fixtures\Resources\ArticleResource;
 use Tests\Fixtures\Resources\CappedPageUserResource;
+use Tests\Fixtures\Resources\CommentResource;
 use Tests\Fixtures\Resources\DocumentResource;
+use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -931,20 +937,210 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
-     * Test that a declared resource collection emits the collection envelope.
+     * Test that a declared resource collection emits both pagination shapes.
      *
      * @return void
      */
-    public function testResponseSchemaCollectionActionEmitsCollectionEnvelope(): void
+    public function testResponseSchemaCollectionActionEmitsBothPaginationShapes(): void
     {
         $this->router()->get('collection', [PathResponseSchemaController::class, 'list']);
 
-        $schema = $this->build()['/collection']['get']['responses']['200']['content']['application/json']['schema'];
+        $schema   = $this->build()['/collection']['get']['responses']['200']['content']['application/json']['schema'];
+        $envelope = new EnvelopeBuilder;
 
         self::assertSame(
-            (new EnvelopeBuilder)->anyCollectionEnvelopeFor(['$ref' => '#/components/schemas/User']),
+            [
+                'anyOf' => [
+                    $envelope->collectionEnvelope('#/components/schemas/User'),
+                    $envelope->cursorCollectionEnvelope('#/components/schemas/User'),
+                ],
+            ],
             $schema,
         );
+    }
+
+    /**
+     * Test that a declared resource collection is documented as the resource's
+     * own index, apart from the authorization failure only the resource
+     * controller raises.
+     *
+     * @return void
+     */
+    public function testDeclaredResourceCollectionMatchesTheResourcesIndex(): void
+    {
+        $this->router()->get('collection', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('members', [PathFixtureController::class, 'index']);
+
+        $paths   = $this->build();
+        $listed  = $this->operationOf($paths, '/collection', 'get');
+        $indexed = $this->operationOf($paths, '/members', 'get');
+
+        self::assertIsArray($indexed['responses']);
+        self::assertSame($indexed['parameters'], $listed['parameters']);
+        self::assertSame(array_diff_key($indexed['responses'], [403 => true]), $listed['responses']);
+    }
+
+    /**
+     * Test that a nested index authorizing its parent documents the query,
+     * pages and query failures of the resource it lists, under the parent's
+     * tag.
+     *
+     * @return void
+     */
+    public function testNestedIndexDocumentsTheQueryOfTheResourceItLists(): void
+    {
+        $this->resourceMap[Organization::class] = OrganizationResource::class;
+
+        $this->router()->get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
+
+        $paths     = $this->build();
+        $operation = $this->operationOf($paths, '/organizations/{organization}/users', 'get');
+        $envelope  = new EnvelopeBuilder;
+
+        self::assertSame(['Organization'], $operation['tags']);
+        self::assertSame(['organization'], array_column($this->pathParametersIn($operation['parameters']), 'name'));
+        self::assertSame(
+            ['Fields', 'Aggregates', 'filters', 'order', 'Limit', 'Page', 'Cursor', 'Pagination'],
+            $this->referencedParameterNames($operation),
+        );
+        self::assertSame(['$ref' => '#/components/schemas/UserFilters'], $this->queryParameterOf($operation, 'filters')['content']['application/json']['schema']);
+        self::assertSame(
+            array_merge(...array_map(static fn (string $key): array => [$key, $key . ':asc', $key . ':desc'], ['id', 'name', 'email', 'status', 'created_at', 'updated_at'])),
+            $this->queryParameterOf($operation, 'order')['schema']['items']['enum'],
+        );
+        self::assertSame([
+            'description' => 'A paginated collection of resources. Length-aware by default; sending ?cursor or ?pagination=cursor returns the cursor shape.',
+            'headers'     => $envelope->collectionHeaders(),
+            'content'     => ['application/json' => ['schema' => ['anyOf' => [
+                $envelope->collectionEnvelope('#/components/schemas/User'),
+                $envelope->cursorCollectionEnvelope('#/components/schemas/User'),
+            ]]]],
+        ], $this->responseOf($paths, '/organizations/{organization}/users', 'get', 200));
+        self::assertSame(['Error10106', 'Error10201'], $this->examplesOf($paths, '/organizations/{organization}/users', 'get', 422));
+    }
+
+    /**
+     * Test that a nested index documents no query cost refusal while every cap
+     * is disabled.
+     *
+     * @return void
+     */
+    public function testNestedIndexDocumentsNoQueryCostRefusalWhileEveryCapIsDisabled(): void
+    {
+        config()->set('api-toolkit.query_cost', array_fill_keys(QueryCostLimits::NAMES, null));
+        config()->set('api-toolkit.parser.max_limit', null);
+
+        $this->router()->get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
+
+        self::assertSame(['Error10106'], $this->examplesOf($this->build(), '/organizations/{organization}/users', 'get', 422));
+    }
+
+    /**
+     * Test that a listed resource over a soft-deleting model takes the trashed
+     * parameter, and one with its own page size states it in an inline limit.
+     *
+     * @return void
+     */
+    public function testListedResourceTakesWhatItsModelAndPageSizeAccept(): void
+    {
+        $this->resourceMap[Comment::class] = CommentResource::class;
+        $this->resourceMap[User::class]    = CappedPageUserResource::class;
+
+        $this->router()->get('comments', [PathResponseSchemaController::class, 'comments']);
+        $this->router()->get('capped', [PathResponseSchemaController::class, 'capped']);
+
+        $paths = $this->build();
+
+        self::assertSame(
+            ['Fields', 'Aggregates', 'Limit', 'Page', 'Cursor', 'Pagination', 'Trashed'],
+            $this->referencedParameterNames($paths['/comments']['get']),
+        );
+        self::assertSame(
+            ['Fields', 'Aggregates', 'filters', 'order', 'limit', 'Page', 'Cursor', 'Pagination'],
+            $this->referencedParameterNames($paths['/capped']['get']),
+        );
+    }
+
+    /**
+     * Test that only the GET of a declared resource collection is paged and
+     * reads the query, other verbs of the route keeping the declared body.
+     *
+     * @return void
+     */
+    public function testOnlyTheGetOfADeclaredResourceCollectionIsPaged(): void
+    {
+        $this->router()->match(['GET', 'TRACE', 'POST'], 'collection', [PathResponseSchemaController::class, 'list']);
+
+        $paths    = $this->build();
+        $envelope = new EnvelopeBuilder;
+        $declared = $envelope->anyCollectionEnvelopeFor(['$ref' => '#/components/schemas/User']);
+
+        self::assertNotSame([], $this->referencedParameterNames($paths['/collection']['get']));
+        self::assertSame(
+            ['anyOf' => [$envelope->collectionEnvelope('#/components/schemas/User'), $envelope->cursorCollectionEnvelope('#/components/schemas/User')]],
+            $this->responseOf($paths, '/collection', 'get', 200)['content']['application/json']['schema'],
+        );
+
+        foreach (['trace', 'post'] as $verb) {
+            self::assertSame([], $this->referencedParameterNames($paths['/collection'][$verb]), $verb);
+            self::assertSame($declared, $this->responseOf($paths, '/collection', $verb, 200)['content']['application/json']['schema'], $verb);
+        }
+    }
+
+    /**
+     * Test that a collection listed without the query keeps the declared page
+     * or list and takes no query parameter, on a resource controller's index
+     * declaring its own resource too.
+     *
+     * @return void
+     */
+    public function testCollectionListedWithoutTheQueryKeepsTheDeclaredBody(): void
+    {
+        $this->router()->get('queryless', [PathResponseSchemaController::class, 'queryless']);
+        $this->router()->get('users', [PathUnqueriedUserController::class, 'index']);
+
+        $paths    = $this->build();
+        $envelope = new EnvelopeBuilder;
+        $declared = [
+            'description' => 'The request succeeded.',
+            'headers'     => $envelope->collectionHeaders(),
+            'content'     => ['application/json' => ['schema' => $envelope->anyCollectionEnvelopeFor(['$ref' => '#/components/schemas/User'])]],
+        ];
+
+        self::assertArrayNotHasKey('parameters', $this->operationOf($paths, '/queryless', 'get'));
+        self::assertArrayNotHasKey('parameters', $this->operationOf($paths, '/users', 'get'));
+        self::assertSame([200, 500], $this->statusesOf($paths, '/queryless', 'get'));
+        self::assertSame([200, 403, 500], $this->statusesOf($paths, '/users', 'get'));
+        self::assertSame($declared, $this->responseOf($paths, '/queryless', 'get', 200));
+        self::assertSame($declared, $this->responseOf($paths, '/users', 'get', 200));
+    }
+
+    /**
+     * Test that a declared resource collection under a declared status answers
+     * the pages under it and keeps the query parameters.
+     *
+     * @return void
+     */
+    public function testDeclaredResourceCollectionUnderAStatusKeepsItsQuery(): void
+    {
+        $this->router()->get('partial', [PathResponseSchemaController::class, 'partial']);
+
+        $paths    = $this->build();
+        $envelope = new EnvelopeBuilder;
+
+        self::assertSame([206, 422, 500], $this->statusesOf($paths, '/partial', 'get'));
+        self::assertSame(
+            ['Fields', 'Aggregates', 'filters', 'order', 'Limit', 'Page', 'Cursor', 'Pagination'],
+            $this->referencedParameterNames($paths['/partial']['get']),
+        );
+        self::assertSame([
+            'description' => 'Partial Content.',
+            'headers'     => $envelope->collectionHeaders(),
+            'content'     => ['application/json' => ['schema' => ['anyOf' => [
+                $envelope->collectionEnvelope('#/components/schemas/User'),
+                $envelope->cursorCollectionEnvelope('#/components/schemas/User'),
+            ]]]],
+        ], $this->responseOf($paths, '/partial', 'get', 206));
     }
 
     /**
@@ -2719,6 +2915,26 @@ final class PathBuilderTest extends TestCase
         }
 
         return $names;
+    }
+
+    /**
+     * Read the inline query parameter of the given name from an operation.
+     *
+     * @param  array<array-key, mixed>  $operation
+     * @param  string  $name
+     * @return array<array-key, mixed>
+     */
+    private function queryParameterOf(array $operation, string $name): array
+    {
+        self::assertIsArray($operation['parameters']);
+
+        foreach ($operation['parameters'] as $parameter) {
+            if (is_array($parameter) && ($parameter['name'] ?? null) === $name && ($parameter['in'] ?? null) === 'query') {
+                return $parameter;
+            }
+        }
+
+        self::fail(sprintf('The operation takes no inline "%s" query parameter.', $name));
     }
 
     /**
