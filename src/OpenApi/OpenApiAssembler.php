@@ -6,6 +6,7 @@ namespace SineMacula\ApiToolkit\OpenApi;
 
 use Illuminate\Container\Container;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
+use SineMacula\ApiToolkit\Config\OpenApiWebhookSettings;
 use SineMacula\ApiToolkit\Enums\OperationOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
@@ -17,6 +18,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceOrder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
 use SineMacula\ApiToolkit\OpenApi\Docs\OperationDescriptions;
@@ -28,6 +30,7 @@ use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhookCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ReachableSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
@@ -39,8 +42,8 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
 /**
  * Assembles a per-audience OpenAPI 3.1 document.
  *
- * Schemas are pruned to those the audience's paths reach, so an internal
- * resource never leaks into another audience.
+ * Schemas are pruned to those the audience's paths and webhooks reach, so an
+ * internal resource never leaks into another audience.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -84,6 +87,8 @@ final readonly class OpenApiAssembler
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\TagList  $tags
      * @param  \SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder  $filterBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList  $errorCodes
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhookCollector  $webhooks
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder  $webhookBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Examples\ExampleFileAudit  $exampleFiles
      * @param  \SineMacula\ApiToolkit\OpenApi\Docs\SchemaDescriptions  $schemaDescriptions
      */
@@ -137,6 +142,12 @@ final readonly class OpenApiAssembler
         /** The builder of the x-error-codes extension. */
         private ErrorCodeList $errorCodes,
 
+        /** The collector of every exported audience's webhooks. */
+        private DocumentedWebhookCollector $webhooks,
+
+        /** The builder for the per-audience webhooks object. */
+        private WebhookBuilder $webhookBuilder,
+
         /** The audit of the declared response example files. */
         private ExampleFileAudit $exampleFiles = new ExampleFileAudit,
 
@@ -164,6 +175,7 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     public function assemble(?string $audience = null, ?ApiVersion $version = null): array
     {
@@ -189,6 +201,7 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     public function build(?string $audience = null, ?ApiVersion $version = null): AssembledDocument
     {
@@ -196,11 +209,17 @@ final readonly class OpenApiAssembler
         $this->definedSchemas->reset();
 
         $audience  = $audience === null || $audience === '' ? $this->audiences->defaultAudience() : $audience;
-        $routes    = $this->routes->collect($this->audiences->exportedAudiences($audience));
+        $exported  = $this->audiences->exportedAudiences($audience);
+        $routes    = $this->routes->collect($exported, $this->webhooks->collect($exported));
         $versioner = $version === null ? null : Container::getInstance()->make(DocumentVersioner::class, ['version' => $version]);
-        $served    = $versioner?->served($routes->in($audience)) ?? $routes->in($audience);
         $servers   = $this->audiences->serversFor($audience);
-        $paths     = $this->pathBuilder->build($served, $this->descriptions->for($audience, $routes), $audience, $servers);
+
+        [$served, $sent] = $versioner === null
+            ? [$routes->in($audience), $routes->webhooks($audience)]
+            : [$versioner->served($routes->in($audience)), $versioner->servedWebhooks($routes->webhooks($audience))];
+
+        $paths    = $this->pathBuilder->build($served, $this->descriptions->for($audience, $routes), $audience, $servers);
+        $webhooks = $this->webhookBuilder->build($sent, $this->descriptions->forWebhooks($audience, $routes), $audience);
 
         $document = [
             'openapi' => self::OPENAPI_VERSION,
@@ -211,8 +230,10 @@ final readonly class OpenApiAssembler
             $document['servers'] = $servers;
         }
 
-        $document['paths']      = $paths === [] ? (object) [] : $paths;
-        $document['components'] = $this->buildComponents($paths, $audience, $routes);
+        $document['paths'] = $paths === [] ? (object) [] : $paths;
+        $document += array_filter(['webhooks' => $webhooks]);
+
+        $document['components'] = $this->buildComponents($paths, $audience, $routes, $webhooks !== []);
 
         $tags = $this->tags->for($audience, $routes);
 
@@ -232,7 +253,7 @@ final readonly class OpenApiAssembler
 
             $operations = (new DocumentedRoutes([$audience => $served], $routes->operationIdsEnabled))->operations($audience);
 
-            $document = $versioner->negotiate($versioner->downgrade($document, $operations), $operations);
+            $document = $versioner->negotiate($versioner->downgrade($document, $operations, $sent), $operations);
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
@@ -328,20 +349,25 @@ final readonly class OpenApiAssembler
 
     /**
      * Build the components block, its examples and security schemes reduced to
-     * those the paths reach.
+     * those the paths reach, and the webhook header parameters added when the
+     * document holds a webhook.
      *
      * @param  array<string, array<string, array<string, mixed>>>  $paths
      * @param  string  $audience
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
+     * @param  bool  $webhooks
      * @return array<string, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
-    private function buildComponents(array $paths, string $audience, DocumentedRoutes $routes): array
+    private function buildComponents(array $paths, string $audience, DocumentedRoutes $routes, bool $webhooks): array
     {
+        $parameters = $this->parameterBuilder->build();
+
         $components = [
             'schemas'    => $this->buildSchemas($paths, $audience, $routes),
-            'parameters' => $this->parameterBuilder->build(),
+            'parameters' => $webhooks ? $this->webhookBuilder->withParameters($parameters) : $parameters,
         ];
 
         $examples = $this->errorExamples->build($paths);
@@ -492,15 +518,15 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Reduce the document's tags and tag groups to those its operations use,
-     * leaving out a group no longer holding any.
+     * Reduce the document's tags and tag groups to those its operations and
+     * webhooks use, leaving out a group no longer holding any.
      *
      * @param  array<array-key, mixed>  $document
      * @return array<array-key, mixed>
      */
     private static function pruneTags(array $document): array
     {
-        $used = self::usedTags($document['paths']);
+        $used = [...self::usedTags($document['paths']), ...self::usedTags($document['webhooks'] ?? [])];
 
         /** @var list<array{name: string}> $tags */
         $tags = $document['tags'] ?? [];
@@ -516,7 +542,7 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * List the tags the operations of the paths use.
+     * List the tags the operations of the paths, or of the webhooks, use.
      *
      * @param  mixed  $paths
      * @return list<string>
@@ -535,8 +561,9 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Reduce the document's schemas to those its paths reach and sort them by
-     * name, so their order follows no configuration or build order.
+     * Reduce the document's schemas to those its paths, webhooks and webhook
+     * header parameters reach and sort them by name, so their order follows no
+     * configuration or build order.
      *
      * @param  array<array-key, mixed>  $document
      * @return array<array-key, mixed>
@@ -546,9 +573,16 @@ final readonly class OpenApiAssembler
         /** @var array<string, mixed> $components */
         $components = $document['components'];
 
+        $seed = [is_array($document['paths']) ? $document['paths'] : []];
+
+        if (isset($document['webhooks'])) {
+            $seed[] = $document['webhooks'];
+            $seed[] = array_intersect_key((array) $components['parameters'], OpenApiWebhookSettings::headers());
+        }
+
         /** @var array<string, array<string, mixed>> $schemas */
         $schemas = $components['schemas'];
-        $schemas = $this->reachability->reachable($schemas, is_array($document['paths']) ? $document['paths'] : [], $this->sharedSchemaNames());
+        $schemas = $this->reachability->reachable($schemas, $seed, $this->sharedSchemaNames());
 
         ksort($schemas, SORT_STRING);
 

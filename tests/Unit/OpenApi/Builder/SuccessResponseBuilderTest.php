@@ -10,6 +10,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseHeaderCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseHeaderResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
@@ -269,7 +270,7 @@ final class SuccessResponseBuilderTest extends TestCase
 
         return new SuccessResponseBuilder(
             new EnvelopeBuilder,
-            new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, new DefinedSchemaRegistry),
+            new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder),
             new ResponseHeaderResolver,
             new ResponseStatusResolver,
         );

@@ -33,7 +33,8 @@ final class VersionedDocumentTest extends TestCase
 
     /**
      * Test that an operation is reshaped under every path and verb it is
-     * documented at, named by its route name or its action.
+     * documented at, named by its route name or its action, and a webhook under
+     * its name.
      *
      * @return void
      */
@@ -44,11 +45,14 @@ final class VersionedDocumentTest extends TestCase
         $document->operation('users.index', static fn (array $operation): array => [...$operation, 'deprecated' => true]);
         $document->operation('\\' . PathFixtureController::class . '@store', static fn (array $operation): array => [...$operation, 'summary' => 'Create']);
 
+        $document->operation('user.updated', static fn (array $operation): array => [...$operation, 'summary' => 'A user changed']);
+
         $paths = (array) $document->toArray()['paths'];
 
         self::assertSame(['tags' => ['User'], 'deprecated' => true], $paths['/users']['get']);
         self::assertSame(['tags' => ['User'], 'deprecated' => true], $paths['/members']['get']);
         self::assertSame(['tags' => ['User'], 'summary' => 'Create'], $paths['/users']['post']);
+        self::assertSame(['user.updated' => ['post' => ['tags' => ['User'], 'summary' => 'A user changed']]], $document->toArray()['webhooks']);
     }
 
     /**
@@ -132,7 +136,7 @@ final class VersionedDocumentTest extends TestCase
                     'patch' => ['tags' => ['User'], 'requestBody' => ['content' => ['application/json' => self::DECLARED]]],
                 ],
             ],
-        ], ['users.store' => [['/users', 'post']], 'users.update' => [['/users', 'put']], 'users.patch' => [['/users', 'patch']]]);
+        ], ['users.store' => [['paths', '/users', 'post']], 'users.update' => [['paths', '/users', 'put']], 'users.patch' => [['paths', '/users', 'patch']]]);
 
         $document->removeExamples('users.store');
         $document->removeExamples('users.patch');
@@ -177,7 +181,7 @@ final class VersionedDocumentTest extends TestCase
             'default' => ['description' => 'Failed.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
             1200      => ['description' => 'Odd.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
             2000      => ['description' => 'Odd.', 'content' => ['application/json' => ['examples' => ['Error10001' => $declared]]]],
-        ]]]]], ['auth.sign-in' => [['/sign-in', 'post']]]);
+        ]]]]], ['auth.sign-in' => [['paths', '/sign-in', 'post']]]);
 
         $document->removeExamples('auth.sign-in');
 
@@ -216,7 +220,7 @@ final class VersionedDocumentTest extends TestCase
             ['name' => 'tab', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'examples' => ['posts' => ['value' => 'posts']]],
             ['$ref' => '#/components/parameters/Include'],
             'Malformed.',
-        ]]]]], ['users.update' => [['/users/{user}/{tab}', 'put']]]);
+        ]]]]], ['users.update' => [['paths', '/users/{user}/{tab}', 'put']]]);
 
         $document->removeExamples('users.update');
 
@@ -264,8 +268,8 @@ final class VersionedDocumentTest extends TestCase
     }
 
     /**
-     * Build a document holding the users index at two paths, the users store,
-     * and an indexed show the document no longer holds.
+     * Build a document holding the users index at two paths, the users store, a
+     * user webhook, and an indexed show the document no longer holds.
      *
      * @return \SineMacula\ApiToolkit\Versioning\OpenApi\VersionedDocument
      */
@@ -277,13 +281,15 @@ final class VersionedDocumentTest extends TestCase
                     '/users'   => ['get' => ['tags' => ['User']], 'post' => ['tags' => ['User']]],
                     '/members' => ['get' => ['tags' => ['User']]],
                 ],
+                'webhooks'   => ['user.updated' => ['post' => ['tags' => ['User']]]],
                 'components' => ['schemas' => ['Error10001' => ['type' => 'object'], 'FilterableUser' => ['type' => 'object']]],
             ],
             [
-                'users.index'                           => [['/users', 'get'], ['/members', 'get']],
-                self::INDEX_ACTION                      => [['/users', 'get'], ['/members', 'get']],
-                PathFixtureController::class . '@store' => [['/users', 'post']],
-                'users.show'                            => [['/users/{user}', 'get']],
+                'users.index'                           => [['paths', '/users', 'get'], ['paths', '/members', 'get']],
+                self::INDEX_ACTION                      => [['paths', '/users', 'get'], ['paths', '/members', 'get']],
+                PathFixtureController::class . '@store' => [['paths', '/users', 'post']],
+                'users.show'                            => [['paths', '/users/{user}', 'get']],
+                'user.updated'                          => [['webhooks', 'user.updated', 'post']],
             ],
         );
     }

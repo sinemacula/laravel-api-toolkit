@@ -13,6 +13,10 @@ use Tests\Fixtures\OpenApi\AudienceFixtureController;
 use Tests\Fixtures\OpenApi\NotDocumentedInPublicController;
 use Tests\Fixtures\OpenApi\OnlyInternalController;
 use Tests\Fixtures\OpenApi\UndocumentedController;
+use Tests\Fixtures\OpenApi\Webhooks\AuditLoggedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\PartnerSyncedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 
 /**
  * Tests for the audience resolver.
@@ -277,6 +281,22 @@ final class AudienceResolverTest extends TestCase
             'missingMethod',
             $this->bareRoute(),
         ));
+    }
+
+    /**
+     * Test that a class's own directives decide its membership as they decide a
+     * controller's, and the posture decides an undirected class's.
+     *
+     * @return void
+     */
+    public function testClassLevelDirectivesDecideAWebhookClass(): void
+    {
+        self::assertTrue($this->resolver->isClassInAudience('public', AudiencePosture::BLOCKLIST, UserUpdatedWebhook::class));
+        self::assertFalse($this->resolver->isClassInAudience('public', AudiencePosture::ALLOWLIST, UserUpdatedWebhook::class));
+        self::assertFalse($this->resolver->isClassInAudience('internal', AudiencePosture::BLOCKLIST, SessionStartedWebhook::class));
+        self::assertTrue($this->resolver->isClassInAudience('public', AudiencePosture::BLOCKLIST, SessionStartedWebhook::class));
+        self::assertTrue($this->resolver->isClassInAudience('partner', AudiencePosture::ALLOWLIST, PartnerSyncedWebhook::class));
+        self::assertFalse($this->resolver->isClassInAudience('public', AudiencePosture::BLOCKLIST, AuditLoggedWebhook::class));
     }
 
     /**

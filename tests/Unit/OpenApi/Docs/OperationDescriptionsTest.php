@@ -109,4 +109,65 @@ final class OperationDescriptionsTest extends TestCase
             (new OperationDescriptions)->for('public', $shadowed),
         );
     }
+
+    /**
+     * Test that webhook descriptions resolve by name whether ids are on or off,
+     * an audience's file replacing the shared one.
+     *
+     * @return void
+     */
+    public function testWebhookDescriptionsResolveByNameWithIdsOnOrOff(): void
+    {
+        $this->useDocsDirectory([
+            'webhooks/user.updated.md'                    => 'Sent when a user changes.',
+            'audiences/internal/webhooks/user.updated.md' => 'Sent when a user changes, for staff.',
+            'webhooks/user.created.md'                    => 'Sent when a user signs up.',
+        ]);
+
+        foreach ([false, true] as $ids) {
+
+            $routes = new DocumentedRoutes(['public' => [], 'internal' => []], $ids, [
+                'public'   => [self::documentedWebhook('user.updated'), self::documentedWebhook('user.created', operationId: 'userCreated')],
+                'internal' => [self::documentedWebhook('user.updated')],
+            ]);
+
+            self::assertSame(
+                ['user.updated' => 'Sent when a user changes.', 'user.created' => 'Sent when a user signs up.'],
+                (new OperationDescriptions)->forWebhooks('public', $routes),
+            );
+            self::assertSame(['user.updated' => 'Sent when a user changes, for staff.'], (new OperationDescriptions)->forWebhooks('internal', $routes));
+            self::assertSame([], (new OperationDescriptions)->for('public', $routes));
+        }
+    }
+
+    /**
+     * Test that a webhook file naming no webhook, or under an audience that is
+     * not configured, fails the export.
+     *
+     * @return void
+     */
+    public function testWebhookFileDescribingNothingFails(): void
+    {
+        $routes = new DocumentedRoutes(['public' => []], false, ['public' => [self::documentedWebhook('user.updated')]]);
+
+        $dir = $this->useDocsDirectory(['webhooks/user.deleted.md' => 'Sent when a user leaves.']);
+
+        try {
+            (new OperationDescriptions)->forWebhooks('public', $routes);
+
+            self::fail('The orphaned webhook file was accepted.');
+        } catch (OrphanedDocumentationException $exception) {
+            self::assertSame(sprintf('The webhook description [%s/webhooks/user.deleted.md] matches no webhook in any audience.', $dir), $exception->getMessage());
+        }
+
+        $dir = $this->useDocsDirectory(['audiences/partner/webhooks/user.updated.md' => 'Sent when a user changes.']);
+
+        $this->expectException(OrphanedDocumentationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The webhook description [%s/audiences/partner/webhooks/user.updated.md] belongs to the [partner] audience, which is not configured.',
+            $dir,
+        ));
+
+        (new OperationDescriptions)->forWebhooks('public', $routes);
+    }
 }

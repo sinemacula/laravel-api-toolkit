@@ -28,6 +28,8 @@ use Tests\Fixtures\OpenApi\InternalOnlyTagController;
 use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\UserPostController;
+use Tests\Fixtures\OpenApi\Webhooks\ArticlePublishedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TaggedArticleResource;
@@ -97,12 +99,21 @@ final class OpenApiGoldenDocumentTest extends TestCase
             'public'   => [],
             'internal' => ['info' => ['title' => 'Example Internal API'], 'servers' => [['url' => 'https://internal.example.com']]],
         ]);
+        Config::set('api-toolkit.openapi.webhooks', [
+            'classes'        => [ArticlePublishedWebhook::class],
+            'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
+            'envelope'       => WebhookEnvelope::class,
+            'event_property' => 'type',
+            'responses'      => ['2XX' => 'The receiver accepted the request.'],
+        ]);
 
         $this->useDocsDirectory([
-            '01-introduction.md'           => "# Introduction\n\nEvery request is authenticated with a bearer token.\n",
-            'operations/articles.store.md' => "Creates an article by the caller.\n",
-            'tags/TaggedArticle.md'        => "Articles and the tags they carry.\n",
-            'tag-groups/Content.md'        => "What readers publish.\n",
+            '01-introduction.md'                       => "# Introduction\n\nEvery request is authenticated with a bearer token.\n",
+            'operations/articles.store.md'             => "Creates an article by the caller.\n",
+            'tags/TaggedArticle.md'                    => "Articles and the tags they carry.\n",
+            'tag-groups/Content.md'                    => "What readers publish.\n",
+            'webhooks/article.published.md'            => "Sent once an article is visible to readers.\n",
+            'examples/webhooks/article-published.json' => '{"id": "evt_1", "type": "article.published", "data": {"_type": "tagged_articles", "id": 1, "title": "Hello"}}',
         ]);
 
         Route::middleware([ParseApiQuery::class, 'auth:api', SubstituteBindings::class])->group(static function (): void {

@@ -12,7 +12,8 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 
 /**
  * Resolves the request, response, error and path parameter examples an action
- * declares, each kind in declaration order.
+ * declares, and the request examples a webhook's class declares, each kind in
+ * declaration order.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -20,7 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 final readonly class ExampleDeclarationResolver
 {
     /** The message for an example declared twice */
-    private const string DUPLICATE_MESSAGE = 'The %s example %s is declared more than once on %s::%s.';
+    private const string DUPLICATE_MESSAGE = 'The %s example %s is declared more than once on %s.';
 
     /**
      * Resolve the request examples declared on the action.
@@ -37,8 +38,7 @@ final readonly class ExampleDeclarationResolver
             'request',
             $this->declared($controllerClass, $action, RequestExample::class),
             static fn (RequestExample $example): string => sprintf('[%s]', $example->name),
-            $controllerClass,
-            $action,
+            $controllerClass . '::' . $action,
         );
     }
 
@@ -57,8 +57,7 @@ final readonly class ExampleDeclarationResolver
             'response',
             $this->declared($controllerClass, $action, ResponseExample::class),
             static fn (ResponseExample $example): string => sprintf('[%s]', $example->name),
-            $controllerClass,
-            $action,
+            $controllerClass . '::' . $action,
         );
     }
 
@@ -77,8 +76,25 @@ final readonly class ExampleDeclarationResolver
             'error',
             $this->declared($controllerClass, $action, ErrorExample::class),
             static fn (ErrorExample $example): string => sprintf('for status %d and error code %d', $example->status->value, $example->code->getCode()),
-            $controllerClass,
-            $action,
+            $controllerClass . '::' . $action,
+        );
+    }
+
+    /**
+     * Resolve the request examples declared on the webhook's class.
+     *
+     * @param  class-string  $class
+     * @return list<\SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     */
+    public function webhookRequests(string $class): array
+    {
+        return $this->unique(
+            'request',
+            self::instances(new \ReflectionClass($class), RequestExample::class),
+            static fn (RequestExample $example): string => sprintf('[%s]', $example->name),
+            $class,
         );
     }
 
@@ -97,8 +113,7 @@ final readonly class ExampleDeclarationResolver
             'path parameter',
             $this->declared($controllerClass, $action, PathParameterExample::class),
             static fn (PathParameterExample $example): string => sprintf('[%s]', $example->name),
-            $controllerClass,
-            $action,
+            $controllerClass . '::' . $action,
         );
 
         return array_column($examples, 'value', 'name');
@@ -141,9 +156,24 @@ final readonly class ExampleDeclarationResolver
             return [];
         }
 
+        return self::instances(new \ReflectionMethod($controllerClass, $action), $attribute);
+    }
+
+    /**
+     * Instantiate the reflector's directives of the attribute, in declaration
+     * order.
+     *
+     * @template TExample of object
+     *
+     * @param  \ReflectionClass<object>|\ReflectionMethod  $reflector
+     * @param  class-string<TExample>  $attribute
+     * @return list<TExample>
+     */
+    private static function instances(\ReflectionClass|\ReflectionMethod $reflector, string $attribute): array
+    {
         return array_map(
             static fn (\ReflectionAttribute $directive): object => $directive->newInstance(),
-            (new \ReflectionMethod($controllerClass, $action))->getAttributes($attribute),
+            $reflector->getAttributes($attribute),
         );
     }
 
@@ -155,13 +185,12 @@ final readonly class ExampleDeclarationResolver
      * @param  string  $kind
      * @param  list<TExample>  $examples
      * @param  \Closure(TExample): string  $identity
-     * @param  class-string|null  $controllerClass
-     * @param  string  $action
+     * @param  string  $owner
      * @return list<TExample>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
      */
-    private function unique(string $kind, array $examples, \Closure $identity, ?string $controllerClass, string $action): array
+    private function unique(string $kind, array $examples, \Closure $identity, string $owner): array
     {
         $seen = [];
 
@@ -170,7 +199,7 @@ final readonly class ExampleDeclarationResolver
             $key = $identity($example);
 
             if (in_array($key, $seen, true)) {
-                throw new ExampleDeclarationException(sprintf(self::DUPLICATE_MESSAGE, $kind, $key, $controllerClass, $action));
+                throw new ExampleDeclarationException(sprintf(self::DUPLICATE_MESSAGE, $kind, $key, $owner));
             }
 
             $seen[] = $key;

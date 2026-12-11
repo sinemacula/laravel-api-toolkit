@@ -9,6 +9,7 @@ use SineMacula\ApiToolkit\Config\LifecycleSettings;
 use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiGuideSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
+use SineMacula\ApiToolkit\Config\OpenApiWebhookSettings;
 use SineMacula\ApiToolkit\Config\QuerySettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
@@ -435,6 +436,60 @@ final class SettingCases
             [GeneratedGuide::QUERY_SURFACE, GeneratedGuide::ERROR_CATALOGUE],
             ['errors'],
             self::refused('openapi.generated_guides.0', 'one of error_catalogue, enum_reference, query_surface', '\'errors\''),
+        ];
+
+        yield 'webhook classes' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.classes',
+            OpenApiWebhookSettings::classes(...),
+            [UserResource::class],
+            [UserResource::class],
+            [UserResource::class, UserResource::class],
+            self::refused('openapi.webhooks.classes.1', 'a class not already listed', '\'' . UserResource::class . '\''),
+        ];
+
+        yield 'webhook headers' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.headers',
+            OpenApiWebhookSettings::headers(...),
+            ['Webhook-Signature' => ['description' => 'The signature.']],
+            ['Webhook-Signature' => ['description' => 'The signature.', 'schema' => ['type' => 'string']]],
+            ['Content-Type' => []],
+            self::refused(
+                'openapi.webhooks.headers',
+                'a map keyed by header names of letters, digits, dots, underscores and hyphens, other than Accept, Content-Type and Authorization',
+                '\'Content-Type\'',
+            ),
+        ];
+
+        yield 'webhook envelope' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.envelope',
+            OpenApiWebhookSettings::envelope(...),
+            UserResource::class,
+            UserResource::class,
+            [],
+            self::refused('openapi.webhooks.envelope', 'a string, or null', 'array'),
+        ];
+
+        yield 'webhook event property' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.event_property',
+            OpenApiWebhookSettings::eventProperty(...),
+            'type',
+            'type',
+            5,
+            self::refused('openapi.webhooks.event_property', 'a string, or null', '5'),
+        ];
+
+        yield 'webhook responses' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.responses',
+            OpenApiWebhookSettings::responses(...),
+            [200 => 'Accepted.', '4XX' => 'Refused.'],
+            [200 => 'Accepted.', '4XX' => 'Refused.'],
+            [],
+            self::refused('openapi.webhooks.responses', 'a non-empty map keyed by statuses, ranges such as 2XX, or default', 'array'),
         ];
 
         yield 'parser alias' => [

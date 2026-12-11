@@ -7,18 +7,15 @@ namespace Tests\Unit\OpenApi\Resolution;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
-use Tests\Fixtures\Enums\SelfDescribingPlan;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
-use Tests\Fixtures\OpenApi\IntegerVersionShape;
-use Tests\Fixtures\OpenApi\MfaChallengeShape;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PendingSignInShape;
 use Tests\Fixtures\OpenApi\SignedInShape;
-use Tests\Fixtures\OpenApi\StringVersionShape;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\ArticleResource;
 use Tests\Fixtures\Resources\OrganizationResource;
@@ -113,36 +110,6 @@ final class ResponseSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a declared enum implementing DefinesSchema references its
-     * component.
-     *
-     * @return void
-     */
-    public function testSelfDescribingEnumResolvesToComponentReference(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelope(self::PREFIX . 'SelfDescribingPlan'),
-            $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'enum'),
-        );
-        self::assertSame([SelfDescribingPlan::class], $registry->classes());
-    }
-
-    /**
-     * Test that a declared unmapped resource resolves to null.
-     *
-     * @return void
-     */
-    public function testUnregisteredResourceResolvesToNull(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-
-        self::assertNull($this->resolver($registry)->resolve(PathResponseSchemaController::class, 'unregistered'));
-        self::assertSame([], $registry->classes());
-    }
-
-    /**
      * Test that two declared DTOs resolve to a discriminated oneOf of their
      * references in declared order.
      *
@@ -158,21 +125,6 @@ final class ResponseSchemaResolverTest extends TestCase
     }
 
     /**
-     * Test that a resource and DTO union references both components, with no
-     * discriminator.
-     *
-     * @return void
-     */
-    public function testUnionOfResourceAndShapeReferencesBothComponents(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'mixed');
-
-        self::assertSame((new EnvelopeBuilder)->singleEnvelopeFor($this->union(['User', 'SignedInShape'])), $schema);
-        self::assertSame([SignedInShape::class], $registry->classes());
-    }
-
-    /**
      * Test that a union collection describes each item as one of the shapes.
      *
      * @return void
@@ -184,192 +136,6 @@ final class ResponseSchemaResolverTest extends TestCase
 
         self::assertSame((new EnvelopeBuilder)->anyCollectionEnvelopeFor($this->signInUnion()), $schema);
         self::assertSame([SignedInShape::class, PendingSignInShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that a union naming one class twice collapses to the bare node.
-     *
-     * @return void
-     */
-    public function testDuplicatedMemberCollapsesToBareNode(): void
-    {
-        $schema = $this->resolver()->resolve(PathResponseSchemaController::class, 'duplicated');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelope(self::PREFIX . 'User'),
-            $schema,
-        );
-    }
-
-    /**
-     * Test that a repeated union member is dropped after its first position.
-     *
-     * @return void
-     */
-    public function testRepeatedMemberKeepsItsFirstPosition(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'repeated');
-
-        self::assertSame((new EnvelopeBuilder)->singleEnvelopeFor($this->signInUnion()), $schema);
-        self::assertSame([SignedInShape::class, PendingSignInShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that a repeated member does not end the union.
-     *
-     * @return void
-     */
-    public function testRepeatedMemberStillDocumentsTheMembersAfterIt(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'repeatedBeforeAnother');
-
-        self::assertSame((new EnvelopeBuilder)->singleEnvelopeFor($this->signInUnion()), $schema);
-        self::assertSame([SignedInShape::class, PendingSignInShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that classes resolving to one fragment collapse to the first class's
-     * reference.
-     *
-     * @return void
-     */
-    public function testDistinctClassesWithEqualFragmentsCollapseToBareNode(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'equivalent');
-
-        self::assertSame((new EnvelopeBuilder)->singleEnvelope(self::PREFIX . 'SignedInShape'), $schema);
-        self::assertSame([SignedInShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that fragments differing only in a constant's type stay distinct
-     * members.
-     *
-     * @return void
-     */
-    public function testLooselyEqualFragmentsStayDistinctMembers(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'looselyEqual');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelopeFor($this->union(['IntegerVersionShape', 'StringVersionShape'])),
-            $schema,
-        );
-        self::assertSame([IntegerVersionShape::class, StringVersionShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that a #[SchemaName] override names the member's reference and
-     * mapping.
-     *
-     * @return void
-     */
-    public function testSchemaNameOverrideNamesTheMemberReference(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'named');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelopeFor($this->union(['SignedInShape', 'MfaChallenge'], 'status', [
-                'signed_in'    => 'SignedInShape',
-                'mfa_required' => 'MfaChallenge',
-            ])),
-            $schema,
-        );
-        self::assertSame([SignedInShape::class, MfaChallengeShape::class], $registry->classes());
-    }
-
-    /**
-     * Test that members pinning one value leave the union undiscriminated.
-     *
-     * @return void
-     */
-    public function testMembersSharingTheirConstantAreNotDiscriminated(): void
-    {
-        $schema = $this->resolver()->resolve(PathResponseSchemaController::class, 'clashing');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelopeFor($this->union(['SignedInShape', 'TokenRefreshedShape'])),
-            $schema,
-        );
-    }
-
-    /**
-     * Test that a first member pinning nothing leaves the union
-     * undiscriminated.
-     *
-     * @return void
-     */
-    public function testUnpinnedFirstMemberIsNotDiscriminated(): void
-    {
-        $schema = $this->resolver()->resolve(PathResponseSchemaController::class, 'unpinned');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelopeFor($this->union(['WidgetShape', 'SignedInShape'])),
-            $schema,
-        );
-    }
-
-    /**
-     * Test that a union of API resources is discriminated on their type.
-     *
-     * @return void
-     */
-    public function testResourceUnionIsDiscriminatedOnTheResourceType(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-        $schema   = $this->resolver($registry)->resolve(PathResponseSchemaController::class, 'resources');
-
-        self::assertSame(
-            (new EnvelopeBuilder)->singleEnvelopeFor($this->union(['User', 'Organization'], '_type', [
-                'users'         => 'User',
-                'organizations' => 'Organization',
-            ])),
-            $schema,
-        );
-        self::assertSame([], $registry->classes());
-    }
-
-    /**
-     * Test that a registered resource declaring no type is not discriminated.
-     *
-     * @return void
-     */
-    public function testResourceDeclaringNoTypeIsNotDiscriminated(): void
-    {
-        $schema = $this->resolver()->resolve(PathResponseSchemaController::class, 'plainResource');
-
-        self::assertSame((new EnvelopeBuilder)->singleEnvelopeFor($this->union(['User', 'PlainJson'])), $schema);
-    }
-
-    /**
-     * Test that a union holding a plain class resolves to null as a whole.
-     *
-     * @return void
-     */
-    public function testUnionHoldingPlainClassResolvesToNull(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-
-        self::assertNull($this->resolver($registry)->resolve(PathResponseSchemaController::class, 'partlyPlain'));
-        self::assertSame([], $registry->classes());
-    }
-
-    /**
-     * Test that a union holding an unmapped resource resolves to null.
-     *
-     * @return void
-     */
-    public function testUnionHoldingUnregisteredResourceResolvesToNull(): void
-    {
-        $registry = new DefinedSchemaRegistry;
-
-        self::assertNull($this->resolver($registry)->resolve(PathResponseSchemaController::class, 'partlyUnregistered'));
-        self::assertSame([], $registry->classes());
     }
 
     /**
@@ -549,6 +315,6 @@ final class ResponseSchemaResolverTest extends TestCase
             Tag::class          => PlainJsonResource::class,
         ]);
 
-        return new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $registry);
+        return new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $registry), new EnvelopeBuilder);
     }
 }

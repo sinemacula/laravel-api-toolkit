@@ -66,14 +66,16 @@ final readonly class DocumentedRouteCollector
     ) {}
 
     /**
-     * Collect the documentable routes of each of the given audiences.
+     * Collect the documentable routes of each of the given audiences, beside
+     * the webhooks each documents.
      *
      * @param  list<string>  $audiences
+     * @param  array<array-key, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      */
-    public function collect(array $audiences): DocumentedRoutes
+    public function collect(array $audiences, array $webhooks = []): DocumentedRoutes
     {
         $idsEnabled = OpenApiSettings::shouldExportOperationIds();
         $postures   = [];
@@ -97,7 +99,7 @@ final readonly class DocumentedRouteCollector
             }
         }
 
-        $routes = new DocumentedRoutes($byAudience, $idsEnabled);
+        $routes = new DocumentedRoutes($byAudience, $idsEnabled, $webhooks);
 
         if ($idsEnabled) {
             $this->assertUniqueIds($routes);
@@ -107,7 +109,8 @@ final readonly class DocumentedRouteCollector
     }
 
     /**
-     * Assert that no two exported operations share an id across the audiences.
+     * Assert that no two exported operations or webhooks share an id across the
+     * audiences.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return void
@@ -122,7 +125,7 @@ final readonly class DocumentedRouteCollector
             $operations[$audience] = $routes->operations($audience);
         }
 
-        (new OperationIdCollisionGuard)->assertUnique($operations);
+        (new OperationIdCollisionGuard)->assertUnique($operations, $routes->webhooksByAudience);
     }
 
     /**

@@ -1164,6 +1164,41 @@
             }
         }
     },
+    "webhooks": {
+        "user.renamed": {
+            "post": {
+                "tags": [
+                    "FilterableUser"
+                ],
+                "summary": "A user was renamed",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FilterableUser"
+                            },
+                            "examples": {
+                                "default": {
+                                    "value": {
+                                        "_type": "filterable_users",
+                                        "id": 1,
+                                        "full_name": "string",
+                                        "email": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "The receiver accepted the request."
+                    }
+                }
+            }
+        }
+    },
     "components": {
         "schemas": {
             "CursorPaginationLinks": {
@@ -2545,6 +2580,15 @@
                         "before": "`GET /reports/legacy`",
                         "after": "`GET /reports`"
                     }
+                },
+                {
+                    "kind": "breaking",
+                    "title": "The user renamed webhook is no longer sent.",
+                    "description": null,
+                    "endpoints": [
+                        "POST user.renamed"
+                    ],
+                    "migration": null
                 }
             ]
         },
@@ -2570,78 +2614,67 @@
             "code": 10001,
             "name": "Unknown Error",
             "description": "Oh no! Something has gone wrong!",
-            "status": 500,
-            "group": null
+            "status": 500
         },
         {
             "code": 10102,
             "name": "Forbidden",
             "description": "You do not have the necessary privileges to perform this action",
-            "status": 403,
-            "group": null
+            "status": 403
         },
         {
             "code": 10103,
             "name": "Not Found",
             "description": "The requested resource could not be found",
-            "status": 404,
-            "group": null
+            "status": 404
         },
         {
             "code": 10104,
             "name": "Method Not Allowed",
             "description": "This request is not permitted",
-            "status": 405,
-            "group": null
+            "status": 405
         },
         {
             "code": 10106,
             "name": "Invalid Input",
             "description": "The information supplied was invalid",
-            "status": 422,
-            "group": null
+            "status": 422
         },
         {
             "code": 10108,
             "name": "Conflict",
             "description": "The request could not be completed due to a conflict with the current state of the resource",
-            "status": 409,
-            "group": null
+            "status": 409
         },
         {
             "code": 10200,
             "name": "Maintenance Mode",
             "description": "Laravel is currently in maintenance mode, please try again a little later",
-            "status": 503,
-            "group": null
+            "status": 503
         },
         {
             "code": 10201,
             "name": "Query Too Expensive",
             "description": "The query exceeds a limit on how much work a single request may ask for, please narrow it and try again",
-            "status": 422,
-            "group": null
+            "status": 422
         },
         {
             "code": 10202,
             "name": "API Version Required",
             "description": "The request must name the API version it was built against",
-            "status": 400,
-            "group": null
+            "status": 400
         },
         {
             "code": 10203,
             "name": "Unsupported API Version",
             "description": "The requested API version is not one this API serves",
-            "status": 400,
-            "group": null
+            "status": 400
         },
         {
             "code": 10204,
             "name": "Retired API Version",
             "description": "The requested API version has been retired, please migrate to a supported version",
-            "status": 410,
-            "group": null
+            "status": 410
         }
     ]
 }

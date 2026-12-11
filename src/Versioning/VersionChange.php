@@ -53,8 +53,9 @@ abstract class VersionChange
     }
 
     /**
-     * List the operations, by route name or Controller@action, the change's
-     * note names, by default those of operations() and removesOperations().
+     * List the operations, by route name, Controller@action or webhook name,
+     * the change's note names, by default those of operations() and
+     * removesOperations().
      *
      * @return list<string>
      */
@@ -74,8 +75,9 @@ abstract class VersionChange
     }
 
     /**
-     * List the operations, by route name or Controller@action, whose requests
-     * the change upgrades and whose responses and errors it downgrades.
+     * List the operations, by route name, Controller@action or webhook name,
+     * whose requests the change upgrades and whose responses and errors it
+     * downgrades; a webhook is never upgraded or downgraded at runtime.
      *
      * @return list<string>
      */
@@ -96,8 +98,9 @@ abstract class VersionChange
     }
 
     /**
-     * List the operations, by route name or Controller@action, that the version
-     * introducing the change and every newer one no longer serve.
+     * List the operations, by route name, Controller@action or webhook name,
+     * that the version introducing the change and every newer one no longer
+     * serve or send.
      *
      * @return list<string>
      */

@@ -28,6 +28,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Docs\ErrorCodeList;
@@ -43,9 +44,11 @@ use SineMacula\ApiToolkit\OpenApi\OpenApiAssembler;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassNameResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ColumnTypeMapper;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentableRouteFilter;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
+use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhookCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\GlobalErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RequestBodyResolver;
@@ -96,6 +99,10 @@ use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
+use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\AliasedStatusUserResource;
 use Tests\Fixtures\Resources\CustomNamedResource;
@@ -817,7 +824,7 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame(['Error10001', 'Error10102', 'Error10103', 'Error10106', 'Error10108'], array_keys($components['examples']));
         self::assertArrayNotHasKey('responses', $components);
         self::assertSame(
-            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'This request is not permitted', 'status' => 405, 'group' => null],
+            ['code' => 10104, 'name' => 'Method Not Allowed', 'description' => 'This request is not permitted', 'status' => 405],
             $codes[3],
         );
     }
@@ -1498,6 +1505,121 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the audience's webhooks follow the paths, their payloads,
+     * header components and tags reaching the document.
+     *
+     * @return void
+     */
+    public function testWebhooksFollowThePathsAndReachTheirSchemasHeadersAndTags(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tags', ['User']);
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class, SessionStartedWebhook::class]);
+        $this->config()->set('api-toolkit.openapi.webhooks.envelope', WebhookEnvelope::class);
+        $this->config()->set('api-toolkit.openapi.webhooks.event_property', 'type');
+        $this->config()->set('api-toolkit.openapi.webhooks.headers', ['Webhook-Id' => []]);
+        $this->useDocsDirectory(['webhooks/user.updated.md' => 'Sent when a user changes.']);
+
+        $document = $this->assemble();
+
+        self::assertSame(['openapi', 'info', 'paths', 'webhooks', 'components', 'tags'], array_keys($document));
+        self::assertIsArray($document['webhooks']);
+        self::assertSame(['user.updated', 'session.started'], array_keys($document['webhooks']));
+
+        $updated = $document['webhooks']['user.updated']['post'];
+
+        self::assertSame('Sent when a user changes.', $updated['description']);
+        self::assertSame(['$ref' => '#/components/schemas/User'], $updated['requestBody']['content']['application/json']['schema']['properties']['data']);
+        self::assertSame([['name' => 'User'], ['name' => 'Sessions']], $document['tags']);
+        self::assertSame(
+            ['CursorPaginationLinks', 'CursorPaginationMeta', 'MfaChallenge', 'Organization', 'PaginationLinks', 'PaginationMeta', 'SignedInShape', 'User', 'UserStatus'],
+            array_keys((array) $document['components']['schemas']),
+        );
+        self::assertSame(['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']], $document['components']['parameters']['Webhook-Id']);
+        self::assertValidDocument($document);
+    }
+
+    /**
+     * Test that a schema reached only through a webhook header's schema, and
+     * those it references in turn, survive pruning in both modes.
+     *
+     * @return void
+     */
+    public function testSchemaReachedOnlyThroughAWebhookHeaderSurvivesPruning(): void
+    {
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [SessionStartedWebhook::class]);
+        $this->config()->set('api-toolkit.openapi.webhooks.headers', ['Webhook-Actor' => ['schema' => ['$ref' => '#/components/schemas/User']]]);
+        $this->publishVersions(static function (): void {});
+
+        $assembler = $this->makeAssembler();
+
+        foreach ([$assembler->assemble(), $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'))] as $document) {
+            self::assertSame(
+                ['CursorPaginationLinks', 'CursorPaginationMeta', 'MfaChallenge', 'Organization', 'PaginationLinks', 'PaginationMeta', 'SignedInShape', 'User', 'UserStatus'],
+                array_keys((array) $document['components']['schemas']),
+            );
+        }
+    }
+
+    /**
+     * Test that a document sending no webhook carries no webhooks object and no
+     * webhook header components.
+     *
+     * @return void
+     */
+    public function testDocumentSendingNoWebhookCarriesNoWebhooksOrHeaders(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [SessionStartedWebhook::class]);
+        $this->config()->set('api-toolkit.openapi.webhooks.headers', ['Webhook-Id' => []]);
+        $this->registerUserRoutes();
+
+        $assembler = $this->makeAssembler();
+        $internal  = $assembler->assemble('internal');
+
+        self::assertArrayNotHasKey('webhooks', $internal);
+        self::assertArrayNotHasKey('Webhook-Id', (array) $internal['components']['parameters']);
+        self::assertArrayNotHasKey('SignedInShape', (array) $internal['components']['schemas']);
+        self::assertArrayHasKey('Webhook-Id', (array) $assembler->assemble('public')['components']['parameters']);
+    }
+
+    /**
+     * Test that a versioned document sends only the webhooks of its version,
+     * each reshaped by the newer changes naming it and none negotiated, and
+     * keeps only the tags they use.
+     *
+     * @return void
+     */
+    public function testVersionedDocumentSendsTheWebhooksOfItsVersion(): void
+    {
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class, PaymentFailedWebhook::class]);
+        $this->config()->set('api-toolkit.openapi.tags', ['User', 'Webhooks']);
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->operation('user.updated', static fn (array $operation): array => [...$operation, 'summary' => 'A user changed']);
+        });
+
+        $assembler = $this->makeAssembler();
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+
+        self::assertIsArray($older['webhooks']);
+        self::assertIsArray($newer['webhooks']);
+        self::assertSame(['user.updated'], array_keys($older['webhooks']));
+
+        $updated = $older['webhooks']['user.updated']['post'];
+
+        self::assertIsArray($updated);
+        self::assertSame('A user changed', $updated['summary']);
+        self::assertArrayNotHasKey('parameters', $updated);
+        self::assertIsArray($updated['responses']);
+        self::assertSame(['2XX'], array_keys($updated['responses']));
+        self::assertSame([['name' => 'User']], $older['tags']);
+        self::assertSame(['user.updated', 'invoice.payment_failed'], array_keys($newer['webhooks']));
+        self::assertSame([['name' => 'User'], ['name' => 'Webhooks']], $newer['tags']);
+        self::assertSame('A user was updated', $newer['webhooks']['user.updated']['post']['summary']);
+    }
+
+    /**
      * Test that nothing configured adds no operationId, summary, top-level tags
      * or tag groups.
      *
@@ -2093,12 +2215,15 @@ final class OpenApiAssemblerTest extends TestCase
                 $errors,
                 new SuccessResponseBuilder(
                     new EnvelopeBuilder,
-                    new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas),
+                    new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder),
                     new ResponseHeaderResolver,
                     new ResponseStatusResolver,
                 ),
                 new RouteMiddlewareResolver($this->router()),
-                new DeclaredExampleBuilder(new ResponseSchemaResolver($catalogue, new EnvelopeBuilder, $definedSchemas), new ErrorExampleBuilder($catalogue)),
+                new DeclaredExampleBuilder(
+                    new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $definedSchemas), new EnvelopeBuilder),
+                    new ErrorExampleBuilder($catalogue),
+                ),
             ),
             new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($this->router())),
             new EnumSchemaBuilder,
@@ -2117,6 +2242,8 @@ final class OpenApiAssemblerTest extends TestCase
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
+            new DocumentedWebhookCollector($this->router(), new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
         );
     }
 

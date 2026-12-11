@@ -17,6 +17,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRouteCollector;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
+use Tests\Concerns\BuildsDocumentedRoutes;
 use Tests\Fixtures\Models\ManualUser;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
@@ -34,6 +35,7 @@ use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\PathUnmappedController;
 use Tests\Fixtures\OpenApi\Vendor\PathVendorController;
+use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\UserResource;
@@ -50,6 +52,8 @@ use Tests\TestCase;
 #[CoversClass(DocumentedRouteCollector::class)]
 final class DocumentedRouteCollectorTest extends TestCase
 {
+    use BuildsDocumentedRoutes;
+
     /**
      * Test that a resource action carries its resource, tag and handler.
      *
@@ -619,13 +623,53 @@ final class DocumentedRouteCollectorTest extends TestCase
     }
 
     /**
+     * Test that the given webhooks are carried beside the routes and share
+     * their operationIds' uniqueness.
+     *
+     * @return void
+     */
+    public function testWebhooksAreCarriedAndShareTheIdUniqueness(): void
+    {
+        $this->config()->set('api-toolkit.openapi.operation_ids', true);
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $webhook = self::documentedWebhook('user.updated', operationId: 'user.updated');
+
+        self::assertSame([$webhook], $this->collect(['public'], webhooks: ['public' => [$webhook]])->webhooks('public'));
+
+        $this->expectException(OperationIdCollisionException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The operationId "users.index" is claimed by both [GET /users (%s::index)] and [webhook users.updated (%s)].',
+            PathFixtureController::class,
+            UserUpdatedWebhook::class,
+        ));
+
+        $this->collect(['public'], webhooks: ['public' => [self::documentedWebhook('users.updated', operationId: 'users.index')]]);
+    }
+
+    /**
+     * Test that a webhook's id is not checked while ids are off.
+     *
+     * @return void
+     */
+    public function testWebhooksAreNotCheckedWhileIdsAreOff(): void
+    {
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
+
+        $webhooks = ['public' => [self::documentedWebhook('a', operationId: 'users.index'), self::documentedWebhook('b', operationId: 'users.index')]];
+
+        self::assertSame($webhooks['public'], $this->collect(['public'], webhooks: $webhooks)->webhooks('public'));
+    }
+
+    /**
      * Collect the routes of the given audiences under the resource map.
      *
      * @param  list<string>  $audiences
      * @param  array<class-string, class-string>  $resourceMap
+     * @param  array<string, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
      * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
      */
-    private function collect(array $audiences, array $resourceMap = [User::class => UserResource::class]): DocumentedRoutes
+    private function collect(array $audiences, array $resourceMap = [User::class => UserResource::class], array $webhooks = []): DocumentedRoutes
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
@@ -637,7 +681,7 @@ final class DocumentedRouteCollectorTest extends TestCase
             new AudienceConfiguration,
             new DocumentableRouteFilter,
             new TagResolver,
-        ))->collect($audiences);
+        ))->collect($audiences, $webhooks);
     }
 
     /**
