@@ -300,7 +300,6 @@ final class ErrorExampleBuilderTest extends TestCase
             ]],
             $builder->build($this->paths(['Error20001' => ['$ref' => '#/components/examples/Error20001']])),
         );
-        self::assertSame('The widget failed.', $builder->summary(20001));
     }
 
     /**

@@ -86,6 +86,13 @@ final class OpenApiExamplesTest extends TestCase
         'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
     ];
 
+    /** The files the rejected sign-in action names */
+    private const array REJECTED_FILES = [
+        'examples/auth/sign-in-422.json'        => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
+        'examples/auth/wrong-password-422.json' => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"password": ["Wrong."]}}}',
+        'examples/auth/sign-in-400.json'        => '{"error": {"status": 400, "code": 10100, "detail": "Malformed."}}',
+    ];
+
     /** The files the described sign-in action names */
     private const array DESCRIBED_FILES = [
         'examples/auth/sign-in-password.json'        => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
@@ -662,7 +669,7 @@ final class OpenApiExamplesTest extends TestCase
             ['summary' => 'Signed in', 'value' => ['data' => ['status' => 'signed_in', 'token' => 't']]],
             $this->decoded($this->resolveReference($document, $operation . '/responses/200/content/application~1json/examples/signed-in')),
         );
-        self::assertSame('Email taken', $this->resolveReference($document, $operation . '/responses/422/content/application~1json/examples/Error10106/summary'));
+        self::assertSame('Email taken', $this->resolveReference($document, $operation . '/responses/422/content/application~1json/examples/email-taken/summary'));
         $this->assertValidDocument($document);
     }
 
@@ -703,7 +710,7 @@ final class OpenApiExamplesTest extends TestCase
         $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
 
         $this->expectException(ExampleMismatchException::class);
-        $this->expectExceptionMessage('The declared example [Error10106] for POST /sign-in response 422 in the [public] audience does not match its schema at /error/meta/email');
+        $this->expectExceptionMessage('The declared example [email-taken] for POST /sign-in response 422 in the [public] audience does not match its schema at /error/meta/email');
 
         $this->export();
     }
@@ -725,8 +732,8 @@ final class OpenApiExamplesTest extends TestCase
         $examples = '/responses/422/content/application~1json/examples';
 
         self::assertSame(
-            ['summary' => 'Invalid Input', 'value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.', 'meta' => ['email' => ['Taken.']]]]],
-            json_decode(json_encode($this->resolveReference($document, '#/paths/~1sign-in/post' . $examples . '/Error10106'), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR),
+            ['email-taken' => ['value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.', 'meta' => ['email' => ['Taken.']]]]]],
+            $this->decoded($this->resolveReference($document, '#/paths/~1sign-in/post' . $examples)),
         );
         self::assertSame(['$ref' => '#/components/examples/Error10106'], $this->resolveReference($document, '#/paths/~1sign-up/post' . $examples . '/Error10106'));
         self::assertNotNull($this->resolveReference($document, '#/components/examples/Error10106'));
@@ -734,32 +741,64 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
-     * Test that a code every operation gives its own example keeps its envelope
-     * schema without an unused shared example, and that a version removing the
-     * declared examples restores the shared one, every reference resolving.
+     * Test that several declared examples of one code export under their own
+     * names, each validated against its schema.
+     *
+     * @return void
+     */
+    public function testSeveralErrorExamplesOfOneCodeExportUnderTheirNames(): void
+    {
+        $this->useDocsDirectory(self::REJECTED_FILES);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'rejectedSignIn']);
+
+        $document  = $this->export()->document;
+        $responses = '#/paths/~1sign-in/post/responses';
+
+        self::assertSame(
+            [
+                'email-taken'    => ['value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.', 'meta' => ['email' => ['Taken.']]]]],
+                'wrong-password' => ['value' => ['error' => ['status' => 422, 'code' => 10106, 'detail' => 'Invalid.', 'meta' => ['password' => ['Wrong.']]]]],
+            ],
+            $this->decoded($this->resolveReference($document, $responses . '/422/content/application~1json/examples')),
+        );
+        self::assertSame(['malformed'], array_keys((array) $this->resolveReference($document, $responses . '/400/content/application~1json/examples')));
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that a code every operation gives its own examples keeps its
+     * envelope schema without an unused shared example, and that a version
+     * removing the declared examples restores the shared one, every reference
+     * resolving.
      *
      * @return void
      */
     public function testCodeEveryOperationOverridesKeepsItsEnvelope(): void
     {
-        $this->useDocsDirectory(self::SIGN_IN_FILES);
+        $this->useDocsDirectory(self::REJECTED_FILES);
 
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01', 'changes' => [ScriptedChange::class]]]);
 
         $this->app?->instance(ScriptedChange::class, new ScriptedChange(onDocument: static function (VersionedDocument $document): void {
-            $document->removeExamples(PathDeclaredExampleController::class . '@signIn');
+            $document->removeExamples(PathDeclaredExampleController::class . '@rejectedSignIn');
         }));
 
-        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'signIn']);
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'rejectedSignIn']);
 
-        $current = $this->export()->document;
-        $older   = $this->export('2026-01-01')->document;
+        $current   = $this->export()->document;
+        $older     = $this->export('2026-01-01')->document;
+        $responses = '#/paths/~1sign-in/post/responses';
 
         self::assertNotNull($this->resolveReference($current, '#/components/schemas/Error10106'));
         self::assertNull($this->resolveReference($current, '#/components/examples/Error10106'));
         self::assertSame(
-            ['$ref' => '#/components/examples/Error10106'],
-            $this->resolveReference($older, '#/paths/~1sign-in/post/responses/422/content/application~1json/examples/Error10106'),
+            ['Error10106' => ['$ref' => '#/components/examples/Error10106']],
+            $this->resolveReference($older, $responses . '/422/content/application~1json/examples'),
+        );
+        self::assertSame(
+            ['Error10100' => ['$ref' => '#/components/examples/Error10100']],
+            $this->resolveReference($older, $responses . '/400/content/application~1json/examples'),
         );
         self::assertNotNull($this->resolveReference($older, '#/components/examples/Error10106'));
         self::assertNotNull($this->resolveReference($older, '#/components/schemas/Error10106'));
@@ -768,6 +807,28 @@ final class OpenApiExamplesTest extends TestCase
             $this->assertReferencesResolve($document);
             $this->assertValidDocument($document);
         }
+    }
+
+    /**
+     * Test that the version negotiation refusals joining a response keep the
+     * declared example it carries beside their own.
+     *
+     * @return void
+     */
+    public function testNegotiationRefusalsJoinADeclaredErrorExample(): void
+    {
+        $this->useDocsDirectory(self::REJECTED_FILES);
+
+        Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
+
+        $this->router()->post('sign-in', [PathDeclaredExampleController::class, 'rejectedSignIn'])->middleware('api');
+
+        $document = $this->export('2026-01-01')->document;
+        $examples = $this->resolveReference($document, '#/paths/~1sign-in/post/responses/400/content/application~1json/examples');
+
+        self::assertSame(['malformed', 'Error10202', 'Error10203'], array_keys((array) $examples));
+        $this->assertReferencesResolve($document);
+        $this->assertValidDocument($document);
     }
 
     /**

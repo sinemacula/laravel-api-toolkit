@@ -2150,11 +2150,13 @@ public function signIn(): JsonResponse {}
 
 `#[RequestExample]` names a request body example and its file, read from the same directories, and replaces the
 generated one wherever the operation documents the body, so a body taking several shapes can show one of each.
-`#[ErrorExample]` names an error status, its code and a file holding the error body as sent, and replaces the code's
-shared `Error<code>` example on that operation's response, under the same name; the file's `error.status` and
-`error.code` must be those declared. Each is validated against the schema beside it. The export fails on a request
-example on a route sending no body or a `POST`, `PUT` or `PATCH` operation documenting none, an error example for a
-status or code the operation does not answer, and a name, or an error status and code, declared twice:
+`#[ErrorExample]` names an error status, its code, the example's name and a file holding the error body as sent. The
+examples declared for a code replace its shared `Error<code>` example on that operation's response, under their own
+names and in declaration order, so one code can show several cases; the file's `error.status` and `error.code` must be
+those declared, and a name of the form `Error<code>`, which the shared examples take, is refused. Each is validated
+against the schema beside it. The export fails on a request example on a route sending no body or a `POST`, `PUT` or
+`PATCH` operation documenting none, an error example for a status or code the operation does not answer, and a request
+example name, or an error example name for one status, declared twice:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ErrorExample;
@@ -2162,15 +2164,16 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 
 #[RequestExample('password', 'auth/sign-in-password.json')]
 #[RequestExample('passkey', 'auth/sign-in-passkey.example.json')]
-#[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'auth/sign-in-422.json')]
+#[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'email-taken', 'auth/sign-in-422.json')]
+#[ErrorExample(HttpStatus::UNPROCESSABLE_CONTENT, ErrorCode::INVALID_INPUT, 'wrong-password', 'auth/wrong-password-422.json')]
 public function signIn(SignIn $input): JsonResponse {}
 ```
 
 Each of the three attributes may name a file ending `.example.json` instead, holding an OpenAPI Example Object: a string
-`summary`, an optional string `description` and the `value`, exported together, an error example's summary replacing its
-code's title. The suffix decides, not the content: any other `.json` file is the body as sent, whatever its keys, and a
-`.example.json` file missing its summary or value, holding another key, or giving its summary or description as anything
-but a string fails the export:
+`summary`, an optional string `description` and the `value`, exported together. A declared error example takes a summary
+only from such a file, never its code's title. The suffix decides, not the content: any other `.json` file is the body
+as sent, whatever its keys, and a `.example.json` file missing its summary or value, holding another key, or giving its
+summary or description as anything but a string fails the export:
 
 ```json
 {

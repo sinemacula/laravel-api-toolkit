@@ -9,7 +9,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Builder\DeclaredExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
-use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor;
@@ -66,6 +65,13 @@ final class DeclaredExampleBuilderTest extends TestCase
         'examples/auth/sign-in-password.json' => '{"method": "password", "email": "ada@example.com", "password": "correct-horse"}',
         'examples/auth/sign-in-passkey.json'  => '{"method": "passkey", "challenge": "9b2f3c1e-4d5a-4b6c-8d7e-0f1a2b3c4d5e", "credential": {"id": "cred"}}',
         'examples/auth/sign-in-422.json'      => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"email": ["Taken."]}}}',
+    ];
+
+    /** The files of the rejected sign-in actions, beside the sign-in error */
+    private const array REJECTED_FILES = [
+        'examples/auth/wrong-password-422.json' => '{"error": {"status": 422, "code": 10106, "detail": "Invalid.", "meta": {"password": ["Wrong."]}}}',
+        'examples/auth/widget-422.json'         => '{"error": {"status": 422, "code": 20001, "detail": "The widget is invalid."}}',
+        'examples/auth/sign-in-400.json'        => '{"error": {"status": 400, "code": 10100, "detail": "Malformed."}}',
     ];
 
     /** The files the described sign-in action names */
@@ -289,11 +295,11 @@ final class DeclaredExampleBuilderTest extends TestCase
 
     /**
      * Test that a declared error example replaces its code's shared example on
-     * its status alone, under the same name and the shared summary.
+     * its status alone, under its own name and with no summary of its code's.
      *
      * @return void
      */
-    public function testErrorExampleReplacesItsCodesSharedExample(): void
+    public function testErrorExampleReplacesItsCodesSharedExampleUnderItsName(): void
     {
         $this->useDocsDirectory(self::SIGN_IN_FILES);
 
@@ -302,11 +308,62 @@ final class DeclaredExampleBuilderTest extends TestCase
 
         self::assertSame(self::INVALID['content']['application/json']['schema'], $media['schema']);
         self::assertSame(
-            '{"Error10106":{"summary":"Invalid Input","value":{"error":{"status":422,"code":10106,"detail":"Invalid.","meta":{"email":["Taken."]}}}},'
+            '{"email-taken":{"value":{"error":{"status":422,"code":10106,"detail":"Invalid.","meta":{"email":["Taken."]}}}},'
             . '"Error20001":{"$ref":"#\/components\/examples\/Error20001"}}',
             json_encode($media['examples'], JSON_THROW_ON_ERROR),
         );
         self::assertSame(self::SIGN_IN['responses'][200], $built['responses'][200]);
+    }
+
+    /**
+     * Test that the examples declared for one code replace its shared example
+     * in declaration order, between the untouched examples of other codes, on
+     * each status.
+     *
+     * @return void
+     */
+    public function testErrorExamplesOfOneCodeReplaceItsSharedExampleInOrder(): void
+    {
+        $this->useDocsDirectory(self::REJECTED_FILES + self::SIGN_IN_FILES);
+
+        $operation = ['responses' => [
+            400 => $this->errorResponse(['Error10100']),
+            422 => $this->errorResponse(['Error20001', 'Error10106', 'Error10201']),
+        ]];
+
+        $built = $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'rejectedSignIn'), 'post', 'public');
+
+        self::assertSame(['malformed'], array_keys($this->examplesOf($built, 400)));
+        self::assertSame(['Error20001', 'email-taken', 'wrong-password', 'Error10201'], array_keys($this->examplesOf($built, 422)));
+        self::assertSame(
+            '{"value":{"error":{"status":422,"code":10106,"detail":"Invalid.","meta":{"password":["Wrong."]}}}}',
+            json_encode($this->examplesOf($built, 422)['wrong-password'], JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(['$ref' => '#/components/examples/Error10201'], $this->examplesOf($built, 422)['Error10201']);
+    }
+
+    /**
+     * Test that the examples of codes declared interleaved on one status are
+     * grouped at each code's position, and that one name serves two statuses.
+     *
+     * @return void
+     */
+    public function testErrorExamplesOfSeveralCodesTakeTheirCodesPositions(): void
+    {
+        $this->useDocsDirectory(self::REJECTED_FILES + self::SIGN_IN_FILES);
+
+        $operation = ['responses' => [
+            400 => $this->errorResponse(['Error10100']),
+            422 => $this->errorResponse(['Error10106', 'Error20001']),
+        ]];
+
+        $built = $this->builder()->withExamples($operation, $this->route(PathDeclaredExampleController::class, 'everyRejection'), 'post', 'public');
+
+        self::assertSame(['email-taken', 'wrong-password', 'widget-failed'], array_keys($this->examplesOf($built, 422)));
+        self::assertSame(
+            '{"email-taken":{"value":{"error":{"status":400,"code":10100,"detail":"Malformed."}}}}',
+            json_encode($this->examplesOf($built, 400), JSON_THROW_ON_ERROR),
+        );
     }
 
     /**
@@ -347,7 +404,7 @@ final class DeclaredExampleBuilderTest extends TestCase
         self::assertSame('{"signed-in":{"summary":"Signed in","value":{"data":{"token":"t"}}}}', json_encode($this->examplesOf($built, 200), JSON_THROW_ON_ERROR));
         self::assertSame(
             '{"summary":"Email taken","description":"Another member holds the email.","value":{"error":{"status":422,"code":10106}}}',
-            json_encode($this->examplesOf($built, 422)['Error10106'], JSON_THROW_ON_ERROR),
+            json_encode($this->examplesOf($built, 422)['email-taken'], JSON_THROW_ON_ERROR),
         );
     }
 
@@ -364,7 +421,7 @@ final class DeclaredExampleBuilderTest extends TestCase
         $this->useDocsDirectory(['examples/auth/sign-in-422.example.json' => $file] + self::DESCRIBED_FILES);
 
         $this->expectDeclarationFailure(sprintf(
-            'The error example [auth/sign-in-422.example.json] on %s::describedSignIn must carry status 422 and error code 10106, as declared.',
+            'The error example [email-taken] on %s::describedSignIn must carry status 422 and error code 10106, as declared.',
             PathDeclaredExampleController::class,
         ));
 
@@ -402,7 +459,7 @@ final class DeclaredExampleBuilderTest extends TestCase
         $this->useDocsDirectory(self::SIGN_IN_FILES);
 
         $this->expectDeclarationFailure(sprintf(
-            'The error example [auth/sign-in-422.json] on %s::signIn names status 422 with error code 10106, which the operation does not answer with.',
+            'The error example [email-taken] on %s::signIn names status 422 with error code 10106, which the operation does not answer with.',
             PathDeclaredExampleController::class,
         ));
 
@@ -436,7 +493,7 @@ final class DeclaredExampleBuilderTest extends TestCase
         $this->useDocsDirectory(['examples/auth/sign-in-422.json' => $file] + self::SIGN_IN_FILES);
 
         $this->expectDeclarationFailure(sprintf(
-            'The error example [auth/sign-in-422.json] on %s::signIn must carry status 422 and error code 10106, as declared.',
+            'The error example [email-taken] on %s::signIn must carry status 422 and error code 10106, as declared.',
             PathDeclaredExampleController::class,
         ));
 
@@ -598,6 +655,19 @@ final class DeclaredExampleBuilderTest extends TestCase
     }
 
     /**
+     * Build an error response referencing the shared examples by name.
+     *
+     * @param  list<string>  $names
+     * @return array<string, mixed>
+     */
+    private function errorResponse(array $names): array
+    {
+        $references = array_map(static fn (string $name): array => ['$ref' => '#/components/examples/' . $name], $names);
+
+        return ['description' => 'Failed.', 'content' => ['application/json' => ['schema' => ['type' => 'object'], 'examples' => array_combine($names, $references)]]];
+    }
+
+    /**
      * Expect an example declaration to fail with the message.
      *
      * @param  string  $message
@@ -660,6 +730,6 @@ final class DeclaredExampleBuilderTest extends TestCase
 
         $schemas = new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, new DefinedSchemaRegistry), new EnvelopeBuilder);
 
-        return new DeclaredExampleBuilder($schemas, new ErrorExampleBuilder($catalogue));
+        return new DeclaredExampleBuilder($schemas);
     }
 }
