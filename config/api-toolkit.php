@@ -290,7 +290,7 @@ return [
 
         // Installed packages' namespaces, or namespaces within them, to scan
         // for ApiException subclasses declaring a CODE; the root composer.json
-        // autoload namespaces are always scanned, never its autoload-dev ones
+        // autoload namespaces are always scanned, its autoload-dev ones are not
         'exception_namespaces' => [],
 
         // Outgoing webhooks, documented under the document's webhooks and never

@@ -203,7 +203,7 @@ final class ApiExceptionDiscovererTest extends TestCase
      */
     public function testExtraNamespaceBelowAnInstalledPrefixScansItsDirectory(): void
     {
-        $installed = ['Tests\Fixtures\\' => [dirname($this->fixtureExceptionsDirectory())]];
+        $installed = ['Tests\\' => [dirname($this->fixtureExceptionsDirectory(), 2)]];
 
         self::assertSame(
             [WidgetFailureException::class, WidgetLockedException::class, WidgetSealedException::class],

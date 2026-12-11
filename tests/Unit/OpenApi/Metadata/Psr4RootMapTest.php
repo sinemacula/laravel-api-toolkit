@@ -68,6 +68,24 @@ final class Psr4RootMapTest extends TestCase
     }
 
     /**
+     * Test that a composer.json keeps an absolute directory and a fallback
+     * prefix, and reads backslashes as directory separators.
+     *
+     * @return void
+     */
+    public function testFromComposerJsonReadsDirectoriesAsComposerDoes(): void
+    {
+        $file = $this->writeManifest(<<<'JSON'
+            {"autoload": {"psr-4": {"": "lib\\core/", "Acme\\": ["/opt/acme/src/", "C:\\acme\\src"]}}}
+            JSON);
+
+        self::assertSame(
+            ['' => [dirname($file) . '/lib/core/'], 'Acme\\' => ['/opt/acme/src/', 'C:/acme/src']],
+            Psr4RootMap::fromComposerJson($file)->all(),
+        );
+    }
+
+    /**
      * Test that a composer.json without an autoload section maps nothing.
      *
      * @return void
