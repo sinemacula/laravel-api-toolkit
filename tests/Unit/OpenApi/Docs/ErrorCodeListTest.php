@@ -150,6 +150,20 @@ final class ErrorCodeListTest extends TestCase
     }
 
     /**
+     * Test that a code mapped to a group named "0" keeps it.
+     *
+     * @return void
+     */
+    public function testGroupNamedZeroIsKept(): void
+    {
+        $this->configureGroups([AppErrorCode::class => '0']);
+
+        $codes = $this->errorCodes()->for(['paths' => self::paths(), 'x-tagGroups' => self::tagGroups('0')]);
+
+        self::assertSame([20001 => '0'], array_column($codes, 'group', 'code'));
+    }
+
+    /**
      * Build the list, over the application's global middleware, from a
      * catalogue holding a code only a success response references, and none of
      * the code a default response references.
@@ -181,7 +195,7 @@ final class ErrorCodeListTest extends TestCase
      */
     private function configureGroups(array $groups): void
     {
-        config()->set('api-toolkit.openapi.tag_groups', ['Platform' => ['Users'], 'Billing' => ['Invoices'], 2024 => ['Reports']]);
+        config()->set('api-toolkit.openapi.tag_groups', ['Platform' => ['Users'], 'Billing' => ['Invoices'], 2024 => ['Reports'], 0 => ['Ledger']]);
         config()->set('api-toolkit.openapi.error_code_groups', $groups);
     }
 
