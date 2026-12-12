@@ -84,6 +84,50 @@ final readonly class FilterSchemaBuilder
     }
 
     /**
+     * Build the schema of an operator's value from its declared shape, or null
+     * when the item cap refuses every value of the shape.
+     *
+     * @param  \SineMacula\ApiToolkit\Enums\FilterValueShape|null  $shape
+     * @param  array<string, mixed>  $value
+     * @param  int  $items
+     * @return array<string, mixed>|null
+     */
+    public static function operandOf(?FilterValueShape $shape, array $value, int $items): ?array
+    {
+        $capped = $items > 0 ? ['maxItems' => $items] : [];
+
+        return match ($shape) {
+            FilterValueShape::SCALAR   => $value,
+            FilterValueShape::LIST     => ['type' => 'array', 'items' => $value, ...$capped],
+            FilterValueShape::BOUNDS   => $items === 1 ? null : ['type' => 'array', 'items' => $value, 'minItems' => 2, 'maxItems' => 2],
+            FilterValueShape::PRESENCE => ['const' => true],
+            FilterValueShape::ELEMENTS => ['anyOf' => [self::SCALAR, ['type' => 'array', 'items' => self::SCALAR, 'minItems' => 1, ...$capped]]],
+            null                       => [],
+        };
+    }
+
+    /**
+     * Build the schema of the canonical value a column of the catalogue type
+     * compares.
+     *
+     * @param  string|null  $type
+     * @return array<string, mixed>
+     */
+    public static function storedValueOf(?string $type): array
+    {
+        return match (ColumnValueKind::of($type)) {
+            ColumnValueKind::INTEGER   => self::buildInteger((string) $type),
+            ColumnValueKind::NUMBER    => self::buildNumber((string) $type),
+            ColumnValueKind::BOOLEAN   => ['type' => 'boolean'],
+            ColumnValueKind::DATE      => ['type' => 'string', 'format' => 'date'],
+            ColumnValueKind::DATETIME  => ['type' => 'string', 'pattern' => ColumnLiteral::DATE_TIME_PATTERN],
+            ColumnValueKind::UUID      => ['type' => 'string', 'format' => 'uuid'],
+            ColumnValueKind::TEXT      => ['type' => 'string'],
+            ColumnValueKind::UNCHECKED => self::SCALAR,
+        };
+    }
+
+    /**
      * Build one filter document schema per query surface, claiming each name
      * against those already claimed.
      *
@@ -166,7 +210,7 @@ final readonly class FilterSchemaBuilder
 
         foreach ($column->operators as $token) {
 
-            $operand = $this->buildOperand($this->catalogue->getOperatorShape($token), $value, $items);
+            $operand = self::operandOf($this->catalogue->getOperatorShape($token), $value, $items);
 
             if ($operand === null) {
                 continue;
@@ -178,29 +222,6 @@ final readonly class FilterSchemaBuilder
         $object = ['type' => 'object', 'properties' => $operators, 'minProperties' => 1, 'additionalProperties' => false];
 
         return in_array(self::EQUALITY, $column->operators, true) ? ['anyOf' => [$value, $object]] : $object;
-    }
-
-    /**
-     * Build the schema of an operator's value from its declared shape, or null
-     * when the item cap refuses every value of the shape.
-     *
-     * @param  \SineMacula\ApiToolkit\Enums\FilterValueShape|null  $shape
-     * @param  array<string, mixed>  $value
-     * @param  int  $items
-     * @return array<string, mixed>|null
-     */
-    private function buildOperand(?FilterValueShape $shape, array $value, int $items): ?array
-    {
-        $capped = $items > 0 ? ['maxItems' => $items] : [];
-
-        return match ($shape) {
-            FilterValueShape::SCALAR   => $value,
-            FilterValueShape::LIST     => ['type' => 'array', 'items' => $value, ...$capped],
-            FilterValueShape::BOUNDS   => $items === 1 ? null : ['type' => 'array', 'items' => $value, 'minItems' => 2, 'maxItems' => 2],
-            FilterValueShape::PRESENCE => ['const' => true],
-            FilterValueShape::ELEMENTS => ['anyOf' => [self::SCALAR, ['type' => 'array', 'items' => self::SCALAR, 'minItems' => 1, ...$capped]]],
-            null                       => [],
-        };
     }
 
     /**
@@ -244,28 +265,7 @@ final readonly class FilterSchemaBuilder
             return ['$ref' => $this->enums->reference($enum)];
         }
 
-        return $this->buildStored($this->literal->typeOf($model, $column));
-    }
-
-    /**
-     * Build the schema of the canonical value a column of the catalogue type
-     * compares.
-     *
-     * @param  string|null  $type
-     * @return array<string, mixed>
-     */
-    private function buildStored(?string $type): array
-    {
-        return match (ColumnValueKind::of($type)) {
-            ColumnValueKind::INTEGER   => $this->buildInteger((string) $type),
-            ColumnValueKind::NUMBER    => $this->buildNumber((string) $type),
-            ColumnValueKind::BOOLEAN   => ['type' => 'boolean'],
-            ColumnValueKind::DATE      => ['type' => 'string', 'format' => 'date'],
-            ColumnValueKind::DATETIME  => ['type' => 'string', 'pattern' => ColumnLiteral::DATE_TIME_PATTERN],
-            ColumnValueKind::UUID      => ['type' => 'string', 'format' => 'uuid'],
-            ColumnValueKind::TEXT      => ['type' => 'string'],
-            ColumnValueKind::UNCHECKED => self::SCALAR,
-        };
+        return self::storedValueOf($this->literal->typeOf($model, $column));
     }
 
     /**
@@ -275,7 +275,7 @@ final readonly class FilterSchemaBuilder
      * @param  string  $type
      * @return array<string, mixed>
      */
-    private function buildInteger(string $type): array
+    private static function buildInteger(string $type): array
     {
         [$minimum, $maximum] = ColumnLiteral::INTEGER_BOUNDS[$type] ?? [PHP_INT_MIN, PHP_INT_MAX];
 
@@ -289,7 +289,7 @@ final readonly class FilterSchemaBuilder
      * @param  string  $type
      * @return array<string, mixed>
      */
-    private function buildNumber(string $type): array
+    private static function buildNumber(string $type): array
     {
         return $type === 'float4'
             ? ['type' => 'number', 'format' => 'float', 'minimum' => -self::SINGLE_MAX, 'maximum' => self::SINGLE_MAX]

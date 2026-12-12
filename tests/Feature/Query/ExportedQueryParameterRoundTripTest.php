@@ -17,7 +17,10 @@ use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
 use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnumSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
+use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Concerns\ValidatesOpenApiDocuments;
@@ -39,6 +42,7 @@ use Tests\TestCase;
  * @internal
  */
 #[CoversClass(FilterSchemaBuilder::class)]
+#[CoversClass(QueryExampleBuilder::class)]
 #[CoversClass(QueryParameterBuilder::class)]
 final class ExportedQueryParameterRoundTripTest extends TestCase
 {
@@ -164,6 +168,60 @@ final class ExportedQueryParameterRoundTripTest extends TestCase
     }
 
     /**
+     * Test that every example the index's filter and order descriptions show is
+     * accepted by the exported schema and answered.
+     *
+     * @return void
+     */
+    public function testEveryDescribedExampleIsAnswered(): void
+    {
+        $filters = $this->examples('filters');
+        $orders  = $this->examples('order');
+
+        self::assertSame(['{"first_name":{"$eq":"string"}}', '{"$scope":"upcoming"}'], $filters);
+        self::assertSame(['name,created_at:desc'], $orders);
+
+        foreach ($filters as $filter) {
+
+            $result = $this->validateAgainstExported($this->exported(), self::FILTERS, json_decode($filter));
+
+            self::assertTrue($result->isValid(), $this->formatErrors($result));
+
+            $this->filtered($filter)->assertOk();
+        }
+
+        $this->getJson('/users?order=' . $orders[0])->assertOk();
+    }
+
+    /**
+     * Test that the example built on each filterable column of the resource
+     * alone is answered.
+     *
+     * @return void
+     */
+    public function testTheExampleOnEachFilterableColumnIsAnswered(): void
+    {
+        assert($this->app !== null);
+
+        $surface = $this->app->make(MetadataCatalogue::class)->getQuerySurface(ManualUserResource::class, ManualUser::class);
+
+        assert($surface !== null);
+
+        foreach ($surface->columns as $column) {
+
+            if ($column->capability === null) {
+                continue;
+            }
+
+            $example = $this->app->make(QueryExampleBuilder::class)->filter(new QuerySurfaceDescriptor($surface->resource, [$column], models: $surface->models));
+
+            self::assertNotNull($example, $column->column);
+
+            $this->filtered($example)->assertOk();
+        }
+    }
+
+    /**
      * Define the database migrations, adding the columns the resource reads.
      *
      * @return void
@@ -180,6 +238,7 @@ final class ExportedQueryParameterRoundTripTest extends TestCase
             $table->double('latitude')->nullable();
             $table->double('longitude')->nullable();
             $table->timestamp('starts_at')->nullable();
+            $table->json('tags')->nullable();
             $table->softDeletes();
         });
 
@@ -221,6 +280,30 @@ final class ExportedQueryParameterRoundTripTest extends TestCase
         }
 
         self::fail('The users index lists no order.');
+    }
+
+    /**
+     * List the examples the users index's description of the given parameter
+     * shows.
+     *
+     * @param  string  $name
+     * @return list<string>
+     */
+    private function examples(string $name): array
+    {
+        assert($this->app !== null);
+
+        foreach ($this->app->make(QueryParameterBuilder::class)->referencesFor('index', ManualUser::class, ManualUserResource::class) as $parameter) {
+            if (($parameter['name'] ?? null) === $name) {
+                self::assertIsString($parameter['description']);
+
+                preg_match_all('/, e\.g\. ' . $name . '=(\S+)\. /', $parameter['description'], $matches);
+
+                return $matches[1];
+            }
+        }
+
+        self::fail(sprintf('The users index lists no %s.', $name));
     }
 
     /**
