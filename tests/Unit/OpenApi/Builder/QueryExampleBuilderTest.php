@@ -204,6 +204,23 @@ final class QueryExampleBuilderTest extends TestCase
     }
 
     /**
+     * Test that no filter or scope example is built under a node cap refusing
+     * the two keys each visits.
+     *
+     * @return void
+     */
+    public function testTheNodeCapRefusesAnExampleVisitingMoreKeys(): void
+    {
+        $columns = [$this->column('email', ['$eq'])];
+        $scopes  = [new QueryScopeDescriptor('upcoming')];
+
+        self::assertNull($this->filterOf($columns, limits: [QueryCostLimits::MAX_NODES => 1]));
+        self::assertNull($this->scopeOf($scopes, [QueryCostLimits::MAX_NODES => 1]));
+        self::assertSame('{"email":{"$eq":"string"}}', $this->filterOf($columns, limits: [QueryCostLimits::MAX_NODES => 2]));
+        self::assertSame('{"$scope":"upcoming"}', $this->scopeOf($scopes, [QueryCostLimits::MAX_NODES => 2]));
+    }
+
+    /**
      * Provide each catalogue type with the example value a filter on it shows.
      *
      * @return iterable<string, array{string|null, mixed}>

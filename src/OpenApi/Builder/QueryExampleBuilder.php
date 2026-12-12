@@ -31,6 +31,9 @@ final readonly class QueryExampleBuilder
     /** The form of an example date-time, one the filter pattern accepts whatever the date serializer */
     private const string DATE_TIME_FORMAT = 'Y-m-d\TH:i:s\Z';
 
+    /** The keys an example filter document visits: a field and its operator, or $scope and a scope name */
+    private const int NODES = 2;
+
     /** How an example filter document is encoded and measured */
     private const int JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
@@ -81,7 +84,7 @@ final readonly class QueryExampleBuilder
 
     /**
      * Encode an example filter document invoking the surface's first scope any
-     * caller may invoke by name alone, or null where none fits the byte cap.
+     * caller may invoke by name alone, or null where none fits the caps.
      *
      * A scope taking only optional arguments is passed over, as its rules may
      * still demand one.
@@ -134,7 +137,7 @@ final readonly class QueryExampleBuilder
     /**
      * Encode an example filter document on the given column, or null where its
      * models disagree on the value, it answers no operator an example can show,
-     * or the example exceeds the byte or parse-depth cap.
+     * or the example exceeds a cap.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\QueryColumnDescriptor  $column
      * @param  list<class-string>  $models
@@ -197,7 +200,8 @@ final readonly class QueryExampleBuilder
     }
 
     /**
-     * Encode an example filter document, or null where it exceeds the byte cap.
+     * Encode an example filter document, or null where it exceeds the node or
+     * byte cap.
      *
      * @param  array<string, mixed>  $document
      * @param  array<string, int>  $limits
@@ -205,6 +209,12 @@ final readonly class QueryExampleBuilder
      */
     private function encodeWithin(array $document, array $limits): ?string
     {
+        $nodes = $limits[QueryCostLimits::MAX_NODES] ?? 0;
+
+        if ($nodes > 0 && self::NODES > $nodes) {
+            return null;
+        }
+
         $encoded = json_encode($document, self::JSON_FLAGS);
         $bytes   = $limits[QueryCostLimits::MAX_BYTES] ?? 0;
 
