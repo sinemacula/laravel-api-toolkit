@@ -222,7 +222,7 @@ final class Psr4RootMapTest extends TestCase
     public function testFromComposerYieldsAnEmptyMapWithoutAClassLoader(): void
     {
         // Warm every class the call touches before the loader is taken away
-        Psr4RootMap::fromComposer()->all();
+        self::assertNotSame([], Psr4RootMap::fromComposer()->prefixes());
 
         $loaders = array_filter(
             spl_autoload_functions(),
