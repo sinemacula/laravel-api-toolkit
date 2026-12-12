@@ -1957,9 +1957,9 @@ registered resource to reference its component, or a class implementing `Defines
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and
 referenced wherever it is named. Inside `schema()`, `SchemaReference::to(Status::class)` stands wherever a schema may
 and exports as a `$ref` to the component of the registered resource, `DefinesSchema` or enum it names, which the
-document then carries in every audience and version reaching it. A reference narrowed with `only()` or `except()` lists
-the enum's accepted values inline, as a narrowed request field does, and a reference to any other class fails the
-export. `collection: true` documents a collection of the shape: a length-aware page with its `Total-Count` header, a
+document then carries in every audience and version reaching it. A reference narrowed with `only()` or `except()` to
+some of the enum's cases lists them inline, as a narrowed request field does, and a reference to any other class fails
+the export. `collection: true` documents a collection of the shape: a length-aware page with its `Total-Count` header, a
 cursor page or an unpaginated list. A GET declaring a collection of one registered resource is documented as that
 resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query parameters, filters
 and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add `queryable: false` to a

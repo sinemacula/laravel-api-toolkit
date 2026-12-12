@@ -12,8 +12,8 @@ use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 
 /**
- * Builds one titled components.schemas entry per referenced DefinesSchema
- * class, and per DefinesSchema its schema references in turn.
+ * Builds one titled components.schemas entry per DefinesSchema class the
+ * document references, directly or through another's schema.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

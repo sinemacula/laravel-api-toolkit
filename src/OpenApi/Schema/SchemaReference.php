@@ -129,7 +129,9 @@ final readonly class SchemaReference
 
         foreach ($cases as $case) {
             if (!$case instanceof $this->class) {
-                throw new \InvalidArgumentException(sprintf(self::FOREIGN_CASE_MESSAGE, $this->class, $case instanceof \UnitEnum ? $case::class . '::' . $case->name : get_debug_type($case)));
+                $given = $case instanceof \UnitEnum ? $case::class . '::' . $case->name : get_debug_type($case);
+
+                throw new \InvalidArgumentException(sprintf(self::FOREIGN_CASE_MESSAGE, $this->class, $given));
             }
         }
 

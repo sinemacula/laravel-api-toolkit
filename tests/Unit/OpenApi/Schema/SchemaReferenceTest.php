@@ -52,7 +52,7 @@ final class SchemaReferenceTest extends TestCase
 
     /**
      * Test that only() accepts the given cases, whether listed, collected or
-     * given alone.
+     * given alone, a later call replacing them.
      *
      * @return void
      */
@@ -63,11 +63,12 @@ final class SchemaReferenceTest extends TestCase
         self::assertSame([UserStatus::ACTIVE, UserStatus::BANNED], $reference->only([UserStatus::BANNED, UserStatus::ACTIVE])->cases());
         self::assertSame([UserStatus::INACTIVE], $reference->only(collect([UserStatus::INACTIVE]))->cases());
         self::assertSame([UserStatus::BANNED], $reference->only(UserStatus::BANNED)->cases());
+        self::assertSame([UserStatus::BANNED], $reference->only(UserStatus::ACTIVE)->only(UserStatus::BANNED)->cases());
     }
 
     /**
      * Test that except() accepts every case but the given ones, whether listed,
-     * collected or given alone.
+     * collected or given alone, a later call replacing them.
      *
      * @return void
      */
@@ -79,6 +80,7 @@ final class SchemaReferenceTest extends TestCase
         self::assertSame([UserStatus::ACTIVE, UserStatus::BANNED], $reference->except(collect([UserStatus::INACTIVE]))->cases());
         self::assertSame([UserStatus::ACTIVE, UserStatus::INACTIVE], $reference->except(UserStatus::BANNED)->cases());
         self::assertSame([], $reference->except(UserStatus::cases())->cases());
+        self::assertSame([UserStatus::ACTIVE, UserStatus::INACTIVE], $reference->except(UserStatus::ACTIVE)->except(UserStatus::BANNED)->cases());
     }
 
     /**
@@ -104,6 +106,7 @@ final class SchemaReferenceTest extends TestCase
         $reference = SchemaReference::to(UserStatus::class);
 
         self::assertSame([UserStatus::ACTIVE, UserStatus::INACTIVE], $reference->only([])->except(UserStatus::BANNED)->cases());
+        self::assertSame([UserStatus::ACTIVE, UserStatus::INACTIVE], $reference->except(UserStatus::BANNED)->only([])->cases());
         self::assertNull($reference->only([])->except([])->cases());
     }
 
