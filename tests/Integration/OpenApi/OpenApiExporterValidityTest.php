@@ -1208,6 +1208,34 @@ final class OpenApiExporterValidityTest extends TestCase
     }
 
     /**
+     * Test that a shape's class references export as resolvable components and
+     * validate the values they describe.
+     *
+     * @return void
+     */
+    public function testShapeClassReferencesExportAsValidComponents(): void
+    {
+        $this->router()->get('referencing', [PathResponseSchemaController::class, 'referencing']);
+
+        $this->assertReferencingShapeExports($this->export()->document);
+    }
+
+    /**
+     * Test that a shape's class references keep their components in a versioned
+     * document.
+     *
+     * @return void
+     */
+    public function testShapeClassReferencesSurviveVersioning(): void
+    {
+        $this->getConfig()->set('api-toolkit.versioning.enabled', true);
+        $this->getConfig()->set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01']]);
+        $this->router()->get('referencing', [PathResponseSchemaController::class, 'referencing']);
+
+        $this->assertReferencingShapeExports($this->export()->document);
+    }
+
+    /**
      * Test that a discriminated response union stays valid and validates its
      * members.
      *
@@ -2074,6 +2102,49 @@ final class OpenApiExporterValidityTest extends TestCase
         $config->set('auth.defaults.guard', 'web');
         $config->set('auth.guards.api', ['driver' => 'jwt']);
         $config->set('auth.guards.admin', ['driver' => 'basic']);
+    }
+
+    /**
+     * Assert the referencing shape's document references the enum, nested shape
+     * and resource components, lists the narrowed enum's values inline and
+     * validates a payload by them.
+     *
+     * @param  array<string, mixed>  $document
+     * @return void
+     */
+    private function assertReferencingShapeExports(array $document): void
+    {
+        $schemas = $document['components']['schemas'];
+        $pointer = '/paths/~1referencing/get/responses/200/content/application~1json/schema';
+        $payload = ['method' => 'email', 'choices' => ['sms'], 'widget' => ['id' => 1, 'label' => 'x']];
+
+        self::assertIsArray($schemas);
+        self::assertSame([
+            'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
+            'choices' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['sms']]],
+            'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
+            'user'    => ['$ref' => '#/components/schemas/User'],
+            'owner'   => ['$ref' => '#/components/schemas/User'],
+        ], $schemas['ReferencingShape']['properties']);
+        self::assertSame([
+            'title'              => 'Verification method',
+            'description'        => 'How a user proves they own an account.',
+            'type'               => 'string',
+            'enum'               => ['sms', 'email'],
+            'x-enumDescriptions' => ['sms' => 'A one-time code sent by **text message**.'],
+        ], $schemas['VerificationMethod']);
+        self::assertArrayHasKey('WidgetShape', $schemas);
+        self::assertArrayHasKey('User', $schemas);
+
+        self::assertTrue($this->validateAgainstExported($document, $pointer, ['data' => $payload])->isValid());
+        self::assertFalse($this->validateAgainstExported($document, $pointer, ['data' => [...$payload, 'choices' => ['email']]])->isValid());
+        self::assertFalse($this->validateAgainstExported($document, $pointer, ['data' => [...$payload, 'method' => 'post']])->isValid());
+
+        self::assertTrue(
+            $this->validateDocument($document)->isValid(),
+            'A document declaring a referencing shape must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+        );
+        $this->assertReferencesResolve($document);
     }
 
     /**

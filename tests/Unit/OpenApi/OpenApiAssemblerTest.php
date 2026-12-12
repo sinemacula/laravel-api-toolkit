@@ -58,6 +58,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteKeySchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ThrowsErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
@@ -1507,6 +1508,39 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the classes a declared shape references export their components
+     * in the audience reaching the shape only.
+     *
+     * @return void
+     */
+    public function testReferencedClassesExportOnlyInTheAudienceReachingTheShape(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', [
+            'public'   => [],
+            'internal' => ['posture' => 'allowlist'],
+        ]);
+        $this->router()->get('referencing', [PathResponseSchemaController::class, 'referencing']);
+
+        $assembler = $this->makeAssembler();
+        $public    = $assembler->assemble('public')['components']['schemas'];
+        $internal  = $assembler->assemble('internal')['components']['schemas'];
+        $exported  = ['ReferencingShape', 'WidgetShape', 'VerificationMethod', 'User'];
+
+        self::assertIsArray($public);
+        self::assertIsArray($internal);
+        self::assertSame(['title' => 'ReferencingShape', 'type' => 'object', 'properties' => [
+            'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
+            'choices' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['sms']]],
+            'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
+            'user'    => ['$ref' => '#/components/schemas/User'],
+            'owner'   => ['$ref' => '#/components/schemas/User'],
+        ], 'required' => ['method', 'choices', 'widget']], $public['ReferencingShape']);
+        self::assertSame(['title' => 'WidgetShape', ...WidgetShape::schema()], $public['WidgetShape']);
+        self::assertSame($exported, array_values(array_intersect($exported, array_keys($public))));
+        self::assertSame([], array_intersect($exported, array_keys($internal)));
+    }
+
+    /**
      * Test that the audience's webhooks follow the paths, their payloads,
      * header components and tags reaching the document.
      *
@@ -2207,6 +2241,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $enums          = new EnumSchemaRegistry;
         $definedSchemas = new DefinedSchemaRegistry;
+        $references     = new SchemaReferenceResolver(new ClassSchemaResolver($catalogue, $definedSchemas), $enums);
         $errors         = new ErrorResponseBuilder(
             new RouteMiddlewareResolver($this->router()),
             new ThrowsErrorResolver(new ClassNameResolver),
@@ -2250,7 +2285,7 @@ final class OpenApiAssemblerTest extends TestCase
             $enums,
             new DocManualAssembler,
             $definedSchemas,
-            new DefinedSchemaBuilder,
+            new DefinedSchemaBuilder($references, $definedSchemas, $enums),
             new ErrorExampleBuilder($catalogue),
             new DocumentedRouteCollector($this->router(), $catalogue, new AudienceResolver, new AudienceConfiguration, new DocumentableRouteFilter, new TagResolver),
             new OperationDescriptions,
@@ -2263,7 +2298,7 @@ final class OpenApiAssemblerTest extends TestCase
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
             new DocumentedWebhookCollector($this->router(), new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
-            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas), $references),
         );
     }
 

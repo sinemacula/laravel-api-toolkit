@@ -5,15 +5,21 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Resolution;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 use Tests\Fixtures\Enums\SelfDescribingPlan;
+use Tests\Fixtures\Enums\TicketPriority;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\OpenApi\ConfigurableShape;
 use Tests\Fixtures\OpenApi\IntegerVersionShape;
 use Tests\Fixtures\OpenApi\MfaChallengeShape;
+use Tests\Fixtures\OpenApi\OtherConfigurableShape;
 use Tests\Fixtures\OpenApi\PendingSignInShape;
 use Tests\Fixtures\OpenApi\SessionStartedShape;
 use Tests\Fixtures\OpenApi\SignedInShape;
@@ -39,6 +45,20 @@ final class ClassSchemaResolverTest extends TestCase
 {
     /** The path prefix under which component schemas are referenced */
     private const string PREFIX = '#/components/schemas/';
+
+    /**
+     * Clear the schemas a test gave the configurable shapes.
+     *
+     * @return void
+     */
+    #[\Override]
+    protected function tearDown(): void
+    {
+        ConfigurableShape::$schema      = [];
+        OtherConfigurableShape::$schema = [];
+
+        parent::tearDown();
+    }
 
     /**
      * Test that a registered resource resolves to its component reference and
@@ -168,6 +188,60 @@ final class ClassSchemaResolverTest extends TestCase
             $this->resolver($registry)->schemaFor([IntegerVersionShape::class, StringVersionShape::class]),
         );
         self::assertSame([IntegerVersionShape::class, StringVersionShape::class], $registry->classes());
+    }
+
+    /**
+     * Test that distinct shapes whose fragments hold equal references collapse
+     * to the first.
+     *
+     * @return void
+     */
+    public function testFragmentsHoldingEqualReferencesCollapseToTheFirst(): void
+    {
+        ConfigurableShape::$schema      = ['type' => 'object', 'properties' => ['status' => SchemaReference::to(UserStatus::class)->only(UserStatus::ACTIVE)]];
+        OtherConfigurableShape::$schema = ['type' => 'object', 'properties' => ['status' => SchemaReference::to(UserStatus::class)->only([UserStatus::ACTIVE])]];
+
+        $registry = new DefinedSchemaRegistry;
+
+        self::assertSame(['$ref' => self::PREFIX . 'ConfigurableShape'], $this->resolver($registry)->schemaFor([ConfigurableShape::class, OtherConfigurableShape::class]));
+        self::assertSame([ConfigurableShape::class], $registry->classes());
+    }
+
+    /**
+     * Provide pairs of fragments that differ in a reference, or in where one
+     * stands.
+     *
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>}>
+     */
+    public static function distinctReferenceFragments(): iterable
+    {
+        $status = SchemaReference::to(UserStatus::class);
+
+        yield 'other enum' => [['not' => $status], ['not' => SchemaReference::to(TicketPriority::class)]];
+        yield 'other cases' => [['not' => $status->only(UserStatus::ACTIVE)], ['not' => $status->only(UserStatus::BANNED)]];
+        yield 'narrowed and not' => [['not' => $status], ['not' => $status->except([UserStatus::BANNED])]];
+        yield 'literal after reference' => [['not' => $status], ['not' => ['$ref' => self::PREFIX . 'UserStatus']]];
+        yield 'reference after literal' => [['not' => ['$ref' => self::PREFIX . 'UserStatus']], ['not' => $status]];
+        yield 'key order' => [['not' => $status, 'items' => $status], ['items' => $status, 'not' => $status]];
+    }
+
+    /**
+     * Test that fragments differing in a reference stay distinct members.
+     *
+     * @param  array<string, mixed>  $first
+     * @param  array<string, mixed>  $second
+     * @return void
+     */
+    #[DataProvider('distinctReferenceFragments')]
+    public function testFragmentsDifferingInAReferenceStayDistinctMembers(array $first, array $second): void
+    {
+        ConfigurableShape::$schema      = $first;
+        OtherConfigurableShape::$schema = $second;
+
+        self::assertSame(
+            $this->union(['ConfigurableShape', 'OtherConfigurableShape']),
+            $this->resolver()->schemaFor([ConfigurableShape::class, OtherConfigurableShape::class]),
+        );
     }
 
     /**

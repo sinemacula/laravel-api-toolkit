@@ -55,6 +55,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteKeySchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ThrowsErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
@@ -536,6 +537,7 @@ final class ExportOpenApiComponentsTest extends TestCase
         $router         = $this->router();
         $enums          = new EnumSchemaRegistry;
         $definedSchemas = new DefinedSchemaRegistry;
+        $references     = new SchemaReferenceResolver(new ClassSchemaResolver($catalogue, $definedSchemas), $enums);
 
         $errors = new ErrorResponseBuilder(
             new RouteMiddlewareResolver($router),
@@ -580,7 +582,7 @@ final class ExportOpenApiComponentsTest extends TestCase
             $enums,
             new DocManualAssembler,
             $definedSchemas,
-            new DefinedSchemaBuilder,
+            new DefinedSchemaBuilder($references, $definedSchemas, $enums),
             new ErrorExampleBuilder($catalogue),
             new DocumentedRouteCollector($router, $catalogue, new AudienceResolver, new AudienceConfiguration, new DocumentableRouteFilter, new TagResolver),
             new OperationDescriptions,
@@ -593,7 +595,7 @@ final class ExportOpenApiComponentsTest extends TestCase
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
             new DocumentedWebhookCollector($router, new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
-            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas), $references),
         );
 
         return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience, $apiVersion);

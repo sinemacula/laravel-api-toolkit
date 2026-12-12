@@ -1905,10 +1905,10 @@ parameters documents a missing record only when the route's domain has parameter
 out. Any shorter path is left to another route exporting it under the same method.
 
 Every enum the document references, through a model cast, a resource field's `openapi()` declaration, a request field
-validated by `Rule::enum()` or `PureEnum`, or a string-backed enum bound to a route parameter, becomes one named
-component listing its values under `enum`: the backing values of a backed enum, or the wire names of a pure enum's
-cases. Fields reference the component, except a field narrowed by `only()` or `except()`, which lists its accepted
-values inline (an empty list when it accepts none).
+validated by `Rule::enum()` or `PureEnum`, a string-backed enum bound to a route parameter, or a `SchemaReference` in a
+`DefinesSchema`, becomes one named component listing its values under `enum`: the backing values of a backed enum, or
+the wire names of a pure enum's cases. Fields reference the component, except a field narrowed by `only()` or
+`except()`, which lists its accepted values inline (an empty list when it accepts none).
 
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
@@ -1966,21 +1966,24 @@ An `array` field is documented as an object or a list, as the validator accepts 
 A route outside the resource pipeline documents its success body with `#[ResponseSchema]` on the action. Name a
 registered resource to reference its component, or a class implementing `DefinesSchema` to export the JSON Schema its
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and
-referenced wherever it is named. `collection: true` documents a collection of the shape: a length-aware page with its
-`Total-Count` header, a cursor page or an unpaginated list. A GET declaring a collection of one registered resource is
-documented as that resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query
-parameters, filters and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add
-`queryable: false` to a collection built without the request's query to keep the page-or-list body without query
-parameters. A collection of several classes or a `DefinesSchema`, a write, and a resource the map pairs with several
-models on a route serving none of them keep that body too. Name several classes to document a response that may be any
-one of them, exported as a `oneOf` of their references under `data` (or under each item of a collection). Give each
-member an object schema (`type` exactly `object`) with a required property holding its own string `const`, such as a
-`status`. When every member pins the same property to a distinct value, the `oneOf` carries a `discriminator` mapping
-each value to its member. Resources pin `_type`, so a union of resources with distinct types is discriminated on it. If
-any named class is neither a registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]`
-on a resource, enum or `DefinesSchema` sets its component name, and two classes deriving one name fail the export. An
-enum named as a shape fails the export when a registered resource's field or a documented request rule also uses the
-enum.
+referenced wherever it is named. Inside `schema()`, `SchemaReference::to(Status::class)` stands wherever a schema may
+and exports as a `$ref` to the component of the registered resource, `DefinesSchema` or enum it names, which the
+document then carries in every audience and version reaching it. A reference narrowed with `only()` or `except()` to
+some of the enum's cases lists them inline, as a narrowed request field does, and a reference to any other class fails
+the export. `collection: true` documents a collection of the shape: a length-aware page with its `Total-Count` header, a
+cursor page or an unpaginated list. A GET declaring a collection of one registered resource is documented as that
+resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query parameters, filters
+and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add `queryable: false` to a
+collection built without the request's query to keep the page-or-list body without query parameters. A collection of
+several classes or a `DefinesSchema`, a write, and a resource the map pairs with several models on a route serving none
+of them keep that body too. Name several classes to document a response that may be any one of them, exported as a
+`oneOf` of their references under `data` (or under each item of a collection). Give each member an object schema (`type`
+exactly `object`) with a required property holding its own string `const`, such as a `status`. When every member pins
+the same property to a distinct value, the `oneOf` carries a `discriminator` mapping each value to its member. Resources
+pin `_type`, so a union of resources with distinct types is discriminated on it. If any named class is neither a
+registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]` on a resource, enum or
+`DefinesSchema` sets its component name, and two classes deriving one name fail the export. An enum named as a shape
+fails the export when a registered resource's field or a documented request rule also uses the enum.
 
 On a resource controller's `index`, `show`, `store`, `update` or `destroy`, declaring the controller's own resource
 (as a collection on `index`, a single item elsewhere) changes nothing: the action keeps its full resource
@@ -1992,6 +1995,7 @@ resource's query parameters, unless it is a GET listing another registered resou
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesSchema;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 
 final class PendingSignIn implements DefinesSchema
 {
@@ -2001,7 +2005,7 @@ final class PendingSignIn implements DefinesSchema
             'type'       => 'object',
             'properties' => [
                 'status'  => ['const' => 'pending'],
-                'choices' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'choices' => ['type' => 'array', 'items' => SchemaReference::to(VerificationMethod::class)],
             ],
             'required' => ['status', 'choices'],
         ];
