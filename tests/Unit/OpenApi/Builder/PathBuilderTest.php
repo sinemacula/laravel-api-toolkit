@@ -72,6 +72,7 @@ use Tests\Fixtures\OpenApi\PathAttributelessController;
 use Tests\Fixtures\OpenApi\PathBindingController;
 use Tests\Fixtures\OpenApi\PathDeclaredBodyUserController;
 use Tests\Fixtures\OpenApi\PathDeclaredResourceUserController;
+use Tests\Fixtures\OpenApi\PathDescribedStatusUserController;
 use Tests\Fixtures\OpenApi\PathDocumentController;
 use Tests\Fixtures\OpenApi\PathDocumentDeclarationsController;
 use Tests\Fixtures\OpenApi\PathErrorController;
@@ -2405,6 +2406,66 @@ final class PathBuilderTest extends TestCase
             'content'     => ['application/json' => ['schema' => $this->undocumentedEnvelope()]],
         ], $paths['/bare']['get']['responses'][200]);
         self::assertSame(['description' => 'The resource was deleted.'], $this->responseOf($paths, '/quiet-users/{user}', 'delete', 204));
+    }
+
+    /**
+     * Test that a non-resource action's declared description replaces the
+     * generated one under the declared or derived status.
+     *
+     * @return void
+     */
+    public function testNonResourceActionDescribesItsSuccessResponse(): void
+    {
+        $this->router()->post('exports', [PathResponseStatusController::class, 'export']);
+        $this->router()->delete('sessions/current', [PathResponseStatusController::class, 'signOut']);
+        $this->router()->post('sessions/refresh', [PathResponseStatusController::class, 'refresh']);
+
+        $paths  = $this->build();
+        $header = ['X-Request-Id' => ['schema' => ['type' => 'string']]];
+
+        self::assertSame([202, 500], $this->statusesOf($paths, '/exports', 'post'));
+        self::assertSame([
+            'description' => 'The export was queued.',
+            'headers'     => $header,
+            'content'     => ['application/json' => ['schema' => (new EnvelopeBuilder)->singleEnvelope(self::WIDGET_REF)]],
+        ], $this->responseOf($paths, '/exports', 'post', 202));
+        self::assertSame([204, 500], $this->statusesOf($paths, '/sessions/current', 'delete'));
+        self::assertSame(
+            ['description' => 'The session was ended.', 'headers' => $header],
+            $this->responseOf($paths, '/sessions/current', 'delete', 204),
+        );
+        self::assertSame([200, 500], $this->statusesOf($paths, '/sessions/refresh', 'post'));
+        self::assertSame([
+            'description' => 'The session was refreshed.',
+            'headers'     => $header,
+            'content'     => ['application/json' => ['schema' => $this->undocumentedEnvelope()]],
+        ], $this->responseOf($paths, '/sessions/refresh', 'post', 200));
+    }
+
+    /**
+     * Test that a resource action's declared description replaces the generated
+     * one, keeping the resource's body.
+     *
+     * @return void
+     */
+    public function testResourceActionDescribesItsSuccessResponse(): void
+    {
+        $this->router()->get('users/{user}', [PathDescribedStatusUserController::class, 'show']);
+        $this->router()->put('users/{user}', [PathDescribedStatusUserController::class, 'update']);
+
+        $paths   = $this->build();
+        $content = ['application/json' => ['schema' => (new EnvelopeBuilder)->singleEnvelope('#/components/schemas/User')]];
+
+        self::assertSame([200, 403, 404, 422, 500], $this->statusesOf($paths, '/users/{user}', 'get'));
+        self::assertSame(
+            ['description' => 'The user as last saved.', 'content' => $content],
+            $this->responseOf($paths, '/users/{user}', 'get', 200),
+        );
+        self::assertSame([202, 403, 404, 422, 500], $this->statusesOf($paths, '/users/{user}', 'put'));
+        self::assertSame(
+            ['description' => 'The change was queued.', 'content' => $content],
+            $this->responseOf($paths, '/users/{user}', 'put', 202),
+        );
     }
 
     /**

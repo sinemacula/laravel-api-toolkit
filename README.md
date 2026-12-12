@@ -2049,8 +2049,10 @@ The success status is derived from the action name: `201` for `store`, `204` wit
 otherwise. Declare `#[ResponseStatus]` on an action that answers otherwise. It accepts success statuses only. `204` and
 `205` have no body, so declaring a `#[ResponseSchema]` beside either fails the export, and a resource action declaring
 either omits the resource's generated `ETag` and query parameters. Any other status keeps the body the action would
-otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope.
-Declared headers attach to the declared status:
+otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope. A
+`description` replaces the generated description of the response, so an action can declare its derived status just to
+describe it. Without one, a changed status is described by its reason phrase, `Accepted.` for a `202`. Declared headers
+attach to the declared status:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseStatus;
@@ -2060,7 +2062,7 @@ use SineMacula\Http\Enums\HttpStatus;
 public function update(ChangePasswordRequest $request): Response {}
 
 #[ResponseSchema(ExportQueued::class)]
-#[ResponseStatus(HttpStatus::ACCEPTED)]
+#[ResponseStatus(HttpStatus::ACCEPTED, 'The export was queued; poll its status until it completes.')]
 public function export(): JsonResponse {}
 ```
 
