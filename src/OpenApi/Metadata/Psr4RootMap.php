@@ -145,8 +145,7 @@ final readonly class Psr4RootMap
     }
 
     /**
-     * Resolve an autoload.psr-4 map against the directory of its manifest,
-     * keeping an absolute directory as given.
+     * Resolve an autoload.psr-4 map against the directory of its manifest.
      *
      * @param  mixed  $psr4
      * @param  string  $base
@@ -170,9 +169,7 @@ final readonly class Psr4RootMap
                     throw new MetadataReadException(sprintf(self::MALFORMED_MESSAGE, $file));
                 }
 
-                $dir = strtr($dir, '\\', '/');
-
-                $roots[$prefix][] = self::isAbsolute($dir) ? $dir : $base . '/' . $dir;
+                $roots[$prefix][] = self::resolveDirectory($dir, $base);
             }
         }
 
@@ -180,15 +177,22 @@ final readonly class Psr4RootMap
     }
 
     /**
-     * Determine whether a forward-slashed directory is absolute, as Composer
-     * reads an autoload path.
+     * Resolve an autoload directory against its manifest's directory, keeping
+     * an absolute one as given, as Composer reads it.
      *
      * @param  string  $dir
-     * @return bool
+     * @param  string  $base
+     * @return string
      */
-    private static function isAbsolute(string $dir): bool
+    private static function resolveDirectory(string $dir, string $base): string
     {
-        return str_starts_with($dir, '/') || substr($dir, 1, 1) === ':';
+        $dir = strtr($dir, '\\', '/');
+
+        if (str_starts_with($dir, '/') || substr($dir, 1, 1) === ':') {
+            return $dir;
+        }
+
+        return $base . '/' . $dir;
     }
 
     /**

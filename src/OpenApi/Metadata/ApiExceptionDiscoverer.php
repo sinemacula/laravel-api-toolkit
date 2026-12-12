@@ -82,7 +82,7 @@ final readonly class ApiExceptionDiscoverer
 
         foreach ($this->extraNamespaces as $namespace) {
 
-            $prefix = rtrim($namespace, '\\') . '\\';
+            $prefix = trim($namespace, '\\') . '\\';
 
             foreach ($this->realDirs($this->installedDirs($prefix)) as $dir) {
                 $targets[] = [$prefix, $dir];

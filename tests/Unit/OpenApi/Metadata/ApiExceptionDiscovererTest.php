@@ -196,6 +196,22 @@ final class ApiExceptionDiscovererTest extends TestCase
     }
 
     /**
+     * Test that a fully qualified extra namespace resolves as its unqualified
+     * form does.
+     *
+     * @return void
+     */
+    public function testFullyQualifiedExtraNamespaceResolvesAgainstTheInstalledRoots(): void
+    {
+        $installed = ['Tests\Fixtures\Exceptions\\' => [$this->fixtureExceptionsDirectory()]];
+
+        self::assertSame(
+            [WidgetFailureException::class, WidgetLockedException::class, WidgetSealedException::class],
+            (new ApiExceptionDiscoverer([], $installed, ['\Tests\Fixtures\Exceptions\\']))->discover(),
+        );
+    }
+
+    /**
      * Test that an extra namespace below an installed prefix scans only its own
      * directory under that prefix's root.
      *
@@ -219,7 +235,7 @@ final class ApiExceptionDiscovererTest extends TestCase
      */
     public function testExtraNamespaceIgnoresAnInstalledPrefixItIsNotWithin(): void
     {
-        // As long as Tests\Fixtures\, so a misresolved directory exists
+        // The same length as Tests\Fixtures\, so a misresolved path would exist
         $installed = ['Other\Packages\\' => [dirname($this->fixtureExceptionsDirectory())]];
 
         self::assertSame([], (new ApiExceptionDiscoverer([], $installed, ['Tests\Fixtures\Exceptions\\']))->discover());
