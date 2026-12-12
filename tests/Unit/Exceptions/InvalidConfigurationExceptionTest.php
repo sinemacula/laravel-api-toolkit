@@ -41,7 +41,7 @@ final class InvalidConfigurationExceptionTest extends TestCase
 
     /**
      * Test that a refused value is named by its value when scalar, else by its
-     * type.
+     * type, as the describer names it for other messages.
      *
      * @param  mixed  $given
      * @param  string  $named
@@ -54,6 +54,7 @@ final class InvalidConfigurationExceptionTest extends TestCase
 
         self::assertSame(sprintf('The api-toolkit.parser.alias setting must be a non-empty string; [%s] given.', $named), $exception->getMessage());
         self::assertSame($exception->getMessage(), $exception->problem);
+        self::assertSame($named, InvalidConfigurationException::describe($given));
     }
 
     /**

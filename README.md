@@ -2215,11 +2215,17 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 #[Webhook('user.updated', UserResource::class, summary: 'A user was updated')]
 #[RequestExample('updated', 'webhooks/user-updated.json')]
 final class UserUpdated {}
+
+#[Webhook('endpoint.tested', EndpointTest::class, responses: [
+    '2XX'     => 'The receiver is reachable.',
+    'default' => 'The test failed; it is not retried.',
+])]
+final class EndpointTested {}
 ```
 
 ```php
 'webhooks' => [
-    'classes'        => [UserUpdated::class],
+    'classes'        => [UserUpdated::class, EndpointTested::class],
     'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
     'envelope'       => WebhookEnvelope::class,
     'event_property' => 'type',
@@ -2240,8 +2246,10 @@ envelope included; otherwise the body takes a generated example of its required 
 Each `headers` entry is exported as a required header parameter component, a string unless it gives a `schema`, and
 every webhook references them all. They are added only to a document holding a webhook; a name a query parameter
 component already takes fails the export, and `Accept`, `Content-Type` and `Authorization`, which OpenAPI ignores as
-header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by status, range or `default`,
-and is all a webhook lists: no security, servers or error responses are added.
+header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by a status from 100 to 599, a
+range `1XX` to `5XX` or `default`, each with a non-empty description; an empty map is refused. A webhook's own
+`responses` replaces the whole configured map for that webhook, is held to the same rules and fails the export when it
+breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
 `envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, and the
 property `event_property` names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its

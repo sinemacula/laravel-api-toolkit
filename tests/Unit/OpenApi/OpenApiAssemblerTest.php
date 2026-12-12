@@ -100,6 +100,7 @@ use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
+use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
@@ -1536,6 +1537,27 @@ final class OpenApiAssemblerTest extends TestCase
             array_keys((array) $document['components']['schemas']),
         );
         self::assertSame(['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']], $document['components']['parameters']['Webhook-Id']);
+        self::assertValidDocument($document);
+    }
+
+    /**
+     * Test that a webhook declaring its own responses exports them in a valid
+     * document, beside a webhook listing the configured ones.
+     *
+     * @return void
+     */
+    public function testWebhookDeclaringResponsesExportsThemInAValidDocument(): void
+    {
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [EndpointTestedWebhook::class, UserUpdatedWebhook::class]);
+
+        $document = $this->assemble();
+
+        self::assertIsArray($document['webhooks']);
+        self::assertSame(
+            ['2XX' => ['description' => 'The receiver is reachable.'], 'default' => ['description' => 'The test failed; it is not retried.']],
+            $document['webhooks']['endpoint.tested']['post']['responses'],
+        );
+        self::assertSame(['2XX' => ['description' => 'The receiver accepted the request.']], $document['webhooks']['user.updated']['post']['responses']);
         self::assertValidDocument($document);
     }
 
