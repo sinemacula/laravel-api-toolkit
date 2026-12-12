@@ -101,6 +101,22 @@ final class ExampleValidatorTest extends TestCase
             . ' at the root: The data should match one item from enum',
         ];
 
+        yield 'property example below its minimum' => [
+            ['components' => ['schemas' => ['Track' => ['type' => 'object', 'properties' => [
+                'duration' => ['type' => 'integer', 'minimum' => 0, 'examples' => [-1]],
+            ]]]]],
+            'The schema example [0] for #/components/schemas/Track/properties/duration in the [public] audience does not match its schema'
+            . ' at the root: Number must be greater than or equal to 0',
+        ];
+
+        yield 'property example repeating a unique item' => [
+            ['components' => ['schemas' => ['Track' => ['type' => 'object', 'properties' => [
+                'genres' => ['type' => 'array', 'items' => ['type' => 'string'], 'uniqueItems' => true, 'examples' => [['jazz', 'jazz']]],
+            ]]]]],
+            'The schema example [0] for #/components/schemas/Track/properties/genres in the [public] audience does not match its schema'
+            . ' at the root: Array must have unique items',
+        ];
+
         yield 'deprecated schema example' => [
             ['components' => ['schemas' => ['Count' => ['type' => 'integer', 'example' => 'many']]]],
             'The schema example [example] for #/components/schemas/Count in the [public] audience does not match its schema'

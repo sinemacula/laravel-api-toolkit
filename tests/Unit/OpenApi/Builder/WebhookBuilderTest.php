@@ -24,6 +24,7 @@ use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\Webhooks\ConfigurableEnvelope;
+use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UndescribedWebhook;
@@ -146,6 +147,25 @@ final class WebhookBuilderTest extends TestCase
         self::assertSame(['tags', 'summary', 'parameters', 'requestBody', 'responses'], array_keys($operation));
         self::assertSame([['$ref' => '#/components/parameters/Webhook-Id'], ['$ref' => '#/components/parameters/Webhook-Signature']], $operation['parameters']);
         self::assertSame([200 => ['description' => 'Received.'], 'default' => ['description' => 'Retried later.']], $operation['responses']);
+    }
+
+    /**
+     * Test that a webhook's own responses replace the configured ones for it
+     * alone.
+     *
+     * @return void
+     */
+    public function testDeclaredResponsesReplaceTheConfiguredOnes(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.responses', [200 => 'Received.', 'default' => 'Retried later.']);
+
+        $built = $this->builder()->build([self::webhook(EndpointTestedWebhook::class), self::webhook(UserUpdatedWebhook::class)], [], 'public');
+
+        self::assertSame(
+            ['2XX' => ['description' => 'The receiver is reachable.'], 'default' => ['description' => 'The test failed; it is not retried.']],
+            $built['endpoint.tested']['post']['responses'],
+        );
+        self::assertSame([200 => ['description' => 'Received.'], 'default' => ['description' => 'Retried later.']], $built['user.updated']['post']['responses']);
     }
 
     /**

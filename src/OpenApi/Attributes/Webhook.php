@@ -4,6 +4,9 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\OpenApi\Attributes;
 
+use SineMacula\ApiToolkit\Config\OpenApiWebhookSettings;
+use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
+
 /**
  * Declare an outgoing webhook the application sends, exported under the
  * document's webhooks by name.
@@ -11,7 +14,8 @@ namespace SineMacula\ApiToolkit\OpenApi\Attributes;
  * The payload names a class, a list of classes or an inline JSON Schema; each
  * class must be a registered resource or a DefinesSchema, and several form a
  * `oneOf`. The summary is always exported; the id only while operation ids are
- * on. The toolkit only documents the webhook and never sends it.
+ * on. Its responses replace the configured ones. The toolkit only documents the
+ * webhook and never sends it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -29,6 +33,15 @@ final readonly class Webhook
     /** The message for a payload that is neither a class, a list of classes nor a schema */
     private const string PAYLOAD_MESSAGE = 'A webhook payload must name a class, a list of classes or an inline schema';
 
+    /** The message for responses that are not a map keyed by statuses, ranges or default */
+    private const string RESPONSES_MESSAGE = 'The responses of webhook [%s] must be %s, [%s] given';
+
+    /** The message for a response description that is not a non-empty string */
+    private const string DESCRIPTION_MESSAGE = 'The description of response [%s] of webhook [%s] must be %s, [%s] given';
+
+    /** @var non-empty-array<int|string, non-empty-string>|null The responses replacing the configured ones */
+    public ?array $responses;
+
     /**
      * Create a new webhook directive.
      *
@@ -37,6 +50,7 @@ final readonly class Webhook
      * @param  string|null  $summary
      * @param  string|null  $id
      * @param  string|null  $since
+     * @param  array<array-key, mixed>|null  $responses
      *
      * @throws \InvalidArgumentException
      */
@@ -56,6 +70,9 @@ final readonly class Webhook
 
         /** The first API version that sends the webhook. */
         public ?string $since = null,
+
+        // The responses replacing the configured ones
+        ?array $responses = null,
     ) {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw new \InvalidArgumentException(sprintf(self::NAME_MESSAGE, $name));
@@ -70,6 +87,8 @@ final readonly class Webhook
                 throw new \InvalidArgumentException(sprintf('A webhook %s must not be empty', $field));
             }
         }
+
+        $this->responses = $responses === null ? null : OpenApiWebhookSettings::checkedResponses($responses, self::refusal($name));
     }
 
     /**
@@ -85,6 +104,26 @@ final readonly class Webhook
 
         /** @var non-empty-list<string>|null */
         return array_is_list($this->payload) ? $this->payload : null;
+    }
+
+    /**
+     * Make the refusal of the named webhook's responses, naming the response
+     * whose description it refuses.
+     *
+     * @param  string  $name
+     * @return \Closure(string, mixed, int|string|null): \InvalidArgumentException
+     */
+    private static function refusal(string $name): \Closure
+    {
+        return static function (string $expectation, mixed $given, int|string|null $status) use ($name): \InvalidArgumentException {
+            $described = InvalidConfigurationException::describe($given);
+
+            if ($status === null) {
+                return new \InvalidArgumentException(sprintf(self::RESPONSES_MESSAGE, $name, $expectation, $described));
+            }
+
+            return new \InvalidArgumentException(sprintf(self::DESCRIPTION_MESSAGE, $status, $name, $expectation, $described));
+        };
     }
 
     /**

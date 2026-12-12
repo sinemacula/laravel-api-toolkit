@@ -21,7 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
  * Each body is the webhook's payload, or the configured envelope with its
  * `data` property replaced by the payload and its event property pinned to the
  * webhook's name. A webhook describes a request the receiver gets, so it lists
- * only the configured responses, and no security or servers.
+ * only its own or the configured responses, and no security or servers.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -105,7 +105,10 @@ final readonly class WebhookBuilder
             }
 
             $operation['requestBody'] = ['required' => true, 'content' => [self::MEDIA_TYPE => $this->media($webhook, $envelope, $audience)]];
-            $operation['responses']   = array_map(static fn (string $description): array => ['description' => $description], OpenApiWebhookSettings::responses());
+            $operation['responses']   = array_map(
+                static fn (string $description): array => ['description' => $description],
+                $webhook->webhook->responses ?? OpenApiWebhookSettings::responses(),
+            );
 
             $built[$webhook->webhook->name] = ['post' => $operation];
         }

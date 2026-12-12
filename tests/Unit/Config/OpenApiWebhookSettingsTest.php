@@ -203,6 +203,52 @@ final class OpenApiWebhookSettingsTest extends TestCase
         Config::set('api-toolkit.openapi.webhooks.responses', [202 => '']);
 
         $this->assertRefused(OpenApiWebhookSettings::responses(...), 'The api-toolkit.openapi.webhooks.responses.202 setting must be a non-empty string; [\'\'] given.');
+
+        Config::set('api-toolkit.openapi.webhooks.responses', [202 => null]);
+
+        $this->assertRefused(OpenApiWebhookSettings::responses(...), 'The api-toolkit.openapi.webhooks.responses.202 setting must be a non-empty string; [null] given.');
+    }
+
+    /**
+     * Test that checked responses are refused by throwing what the given
+     * refusal makes of the expectation, the value given and the status
+     * described, and returned unchanged when they keep the rules.
+     *
+     * @return void
+     */
+    public function testCheckedResponsesRefusesThroughTheGivenFactory(): void
+    {
+        $cases = [
+            [[], [self::RESPONSES, [], null]],
+            [['2xx' => 'x'], [self::RESPONSES, '2xx', null]],
+            [['2xx' => ''], [self::RESPONSES, '2xx', null]],
+            [[202 => ''], ['a non-empty string', '', 202]],
+            [['default' => null], ['a non-empty string', null, 'default']],
+        ];
+
+        foreach ($cases as [$responses, $arguments]) {
+
+            $received = null;
+            $refusal  = new \DomainException;
+
+            try {
+                OpenApiWebhookSettings::checkedResponses($responses, static function (mixed ...$given) use (&$received, $refusal): \DomainException {
+                    $received = $given;
+
+                    return $refusal;
+                });
+
+                self::fail('The responses were accepted.');
+            } catch (\DomainException $exception) {
+                self::assertSame($refusal, $exception);
+            }
+
+            self::assertSame($arguments, $received);
+        }
+
+        $responses = [200 => 'Received.', 'default' => 'Retried.'];
+
+        self::assertSame($responses, OpenApiWebhookSettings::checkedResponses($responses, static fn (): \DomainException => new \DomainException));
     }
 
     /**

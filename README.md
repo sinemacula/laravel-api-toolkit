@@ -1781,7 +1781,9 @@ from the column's enum cast or storage type; each traversable relation takes its
 (`style: form`, `explode: false`) whose items list every key with each direction it accepts, `relevance` ascending only
 where a field is searchable and `random` while random order is enabled. `search` is listed only where a field is
 searchable. A client must send `filters` as JSON and `order` comma-separated, as declared; some generated clients need a
-custom query serializer for the JSON one.
+custom query serializer for the JSON one. The examples in both descriptions are built from the index's own surface: a
+filter on its first column any caller may filter by, a scope any caller may invoke by name alone, and an order on its
+first sortable keys. An example the surface cannot supply is left out.
 
 A filter or order the schemas reject is refused, though the server also accepts other spellings, such as a digit-string
 integer or a date for a date-time. One they accept can still be refused: over a query cost cap, on a key the caller is
@@ -1818,6 +1820,15 @@ descriptions. `nullable()` admits `null` beside it, and `format()` or `enum()` a
 
 ```php
 Field::scalar('status')->openapi()->type(Status::class)->nullable()->end(),
+```
+
+`uniqueItems()` marks a list's items distinct and is refused unless the field is an array. `minimum()` and `maximum()`
+are inclusive bounds, refused unless the type is `integer` or `number`, or when the minimum is above the maximum. A
+declared example that breaks either fails the export:
+
+```php
+Field::scalar('tags')->openapi()->items('string')->uniqueItems()->end(),
+Field::scalar('duration')->openapi()->type('integer')->minimum(0)->end(),
 ```
 
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
@@ -2051,8 +2062,10 @@ The success status is derived from the action name: `201` for `store`, `204` wit
 otherwise. Declare `#[ResponseStatus]` on an action that answers otherwise. It accepts success statuses only. `204` and
 `205` have no body, so declaring a `#[ResponseSchema]` beside either fails the export, and a resource action declaring
 either omits the resource's generated `ETag` and query parameters. Any other status keeps the body the action would
-otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope.
-Declared headers attach to the declared status:
+otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope. A
+`description` replaces the generated description of the response, so an action can declare its derived status just to
+describe it. Without one, a changed status is described by its reason phrase, `Accepted.` for a `202`. Declared headers
+attach to the declared status:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseStatus;
@@ -2062,7 +2075,7 @@ use SineMacula\Http\Enums\HttpStatus;
 public function update(ChangePasswordRequest $request): Response {}
 
 #[ResponseSchema(ExportQueued::class)]
-#[ResponseStatus(HttpStatus::ACCEPTED)]
+#[ResponseStatus(HttpStatus::ACCEPTED, 'The export was queued; poll its status until it completes.')]
 public function export(): JsonResponse {}
 ```
 
@@ -2215,11 +2228,17 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 #[Webhook('user.updated', UserResource::class, summary: 'A user was updated')]
 #[RequestExample('updated', 'webhooks/user-updated.json')]
 final class UserUpdated {}
+
+#[Webhook('endpoint.tested', EndpointTest::class, responses: [
+    '2XX'     => 'The receiver is reachable.',
+    'default' => 'The test failed; it is not retried.',
+])]
+final class EndpointTested {}
 ```
 
 ```php
 'webhooks' => [
-    'classes'        => [UserUpdated::class],
+    'classes'        => [UserUpdated::class, EndpointTested::class],
     'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
     'envelope'       => WebhookEnvelope::class,
     'event_property' => 'type',
@@ -2240,8 +2259,10 @@ envelope included; otherwise the body takes a generated example of its required 
 Each `headers` entry is exported as a required header parameter component, a string unless it gives a `schema`, and
 every webhook references them all. They are added only to a document holding a webhook; a name a query parameter
 component already takes fails the export, and `Accept`, `Content-Type` and `Authorization`, which OpenAPI ignores as
-header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by status, range or `default`,
-and is all a webhook lists: no security, servers or error responses are added.
+header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by a status from 100 to 599, a
+range `1XX` to `5XX` or `default`, each with a non-empty description; an empty map is refused. A webhook's own
+`responses` replaces the whole configured map for that webhook, is held to the same rules and fails the export when it
+breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
 `envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, and the
 property `event_property` names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its
@@ -2546,6 +2567,12 @@ required field sent only in the URL is reported missing. Build one from the quer
 Form, multipart and query string values arrive as strings, so an `int`, `float` or `bool` property is cast from any
 value the `integer`, `numeric`, `boolean`, `accepted` or `declined` rule accepts. A property its rules let be absent
 needs a default; without one, `from()` throws a `LogicException` naming it.
+
+The exported request body gives an optional field the non-null default of its property as `default`, an enum case as
+its wire value, so `public readonly bool $notify = true` exports `"default": true`. The value is the constructor
+parameter's default, so a constructor that replaces it is not reflected, and an object other than an enum fails the
+export. A `null` default, the way a partial update marks a field left unchanged, is not exported, so default a partial
+update's properties to `null`. Nor is the default of a `#[\SensitiveParameter]` property.
 
 `toArray()` of a payload built by `from()` returns only the validated fields the input sent, an explicit `null`
 included, so a partial update persists them without resetting the rest. A payload built with `new` includes its

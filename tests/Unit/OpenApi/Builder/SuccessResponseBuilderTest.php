@@ -182,6 +182,51 @@ final class SuccessResponseBuilderTest extends TestCase
     }
 
     /**
+     * Test that another status takes its declared description in place of the
+     * reason phrase.
+     *
+     * @return void
+     */
+    public function testAnotherStatusTakesItsDeclaredDescription(): void
+    {
+        self::assertSame(
+            [202 => [
+                'description' => 'The export was queued.',
+                'headers'     => self::REQUEST_ID_HEADER,
+                'content'     => ['application/json' => ['schema' => (new EnvelopeBuilder)->singleEnvelope(self::WIDGET_REF)]],
+            ]],
+            $this->builder()->declare(['200' => ['description' => 'Done.']], PathResponseStatusController::class, 'export'),
+        );
+    }
+
+    /**
+     * Test that a no-content status takes its declared description.
+     *
+     * @return void
+     */
+    public function testANoContentStatusTakesItsDeclaredDescription(): void
+    {
+        self::assertSame(
+            [204 => ['description' => 'The session was ended.', 'headers' => self::REQUEST_ID_HEADER]],
+            $this->builder()->declare(['200' => ['description' => 'Done.', 'content' => self::CONTENT]], PathResponseStatusController::class, 'signOut'),
+        );
+    }
+
+    /**
+     * Test that declaring the default status with a description replaces only
+     * the generated description.
+     *
+     * @return void
+     */
+    public function testDeclaringTheDefaultStatusWithADescriptionReplacesIt(): void
+    {
+        self::assertSame(
+            [200 => ['description' => 'The session was refreshed.', 'headers' => self::REQUEST_ID_HEADER, 'content' => self::CONTENT]],
+            $this->builder()->declare(['200' => ['description' => 'Done.', 'content' => self::CONTENT]], PathResponseStatusController::class, 'refresh'),
+        );
+    }
+
+    /**
      * Test that a body-carrying status gives a bodyless response its body.
      *
      * @return void
