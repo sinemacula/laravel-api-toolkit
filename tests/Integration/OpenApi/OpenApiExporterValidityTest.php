@@ -42,6 +42,7 @@ use Tests\Fixtures\OpenApi\KeyedArrayRequestInput;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
 use Tests\Fixtures\OpenApi\PathArticleController;
 use Tests\Fixtures\OpenApi\PathBindingController;
+use Tests\Fixtures\OpenApi\PathDescribedStatusUserController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathHeaderedUserController;
 use Tests\Fixtures\OpenApi\PathInvokableController;
@@ -1878,6 +1879,35 @@ final class OpenApiExporterValidityTest extends TestCase
         $result = $this->validateDocument($document);
 
         self::assertTrue($result->isValid(), 'A document carrying declared statuses must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        $this->assertReferencesResolve($document);
+    }
+
+    /**
+     * Test that declared response descriptions survive the export and stay
+     * valid.
+     *
+     * @return void
+     */
+    public function testDeclaredResponseDescriptionsSurviveTheExport(): void
+    {
+        $this->router()->post('exports', [PathResponseStatusController::class, 'export']);
+        $this->router()->delete('sessions/current', [PathResponseStatusController::class, 'signOut']);
+        $this->router()->post('sessions/refresh', [PathResponseStatusController::class, 'refresh']);
+        $this->router()->get('described-users/{user}', [PathDescribedStatusUserController::class, 'show']);
+        $this->router()->put('described-users/{user}', [PathDescribedStatusUserController::class, 'update']);
+
+        $document = $this->export()->document;
+        $paths    = $document['paths'];
+
+        self::assertSame('The export was queued.', $paths['/exports']['post']['responses']['202']['description']);
+        self::assertSame('The session was ended.', $paths['/sessions/current']['delete']['responses']['204']['description']);
+        self::assertSame('The session was refreshed.', $paths['/sessions/refresh']['post']['responses']['200']['description']);
+        self::assertSame('The user as last saved.', $paths['/described-users/{user}']['get']['responses']['200']['description']);
+        self::assertSame('The change was queued.', $paths['/described-users/{user}']['put']['responses']['202']['description']);
+
+        $result = $this->validateDocument($document);
+
+        self::assertTrue($result->isValid(), 'A document carrying declared descriptions must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
         $this->assertReferencesResolve($document);
     }
 

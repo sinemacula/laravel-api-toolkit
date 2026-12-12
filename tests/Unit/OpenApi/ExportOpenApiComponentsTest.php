@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathParameterBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
@@ -551,13 +552,13 @@ final class ExportOpenApiComponentsTest extends TestCase
                 $introspector,
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
-            new QueryParameterBuilder($catalogue),
+            new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
             $errors,
             new PathBuilder(
                 new EnvelopeBuilder,
                 new RequestBodyResolver(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
                 new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($router)),
-                new QueryParameterBuilder($catalogue),
+                new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
                 new PathParameterBuilder(
                     $router,
                     new RoutePatternTranslator,

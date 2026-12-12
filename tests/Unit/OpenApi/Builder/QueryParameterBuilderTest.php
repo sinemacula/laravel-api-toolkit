@@ -9,9 +9,12 @@ use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Concerns\QueryParameterValidator;
+use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Enums\Capability;
+use SineMacula\ApiToolkit\Enums\FilterValueShape;
 use SineMacula\ApiToolkit\Enums\SearchStrategy;
 use SineMacula\ApiToolkit\Exceptions\QueryTooExpensiveException;
+use SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QueryColumnDescriptor;
@@ -20,6 +23,7 @@ use SineMacula\ApiToolkit\OpenApi\Metadata\QueryScopeDescriptor;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor;
 use SineMacula\ApiToolkit\Query\PageSize;
 use SineMacula\ApiToolkit\Query\QueryCostLimits;
+use SineMacula\ApiToolkit\Repositories\Concerns\ColumnLiteral;
 use SineMacula\ApiToolkit\Search\SearchTerm;
 use Tests\Fixtures\Models\Article;
 use Tests\Fixtures\Models\User;
@@ -39,16 +43,16 @@ use Tests\TestCase;
 #[CoversClass(QueryParameterBuilder::class)]
 final class QueryParameterBuilderTest extends TestCase
 {
-    /** @var string The grammar the filter parameter of every index states */
-    private const string FILTER_GRAMMAR = 'Filters: a JSON object, URL-encoded under the one key, e.g. filters={"status":{"$eq":"active"}}. '
-        . 'The entries of a document AND together. A field takes a value, matched for equality, or an object of operators. '
-        . '$and and $or take a non-empty list of filter documents, joined by AND or OR, '
-        . 'e.g. filters={"status":"active","$or":[{"role":"admin"},{"role":"owner"}]}. '
-        . 'A traversable relation key takes a filter document for the related resource. '
-        . '$has and $hasnt take a relation name, a list of names, or relation names keyed to filter documents. '
-        . '$scope invokes the named scopes the resource declares: a scope name, a list of names, or names keyed to objects of arguments, '
-        . 'e.g. filters={"$scope":{"near":{"lat":51.5,"lng":-0.12,"km":5}}}. '
-        . 'The schema lists the fields, operators and values this resource accepts; a date-time is sent in the form the field emits.';
+    /** @var string The example filter on a column read on no catalogued type */
+    private const string NAME_FILTER = ', e.g. filters={"name":{"$eq":"string"}}';
+
+    /** @var string The order grammar every index states, after its example */
+    private const string ORDER_GRAMMAR = '. Any other direction, or a repeated key, is rejected. The key is appended last when the order lacks it, so tied rows '
+        . 'never repeat or go missing between pages. Random order and columns that admit null cannot order a cursor-paginated read.';
+
+    /** @var string The order of aggregates and relations every index states */
+    private const string ORDER_PATHS = ' A sortable aggregate orders by aggregates.<key>, and a sortable to-one relation by its name, a dot and a sortable '
+        . 'column of the resource it renders; neither can order a cursor-paginated read, and a NULL value sorts where the database places NULL.';
 
     /**
      * Test that the shared query-parameter set is emitted, without the filters
@@ -232,21 +236,53 @@ final class QueryParameterBuilderTest extends TestCase
 
     /**
      * Test that the order description states its directions, tiebreaker,
-     * relevance key and aggregate and relation keys.
+     * relevance key where a field is searchable, and aggregate and relation
+     * keys.
      *
      * @return void
      */
     public function testOrderDescriptionStatesItsDirectionsTiebreakerAndKeyForms(): void
     {
+        $searchable = $this->surface([$this->sortable('name'), $this->sortable('created_at'), $this->filterable('email', SearchStrategy::PREFIX)]);
+
         self::assertSame(
-            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case, e.g. order=name,created_at:desc. '
-            . 'Any other direction, or a repeated key, is rejected. The key is appended last when the order lacks it, so tied rows never repeat or go missing '
-            . 'between pages. Random order and columns that admit null cannot order a cursor-paginated read. order=relevance ranks rows by how '
-            . 'closely they match search: the whole value, then the start, then the start of a word, then anywhere; it needs search and offset '
-            . 'pagination. A sortable aggregate orders by aggregates.<key>, e.g. order=aggregates.posts_count:desc, and a sortable to-one '
-            . 'relation by a sortable column of the resource it renders, e.g. order=customer.name; neither can order a cursor-paginated read, '
-            . 'and a NULL value sorts where the database places NULL.',
+            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case, e.g. order=name,created_at:desc'
+            . self::ORDER_GRAMMAR . ' order=relevance ranks rows by how closely they match search: the whole value, then the start, then the start of a word, '
+            . 'then anywhere; it needs search and offset pagination.' . self::ORDER_PATHS,
+            $this->parameterNamed('order', $this->indexOver($searchable))['description'],
+        );
+    }
+
+    /**
+     * Test that the order description states no relevance key where no field is
+     * searchable.
+     *
+     * @return void
+     */
+    public function testOrderDescriptionStatesRelevanceOnlyWhereAFieldIsSearchable(): void
+    {
+        self::assertSame(
+            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case, e.g. order=name:desc'
+            . self::ORDER_GRAMMAR . self::ORDER_PATHS,
             $this->parameterNamed('order', $this->indexOver($this->surface([$this->sortable('name')])))['description'],
+        );
+    }
+
+    /**
+     * Test that the order carries no example where it accepts only keywords.
+     *
+     * @return void
+     */
+    public function testTheOrderCarriesNoExampleWhereItAcceptsOnlyKeywords(): void
+    {
+        $surface = $this->surface([$this->sortable('relevance'), $this->filterable('name', SearchStrategy::PREFIX)]);
+        $order   = $this->parameterNamed('order', $this->indexOver($surface));
+
+        self::assertSame(['relevance', 'relevance:asc'], $order['schema']['items']['enum']);
+        self::assertIsString($order['description']);
+        self::assertStringStartsWith(
+            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case' . self::ORDER_GRAMMAR,
+            $order['description'],
         );
     }
 
@@ -470,7 +506,7 @@ final class QueryParameterBuilderTest extends TestCase
             'name'        => 'filters',
             'in'          => 'query',
             'required'    => false,
-            'description' => self::FILTER_GRAMMAR . $caps,
+            'description' => self::filterGrammar(self::NAME_FILTER) . $caps,
             'content'     => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/UserFilters']]],
         ], $this->parameterNamed('filters', $this->indexUnder($limits, $this->surface([$this->filterable('name')]))));
     }
@@ -488,8 +524,40 @@ final class QueryParameterBuilderTest extends TestCase
         $partial = $this->indexUnder([QueryCostLimits::MAX_DEPTH => 3, QueryCostLimits::MAX_NODES => 0], $surface);
         $none    = $this->indexUnder($this->caps(0), $surface);
 
-        self::assertSame(self::FILTER_GRAMMAR . ' A document is held to at most 3 levels of groups and relations.', $this->parameterNamed('filters', $partial)['description']);
-        self::assertSame(self::FILTER_GRAMMAR, $this->parameterNamed('filters', $none)['description']);
+        self::assertSame(
+            self::filterGrammar(self::NAME_FILTER) . ' A document is held to at most 3 levels of groups and relations.',
+            $this->parameterNamed('filters', $partial)['description'],
+        );
+        self::assertSame(self::filterGrammar(self::NAME_FILTER), $this->parameterNamed('filters', $none)['description']);
+    }
+
+    /**
+     * Test that the filter description shows a scope invoked by name where the
+     * resource declares one taking no arguments.
+     *
+     * @return void
+     */
+    public function testTheFiltersDescriptionShowsAScopeTheResourceDeclares(): void
+    {
+        $surface = $this->surface([$this->filterable('name')], scopes: [new QueryScopeDescriptor('upcoming')]);
+
+        self::assertSame(
+            self::filterGrammar(self::NAME_FILTER, ', e.g. filters={"$scope":"upcoming"}'),
+            $this->parameterNamed('filters', $this->indexUnder($this->caps(0), $surface))['description'],
+        );
+    }
+
+    /**
+     * Test that the filter description shows no example where the resource has
+     * none to show.
+     *
+     * @return void
+     */
+    public function testTheFiltersDescriptionShowsNoExampleWhereTheResourceHasNone(): void
+    {
+        $surface = $this->surface(relations: [new QueryRelationDescriptor('posts', PostResource::class)]);
+
+        self::assertSame(self::filterGrammar(), $this->parameterNamed('filters', $this->indexUnder($this->caps(0), $surface))['description']);
     }
 
     /**
@@ -759,7 +827,7 @@ final class QueryParameterBuilderTest extends TestCase
         $catalogue->method('getPageSize')->willReturn(new PageSize(100, 50));
         $catalogue->method('getSearchBounds')->willReturn([]);
 
-        $search = (new QueryParameterBuilder($catalogue))->build()['Search'];
+        $search = (new QueryParameterBuilder($catalogue, $this->exampleBuilder($catalogue)))->build()['Search'];
 
         self::assertSame(['type' => 'string'], $search['schema']);
     }
@@ -883,6 +951,24 @@ final class QueryParameterBuilderTest extends TestCase
     }
 
     /**
+     * Build the filter grammar an index states around its examples.
+     *
+     * @param  string  $field
+     * @param  string  $scope
+     * @return string
+     */
+    private static function filterGrammar(string $field = '', string $scope = ''): string
+    {
+        return 'Filters: a JSON object, URL-encoded under the one key' . $field . '. '
+            . 'The entries of a document AND together. A field takes a value, matched for equality, or an object of operators. '
+            . '$and and $or take a non-empty list of filter documents, joined by AND or OR. '
+            . 'A traversable relation key takes a filter document for the related resource. '
+            . '$has and $hasnt take a relation name, a list of names, or relation names keyed to filter documents. '
+            . '$scope invokes the named scopes the resource declares: a scope name, a list of names, or names keyed to objects of arguments' . $scope . '. '
+            . 'The schema lists the fields, operators and values this resource accepts; a date-time is sent in the form the field emits.';
+    }
+
+    /**
      * Build a surface of the user resource.
      *
      * @param  list<\SineMacula\ApiToolkit\OpenApi\Metadata\QueryColumnDescriptor>  $columns
@@ -969,6 +1055,7 @@ final class QueryParameterBuilderTest extends TestCase
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getQueryLimits')->willReturn($limits);
         $catalogue->method('getQuerySurface')->willReturn($surface);
+        $catalogue->method('getOperatorShape')->willReturn(FilterValueShape::SCALAR);
         $catalogue->method('getPageSize')->willReturnCallback(
             static fn (?string $resource): PageSize => $resource === CappedPageUserResource::class ? new PageSize(2, 2) : $configured,
         );
@@ -978,6 +1065,18 @@ final class QueryParameterBuilderTest extends TestCase
             SearchTerm::MAX_WORDS_KEY       => 10,
         ]);
 
-        return new QueryParameterBuilder($catalogue);
+        return new QueryParameterBuilder($catalogue, $this->exampleBuilder($catalogue));
+    }
+
+    /**
+     * Build the example builder over the given catalogue, reading no column's
+     * type.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
+     * @return \SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder
+     */
+    private function exampleBuilder(MetadataCatalogue $catalogue): QueryExampleBuilder
+    {
+        return new QueryExampleBuilder($catalogue, new ColumnLiteral(self::createStub(SchemaIntrospectionProvider::class)));
     }
 }
