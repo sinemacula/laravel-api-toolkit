@@ -107,7 +107,7 @@ final class InvalidConfigurationException extends \LogicException
      * @param  mixed  $value
      * @return string
      */
-    private static function describe(mixed $value): string
+    public static function describe(mixed $value): string
     {
         return match (true) {
             is_string($value) => '\'' . $value . '\'',
