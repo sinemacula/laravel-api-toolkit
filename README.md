@@ -2556,7 +2556,7 @@ The exported request body gives an optional field the non-null default of its pr
 its wire value, so `public readonly bool $notify = true` exports `"default": true`. The value is the constructor
 parameter's default, so a constructor that replaces it is not reflected, and an object other than an enum fails the
 export. A `null` default, the way a partial update marks a field left unchanged, is not exported, so default a partial
-update's properties to `null`.
+update's properties to `null`. Nor is the default of a `#[\SensitiveParameter]` property.
 
 `toArray()` of a payload built by `from()` returns only the validated fields the input sent, an explicit `null`
 included, so a partial update persists them without resetting the rest. A payload built with `new` includes its

@@ -75,6 +75,19 @@ final class FieldDefaultsTest extends TestCase
     }
 
     /**
+     * Test that a keyed default keeps its entries on an object property, an
+     * enum case among them as its wire value.
+     *
+     * @return void
+     */
+    public function testWritesAKeyedDefaultWithItsEntries(): void
+    {
+        $schema = $this->apply(['properties' => ['preferences' => ['type' => 'object']]]);
+
+        self::assertSame('{"theme":"dark","platform":"web"}', json_encode($schema['properties']['preferences']['default'], JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * Provide properties a default is never written onto.
      *
      * @return iterable<string, array{array<string, mixed>}>
@@ -163,6 +176,7 @@ final class FieldDefaultsTest extends TestCase
              * @param  \Tests\Fixtures\Enums\Platform  $platform
              * @param  list<\Tests\Fixtures\Enums\Platform>  $platforms
              * @param  array<string, mixed>  $settings
+             * @param  array<string, mixed>  $preferences
              * @param  string|null  $note
              * @param  string  $name
              * @param  string  $secret
@@ -196,6 +210,9 @@ final class FieldDefaultsTest extends TestCase
 
                 /** An empty array. */
                 public readonly array $settings = [],
+
+                /** A keyed array. */
+                public readonly array $preferences = ['theme' => 'dark', 'platform' => Platform::WEB],
 
                 /** A note left unchanged when omitted. */
                 public readonly ?string $note = null,

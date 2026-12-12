@@ -1896,23 +1896,25 @@ final class PayloadTest extends TestCase
     }
 
     /**
-     * Test that defaults() leaves out a parameter with no default and one not
-     * promoted, and keeps the property name when no rule key maps it.
+     * Test that defaults() leaves out a parameter with no default, a sensitive
+     * one and one not promoted, and keeps the property name when no rule key
+     * maps it.
      *
      * @return void
      */
-    public function testDefaultsLeaveOutUndefaultedAndUnpromotedParameters(): void
+    public function testDefaultsLeaveOutUndefaultedSensitiveAndUnpromotedParameters(): void
     {
         $input = new class (title: 'Title') extends Payload {
             /** @var string The alias, from a non-promoted parameter. */
             public readonly string $alias;
 
             /**
-             * Create a new instance with a required, a defaulted and a
-             * non-promoted parameter.
+             * Create a new instance with a required, a defaulted, a sensitive
+             * and a non-promoted parameter.
              *
              * @param  string  $title
              * @param  string  $nickName
+             * @param  string  $token
              * @param  string  $aliasInput
              */
             public function __construct(
@@ -1922,6 +1924,10 @@ final class PayloadTest extends TestCase
 
                 /** The nickname, which no rule key maps. */
                 public readonly string $nickName = 'Ace',
+
+                /** The token, marked sensitive. */
+                #[\SensitiveParameter]
+                public readonly string $token = 'private-token',
 
                 // The alias from a non-promoted parameter.
                 string $aliasInput = 'Alias',
@@ -1942,6 +1948,19 @@ final class PayloadTest extends TestCase
         };
 
         self::assertSame(['nickName' => 'Ace'], $input::defaults());
+    }
+
+    /**
+     * Test that defaults() leaves out a private sensitive parameter of an
+     * inherited constructor.
+     *
+     * @return void
+     */
+    public function testDefaultsLeaveOutAnInheritedPrivateSensitiveParameter(): void
+    {
+        $input = new class extends PrivateSecretBaseInput {};
+
+        self::assertSame([], $input::defaults());
     }
 
     /**

@@ -163,7 +163,8 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
 
     /**
      * Return the default of each promoted parameter declaring one, keyed by its
-     * body key: the value the property holds when from() omits the key.
+     * body key: the value the parameter takes when from() omits the key. A
+     * #[\SensitiveParameter] parameter is left out.
      *
      * @return array<string, mixed>
      */
@@ -174,7 +175,7 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
 
         foreach (self::promotedParameters() as $name => $parameter) {
 
-            if (!$parameter->isOptional()) {
+            if (!$parameter->isOptional() || $parameter->getAttributes(\SensitiveParameter::class) !== []) {
                 continue;
             }
 

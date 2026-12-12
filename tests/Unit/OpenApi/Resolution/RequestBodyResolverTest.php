@@ -355,13 +355,13 @@ final class RequestBodyResolverTest extends TestCase
             ],
         ];
 
-        $resolver = $this->resolver();
-
-        self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'plain'));
         $payload = $expected;
 
         $payload['content']['application/json']['schema']['properties']['tags']['default'] = [];
 
+        $resolver = $this->resolver();
+
+        self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'plain'));
         self::assertSame($payload, $resolver->resolve(ParityRequestBodyController::class, 'payload'));
         self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'formRequest'));
         self::assertSame($expected, $resolver->resolve(ParityRequestBodyController::class, 'attribute'));

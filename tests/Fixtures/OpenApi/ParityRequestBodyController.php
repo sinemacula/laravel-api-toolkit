@@ -14,10 +14,10 @@ use SineMacula\ApiToolkit\Support\PureEnumName;
  *
  * Carries one action per request-body discovery path over the same rule set: a
  * type-hinted plain self-describing input, a type-hinted Payload, a type-hinted
- * FormRequest, and a directive naming the plain input. The resolver must
- * document a byte-identical body from each, but for the payload's defaults,
- * which is the flow-parity oracle. The plain input and the directive validate
- * the request themselves, as an application must. A sign-in action validates a
+ * FormRequest, and a directive naming the plain input. Apart from the payload's
+ * defaults, the resolver must document a byte-identical body from each, which
+ * is the flow-parity oracle. The plain input and the directive validate the
+ * request themselves, as an application must. A sign-in action validates a
  * plain input whose fields depend on the value of another, and a subscribe
  * action one whose presence rules are rule objects. A defaults action echoes
  * the values a payload holds for the fields it was sent without.
