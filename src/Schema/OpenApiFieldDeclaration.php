@@ -36,6 +36,15 @@ final class OpenApiFieldDeclaration
     /** @var \SineMacula\ApiToolkit\Schema\OpenApiFieldSchema|null Declared schema of each list item */
     private ?OpenApiFieldSchema $items = null;
 
+    /** @var bool Whether the items of a list field are distinct */
+    private bool $uniqueItems = false;
+
+    /** @var float|int|null Declared inclusive lower bound */
+    private float|int|null $minimum = null;
+
+    /** @var float|int|null Declared inclusive upper bound */
+    private float|int|null $maximum = null;
+
     /**
      * Constructor.
      *
@@ -130,6 +139,56 @@ final class OpenApiFieldDeclaration
     }
 
     /**
+     * Declare that the items of a list field are distinct.
+     *
+     * @return self
+     */
+    public function uniqueItems(): self
+    {
+        $this->uniqueItems = true;
+
+        return $this;
+    }
+
+    /**
+     * Declare the inclusive lower bound of a numeric field.
+     *
+     * @param  float|int  $minimum
+     * @return self
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function minimum(float|int $minimum): self
+    {
+        if (!is_finite($minimum)) {
+            throw new \InvalidArgumentException('A minimum must be a finite number');
+        }
+
+        $this->minimum = $minimum;
+
+        return $this;
+    }
+
+    /**
+     * Declare the inclusive upper bound of a numeric field.
+     *
+     * @param  float|int  $maximum
+     * @return self
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function maximum(float|int $maximum): self
+    {
+        if (!is_finite($maximum)) {
+            throw new \InvalidArgumentException('A maximum must be a finite number');
+        }
+
+        $this->maximum = $maximum;
+
+        return $this;
+    }
+
+    /**
      * Declare an example value for the field.
      *
      * Without a type, format, enum or nullability, the field keeps its inferred
@@ -187,6 +246,8 @@ final class OpenApiFieldDeclaration
             throw new \LogicException('enum() describes a single value; declare an array field\'s items with items()');
         }
 
+        $this->assertConstraints($type);
+
         if ($type !== null && enum_exists($type)) {
             return $this->enumTypeSchema($type);
         }
@@ -199,7 +260,34 @@ final class OpenApiFieldDeclaration
             examples   : $this->examples,
             description: $this->description,
             items      : $this->items,
+            uniqueItems: $this->uniqueItems,
+            minimum    : $this->minimum,
+            maximum    : $this->maximum,
         );
+    }
+
+    /**
+     * Refuse unique items on a field that is not a list, and bounds on one that
+     * is not a number or that no value satisfies.
+     *
+     * @param  string|null  $type
+     * @return void
+     *
+     * @throws \LogicException
+     */
+    private function assertConstraints(?string $type): void
+    {
+        if ($this->uniqueItems && $type !== 'array') {
+            throw new \LogicException('A field declaring uniqueItems() must be an array');
+        }
+
+        if (($this->minimum !== null || $this->maximum !== null) && !in_array($type, ['integer', 'number'], true)) {
+            throw new \LogicException('A field declaring minimum() or maximum() must be an integer or a number');
+        }
+
+        if ($this->minimum !== null && $this->maximum !== null && $this->minimum > $this->maximum) {
+            throw new \LogicException(sprintf('A field\'s minimum (%s) must not be above its maximum (%s)', $this->minimum, $this->maximum));
+        }
     }
 
     /**

@@ -11,8 +11,8 @@ use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 
 /**
- * Fixture resource emitting every typed widget column unchanged, and a computed
- * pure enum case.
+ * Fixture resource emitting every typed widget column unchanged, a computed
+ * pure enum case and a computed bounded duration.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -54,11 +54,12 @@ final class TypedWidgetResource extends ApiResource
         return Field::set(
             Field::scalar('statuses')->openapi()->items(UserStatus::class)->end(),
             Field::scalar('nullable_statuses')->openapi()->items(UserStatus::class)->nullable()->end(),
-            Field::scalar('levels')->openapi()->items(UserLevel::class)->end(),
+            Field::scalar('levels')->openapi()->items(UserLevel::class)->uniqueItems()->end(),
             Field::scalar('platforms')->openapi()->items(Platform::class)->end(),
             Field::scalar('declared_status')->openapi()->type(UserStatus::class)->end(),
             Field::scalar('nullable_declared_status')->openapi()->type(UserStatus::class)->nullable()->end(),
             Field::compute('declared_platform', static fn ($resource): Platform => Platform::MOBILE_APP)->openapi()->type(Platform::class)->end(),
+            Field::compute('declared_duration', static fn ($resource): int => 90)->openapi()->type('integer')->minimum(0)->maximum(3600)->end(),
             ...array_map(Field::scalar(...), [
                 'id',
                 'user_id',

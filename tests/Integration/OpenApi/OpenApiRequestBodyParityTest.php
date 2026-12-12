@@ -87,6 +87,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         Route::post('attribute', [ParityRequestBodyController::class, 'attribute']);
         Route::post('sign-in', [ParityRequestBodyController::class, 'signIn']);
         Route::post('subscribe', [ParityRequestBodyController::class, 'subscribe']);
+        Route::post('defaults', [ParityRequestBodyController::class, 'defaults']);
         Route::put('users/{user}', [ParityProfileController::class, 'update']);
         Route::post('users/{user}/avatar', [ParityProfileController::class, 'avatar']);
         Route::apiResource('articles', ArticleController::class)->middleware([ParseApiQuery::class, 'auth', SubstituteBindings::class]);
@@ -162,6 +163,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
     {
         yield 'plain input' => ['POST', '/plain', []];
         yield 'payload' => ['POST', '/payload', []];
+        yield 'payload with defaults' => ['POST', '/defaults', ['name' => 'Name', 'retry_limit' => 0]];
         yield 'form request' => ['POST', '/form-request', []];
         yield 'request schema directive' => ['POST', '/attribute', []];
         yield 'conditional presence' => ['POST', '/sign-in', ['method' => 'passkey']];
@@ -189,6 +191,48 @@ final class OpenApiRequestBodyParityTest extends TestCase
         $response = $this->actingAs($this->author)->json($method, $this->uriOf($path), $body);
 
         $this->assertRefusedAsDocumented($method, $path, $response);
+    }
+
+    /**
+     * Test that a payload sent without its optional fields holds the default
+     * each one documents, and that no default is documented for a field
+     * defaulting to null or always required.
+     *
+     * @return void
+     */
+    public function testOmittedFieldTakesItsExportedDefault(): void
+    {
+        assert($this->app !== null);
+
+        // Read before encoding, so an object default stays apart from a list
+        $schema = Arr::get($this->app->make(ExportOpenApiComponents::class)->export()->document, 'paths./defaults.post.requestBody.content.application/json.schema');
+
+        self::assertIsArray($schema);
+        self::assertIsArray($schema['properties']);
+
+        /** @var array<string, array<string, mixed>> $defaults */
+        $defaults = array_filter($schema['properties'], static fn (mixed $property): bool => is_array($property) && array_key_exists('default', $property));
+
+        self::assertSame(['notify', 'retry_limit', 'magnitude', 'platform', 'labels'], array_keys($defaults));
+
+        foreach ($this->examplesOf('POST', '/defaults') as $body) {
+
+            $sent = Arr::only($body, $this->requiredOf('POST', '/defaults', $body));
+
+            self::assertSame([], array_intersect(array_keys($sent), array_keys($defaults)));
+
+            $held = json_decode((string) $this->postJson('/defaults', $sent)->assertOk()->baseResponse->getContent(), false, 512, JSON_THROW_ON_ERROR);
+
+            self::assertInstanceOf(\stdClass::class, $held);
+
+            foreach ($defaults as $key => $property) {
+                self::assertSame(
+                    json_encode($property['default'], JSON_THROW_ON_ERROR),
+                    json_encode(get_object_vars($held)[$key] ?? null, JSON_THROW_ON_ERROR),
+                    sprintf('The omitted field [%s] must hold its documented default.', $key),
+                );
+            }
+        }
     }
 
     /**

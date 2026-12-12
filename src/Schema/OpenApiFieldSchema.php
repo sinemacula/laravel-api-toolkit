@@ -25,6 +25,9 @@ final readonly class OpenApiFieldSchema
      * @param  string|null  $ref
      * @param  self|null  $items
      * @param  class-string<\UnitEnum>|null  $enumClass
+     * @param  bool  $uniqueItems
+     * @param  float|int|null  $minimum
+     * @param  float|int|null  $maximum
      */
     public function __construct(
 
@@ -57,6 +60,15 @@ final readonly class OpenApiFieldSchema
 
         /** Enum whose component this schema references once resolved */
         public ?string $enumClass = null,
+
+        /** Whether the items of a list are distinct */
+        public bool $uniqueItems = false,
+
+        /** Inclusive lower bound of a number */
+        public float|int|null $minimum = null,
+
+        /** Inclusive upper bound of a number */
+        public float|int|null $maximum = null,
     ) {}
 
     /**
@@ -102,6 +114,9 @@ final readonly class OpenApiFieldSchema
             ref         : $this->ref,
             items       : $this->items,
             enumClass   : $this->enumClass,
+            uniqueItems : $this->uniqueItems,
+            minimum     : $this->minimum,
+            maximum     : $this->maximum,
         );
     }
 
@@ -128,6 +143,9 @@ final readonly class OpenApiFieldSchema
             undocumented: $this->undocumented,
             ref         : $this->enumClass === null ? $this->ref : $reference($this->enumClass),
             items       : $this->items?->resolveEnums($reference),
+            uniqueItems : $this->uniqueItems,
+            minimum     : $this->minimum,
+            maximum     : $this->maximum,
         );
     }
 
@@ -177,10 +195,13 @@ final readonly class OpenApiFieldSchema
         }
 
         return $this->annotate(array_filter([
-            'type'   => $this->resolveType(),
-            'format' => $this->format,
-            'enum'   => $this->enum,
-            'items'  => $this->items?->toArray(),
+            'type'        => $this->resolveType(),
+            'format'      => $this->format,
+            'enum'        => $this->enum,
+            'items'       => $this->items?->toArray(),
+            'uniqueItems' => $this->uniqueItems ?: null,
+            'minimum'     => $this->minimum,
+            'maximum'     => $this->maximum,
         ], static fn ($value) => $value !== null));
     }
 

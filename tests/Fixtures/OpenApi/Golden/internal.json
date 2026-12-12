@@ -326,7 +326,8 @@
                                         "type": "array",
                                         "items": {
                                             "type": "integer"
-                                        }
+                                        },
+                                        "default": []
                                     }
                                 },
                                 "required": [

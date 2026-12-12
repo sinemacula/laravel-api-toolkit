@@ -1822,6 +1822,15 @@ descriptions. `nullable()` admits `null` beside it, and `format()` or `enum()` a
 Field::scalar('status')->openapi()->type(Status::class)->nullable()->end(),
 ```
 
+`uniqueItems()` marks a list's items distinct and is refused unless the field is an array. `minimum()` and `maximum()`
+are inclusive bounds, refused unless the type is `integer` or `number`, or when the minimum is above the maximum. A
+declared example that breaks either fails the export:
+
+```php
+Field::scalar('tags')->openapi()->items('string')->uniqueItems()->end(),
+Field::scalar('duration')->openapi()->type('integer')->minimum(0)->end(),
+```
+
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
 related schema, and a to-one relation as the related schema or `null`, since it renders `null` when the related row is
 absent. A to-one relation with a default model from `withDefault()` never does, so it is the related schema alone. A
@@ -2554,6 +2563,12 @@ required field sent only in the URL is reported missing. Build one from the quer
 Form, multipart and query string values arrive as strings, so an `int`, `float` or `bool` property is cast from any
 value the `integer`, `numeric`, `boolean`, `accepted` or `declined` rule accepts. A property its rules let be absent
 needs a default; without one, `from()` throws a `LogicException` naming it.
+
+The exported request body gives an optional field the non-null default of its property as `default`, an enum case as
+its wire value, so `public readonly bool $notify = true` exports `"default": true`. The value is the constructor
+parameter's default, so a constructor that replaces it is not reflected, and an object other than an enum fails the
+export. A `null` default, the way a partial update marks a field left unchanged, is not exported, so default a partial
+update's properties to `null`. Nor is the default of a `#[\SensitiveParameter]` property.
 
 `toArray()` of a payload built by `from()` returns only the validated fields the input sent, an explicit `null`
 included, so a partial update persists them without resetting the rest. A payload built with `new` includes its
