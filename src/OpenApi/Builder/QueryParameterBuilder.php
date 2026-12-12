@@ -70,11 +70,15 @@ final readonly class QueryParameterBuilder
      * Constructor.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
+     * @param  \SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder  $examples
      */
     public function __construct(
 
         /** The catalogue providing query parameter metadata. */
         private MetadataCatalogue $catalogue,
+
+        /** The builder of the example filters and order an index shows. */
+        private QueryExampleBuilder $examples,
     ) {}
 
     /**
@@ -246,18 +250,20 @@ final readonly class QueryParameterBuilder
             return null;
         }
 
+        $field = $this->examples->filter($surface);
+        $scope = $this->examples->scope($surface);
+
         return [
             'name'        => 'filters',
             'in'          => 'query',
             'required'    => false,
-            'description' => 'Filters: a JSON object, URL-encoded under the one key, e.g. filters={"status":{"$eq":"active"}}. '
+            'description' => 'Filters: a JSON object, URL-encoded under the one key' . ($field === null ? '' : ', e.g. filters=' . $field) . '. '
                 . 'The entries of a document AND together. A field takes a value, matched for equality, or an object of operators. '
-                . '$and and $or take a non-empty list of filter documents, joined by AND or OR, '
-                . 'e.g. filters={"status":"active","$or":[{"role":"admin"},{"role":"owner"}]}. '
+                . '$and and $or take a non-empty list of filter documents, joined by AND or OR. '
                 . 'A traversable relation key takes a filter document for the related resource. '
                 . '$has and $hasnt take a relation name, a list of names, or relation names keyed to filter documents. '
-                . '$scope invokes the named scopes the resource declares: a scope name, a list of names, or names keyed to objects of arguments, '
-                . 'e.g. filters={"$scope":{"near":{"lat":51.5,"lng":-0.12,"km":5}}}. '
+                . '$scope invokes the named scopes the resource declares: a scope name, a list of names, or names keyed to objects of arguments'
+                . ($scope === null ? '' : ', e.g. filters=' . $scope) . '. '
                 . 'The schema lists the fields, operators and values this resource accepts; a date-time is sent in the form the field emits.'
                 . $this->describeFilterCaps(),
             'content' => ['application/json' => ['schema' => ['$ref' => self::SCHEMA_REF_PREFIX . FilterSchemaBuilder::nameOf($surface->resource)]]],
@@ -323,7 +329,11 @@ final readonly class QueryParameterBuilder
      */
     private function buildOrderParameter(?QuerySurfaceDescriptor $surface): ?array
     {
-        $keys = $surface === null ? [] : $this->orderKeys($surface);
+        if ($surface === null) {
+            return null;
+        }
+
+        $keys = $this->orderKeys($surface);
 
         if ($keys === []) {
             return null;
@@ -336,15 +346,20 @@ final readonly class QueryParameterBuilder
             $schema['maxItems'] = $most;
         }
 
+        $example   = $this->examples->order($surface);
+        $relevance = $surface->isSearchable()
+            ? ' order=relevance ranks rows by how closely they match search: the whole value, then the start, then the start of a word, then anywhere; '
+                . 'it needs search and offset pagination.'
+            : '';
+
         return $this->parameter(
             'order',
-            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case, e.g. order=name,created_at:desc. '
+            'Ordering: a comma-separated list of keys, each optionally suffixed with :asc or :desc in any case'
+            . ($example === null ? '' : ', e.g. order=' . $example) . '. '
             . 'Any other direction, or a repeated key, is rejected. The key is appended last when the order lacks it, so tied rows never repeat or go missing '
-            . 'between pages. Random order and columns that admit null cannot order a cursor-paginated read. order=relevance ranks rows by how '
-            . 'closely they match search: the whole value, then the start, then the start of a word, then anywhere; it needs search and offset '
-            . 'pagination. A sortable aggregate orders by aggregates.<key>, e.g. order=aggregates.posts_count:desc, and a sortable to-one '
-            . 'relation by a sortable column of the resource it renders, e.g. order=customer.name; neither can order a cursor-paginated read, '
-            . 'and a NULL value sorts where the database places NULL.',
+            . 'between pages. Random order and columns that admit null cannot order a cursor-paginated read.' . $relevance
+            . ' A sortable aggregate orders by aggregates.<key>, and a sortable to-one relation by its name, a dot and a sortable column of the resource it '
+            . 'renders; neither can order a cursor-paginated read, and a NULL value sorts where the database places NULL.',
             $schema,
             'form',
             false,

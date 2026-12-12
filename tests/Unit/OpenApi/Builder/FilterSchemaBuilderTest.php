@@ -216,6 +216,7 @@ final class FilterSchemaBuilderTest extends TestCase
     public function testAColumnValueIsTypedFromItsStorageType(string $type, array $expected): void
     {
         self::assertSame($expected, $this->valueOf(User::class, 'name', ['name' => $type]));
+        self::assertSame($expected, FilterSchemaBuilder::storedValueOf($type));
     }
 
     /**
@@ -410,6 +411,7 @@ final class FilterSchemaBuilderTest extends TestCase
     {
         self::assertSame(['$in'], array_keys($this->operatorsOf(['$between', '$in'], 1)));
         self::assertSame(['$between', '$in'], array_keys($this->operatorsOf(['$between', '$in'], 2)));
+        self::assertNull(FilterSchemaBuilder::operandOf(FilterValueShape::BOUNDS, self::INT8, 1));
     }
 
     /**

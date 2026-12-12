@@ -1781,7 +1781,9 @@ from the column's enum cast or storage type; each traversable relation takes its
 (`style: form`, `explode: false`) whose items list every key with each direction it accepts, `relevance` ascending only
 where a field is searchable and `random` while random order is enabled. `search` is listed only where a field is
 searchable. A client must send `filters` as JSON and `order` comma-separated, as declared; some generated clients need a
-custom query serializer for the JSON one.
+custom query serializer for the JSON one. The examples in both descriptions are built from the index's own surface: a
+filter on its first column any caller may filter by, a scope any caller may invoke by name alone, and an order on its
+first sortable keys. An example the surface cannot supply is left out.
 
 A filter or order the schemas reject is refused, though the server also accepts other spellings, such as a digit-string
 integer or a date for a date-time. One they accept can still be refused: over a query cost cap, on a key the caller is
