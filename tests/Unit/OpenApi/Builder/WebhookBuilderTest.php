@@ -11,14 +11,20 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 use SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesSchema;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ClassSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
+use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 use Tests\Concerns\WritesDocsDirectories;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\Webhooks\ConfigurableEnvelope;
+use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UndescribedWebhook;
@@ -26,6 +32,7 @@ use Tests\Fixtures\OpenApi\Webhooks\UserCreatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserVerifiedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
+use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -143,6 +150,25 @@ final class WebhookBuilderTest extends TestCase
     }
 
     /**
+     * Test that a webhook's own responses replace the configured ones for it
+     * alone.
+     *
+     * @return void
+     */
+    public function testDeclaredResponsesReplaceTheConfiguredOnes(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.responses', [200 => 'Received.', 'default' => 'Retried later.']);
+
+        $built = $this->builder()->build([self::webhook(EndpointTestedWebhook::class), self::webhook(UserUpdatedWebhook::class)], [], 'public');
+
+        self::assertSame(
+            ['2XX' => ['description' => 'The receiver is reachable.'], 'default' => ['description' => 'The test failed; it is not retried.']],
+            $built['endpoint.tested']['post']['responses'],
+        );
+        self::assertSame([200 => ['description' => 'Received.'], 'default' => ['description' => 'Retried later.']], $built['user.updated']['post']['responses']);
+    }
+
+    /**
      * Test that the header components are added after the document's own, and
      * none while no header is configured.
      *
@@ -231,6 +257,87 @@ final class WebhookBuilderTest extends TestCase
 
         self::assertSame(['type' => 'string', 'description' => 'The event the request reports.'], $schema['properties']['type']);
         self::assertSame(['$ref' => '#/components/schemas/User'], $schema['properties']['data']);
+    }
+
+    /**
+     * Test that a class the envelope references is resolved in every body and
+     * its component registered.
+     *
+     * @return void
+     */
+    public function testEnvelopeReferencesResolveInEveryBody(): void
+    {
+        ConfigurableEnvelope::$schema = [
+            'type'       => 'object',
+            'properties' => ['status' => SchemaReference::to(UserStatus::class), 'data' => []],
+            'required'   => ['data'],
+        ];
+
+        Config::set('api-toolkit.openapi.webhooks.envelope', ConfigurableEnvelope::class);
+
+        $enums = new EnumSchemaRegistry;
+        $built = $this->builder(enums: $enums)->build([self::webhook(UserUpdatedWebhook::class), self::webhook(PaymentFailedWebhook::class)], [], 'public');
+
+        foreach (['user.updated', 'invoice.payment_failed'] as $name) {
+            self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $built[$name]['post']['requestBody']['content']['application/json']['schema']['properties']['status']);
+        }
+
+        self::assertSame([UserStatus::class], $enums->classes());
+    }
+
+    /**
+     * Test that references standing at the data and event properties pass the
+     * contract and are replaced unresolved, whatever they name.
+     *
+     * @return void
+     */
+    public function testReferencesAtTheFilledPropertiesAreReplacedUnresolved(): void
+    {
+        ConfigurableEnvelope::$schema = [
+            'type'       => 'object',
+            'properties' => ['type' => SchemaReference::to(SignedInShape::class), 'data' => SchemaReference::to(PostResource::class)],
+            'required'   => ['type', 'data'],
+        ];
+
+        Config::set('api-toolkit.openapi.webhooks.envelope', ConfigurableEnvelope::class);
+        Config::set('api-toolkit.openapi.webhooks.event_property', 'type');
+
+        $registry = new DefinedSchemaRegistry;
+        $enums    = new EnumSchemaRegistry;
+        $built    = $this->builder($registry, $enums)->build([self::webhook(UserUpdatedWebhook::class)], [], 'public');
+
+        self::assertSame(
+            ['type' => ['const' => 'user.updated'], 'data' => ['$ref' => '#/components/schemas/User']],
+            $built['user.updated']['post']['requestBody']['content']['application/json']['schema']['properties'],
+        );
+        self::assertSame([], $registry->classes());
+        self::assertSame([], $enums->classes());
+    }
+
+    /**
+     * Test that an envelope referencing a class no component describes is
+     * refused.
+     *
+     * @return void
+     */
+    public function testEnvelopeReferencingAnUndescribedClassIsRefused(): void
+    {
+        ConfigurableEnvelope::$schema = [
+            'type'       => 'object',
+            'properties' => ['post' => SchemaReference::to(PostResource::class), 'data' => []],
+            'required'   => ['data'],
+        ];
+
+        Config::set('api-toolkit.openapi.webhooks.envelope', ConfigurableEnvelope::class);
+
+        $this->expectException(SchemaReferenceException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The schema of [%s] references [%s], which is neither a registered resource, a DefinesSchema nor an enum.',
+            ConfigurableEnvelope::class,
+            PostResource::class,
+        ));
+
+        $this->builder()->build([self::webhook(UserUpdatedWebhook::class)], [], 'public');
     }
 
     /**
@@ -372,13 +479,16 @@ final class WebhookBuilderTest extends TestCase
      * Build the builder over a catalogue mapping the user to its resource.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry  $registry
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry  $enums
      * @return \SineMacula\ApiToolkit\OpenApi\Builder\WebhookBuilder
      */
-    private function builder(DefinedSchemaRegistry $registry = new DefinedSchemaRegistry): WebhookBuilder
+    private function builder(DefinedSchemaRegistry $registry = new DefinedSchemaRegistry, EnumSchemaRegistry $enums = new EnumSchemaRegistry): WebhookBuilder
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn([User::class => UserResource::class]);
 
-        return new WebhookBuilder(new ClassSchemaResolver($catalogue, $registry));
+        $classes = new ClassSchemaResolver($catalogue, $registry);
+
+        return new WebhookBuilder($classes, new SchemaReferenceResolver($classes, $enums));
     }
 }

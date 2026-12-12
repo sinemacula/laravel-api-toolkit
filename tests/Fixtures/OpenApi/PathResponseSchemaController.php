@@ -119,6 +119,14 @@ final class PathResponseSchemaController
     public function widgets(): void {}
 
     /**
+     * Respond with a self-describing DTO referencing other classes.
+     *
+     * @return void
+     */
+    #[ResponseSchema(ReferencingShape::class)]
+    public function referencing(): void {}
+
+    /**
      * Respond with a self-describing DTO whose component name is numeric.
      *
      * @return void

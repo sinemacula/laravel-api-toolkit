@@ -315,7 +315,8 @@ return [
             'event_property' => null,
 
             // The responses a receiver answers with, keyed by status, range or
-            // default, each with its description
+            // default, each with its description; a #[Webhook]'s responses
+            // replace it
             'responses' => [
                 '2XX' => 'The receiver accepted the request.',
             ],

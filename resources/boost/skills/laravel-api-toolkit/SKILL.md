@@ -183,9 +183,11 @@ Choose the narrowest row that is true of the column. README "Schema-Driven ApiRe
   HTTP_STATUS`. Name it in the action's `@throws` tag to document its status. README "Schema Introspection and OpenAPI
   Export".
 - `#[ResponseSchema]`, `#[ResponseHeader]`, `#[ResponseStatus]` and `DefinesSchema` document behaviour and implement
-  none of it. A `204` or `205` never carries a `#[ResponseSchema]`. A nested index declares the listed resource with
-  `collection: true` and reads it through `withApiCriteria()->paginate()`, which its query parameters document; a list
-  built without the query adds `queryable: false`. README "Schema Introspection and OpenAPI Export".
+  none of it. Inside `schema()`, reference an enum, resource or other `DefinesSchema` with `SchemaReference::to()`, not
+  a hand-written `$ref`. A `204` or `205` never carries a `#[ResponseSchema]`. `#[ResponseStatus]` takes an optional
+  `description` for the success response. A nested index declares the listed resource with `collection: true` and reads
+  it through `withApiCriteria()->paginate()`, which its query parameters document; a list built without the query adds
+  `queryable: false`. README "Schema Introspection and OpenAPI Export".
 - `#[Webhook]` on a class listed in `api-toolkit.openapi.webhooks.classes` documents an outgoing request; it sends
   nothing. README "Webhooks".
 

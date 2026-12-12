@@ -24,6 +24,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathParameterBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
@@ -57,6 +58,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteKeySchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ThrowsErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
@@ -99,6 +101,7 @@ use Tests\Fixtures\OpenApi\PathTaggedController;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
+use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
@@ -1505,6 +1508,39 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that the classes a declared shape references export their components
+     * in the audience reaching the shape only.
+     *
+     * @return void
+     */
+    public function testReferencedClassesExportOnlyInTheAudienceReachingTheShape(): void
+    {
+        $this->config()->set('api-toolkit.openapi.audiences', [
+            'public'   => [],
+            'internal' => ['posture' => 'allowlist'],
+        ]);
+        $this->router()->get('referencing', [PathResponseSchemaController::class, 'referencing']);
+
+        $assembler = $this->makeAssembler();
+        $public    = $assembler->assemble('public')['components']['schemas'];
+        $internal  = $assembler->assemble('internal')['components']['schemas'];
+        $exported  = ['ReferencingShape', 'WidgetShape', 'VerificationMethod', 'User'];
+
+        self::assertIsArray($public);
+        self::assertIsArray($internal);
+        self::assertSame(['title' => 'ReferencingShape', 'type' => 'object', 'properties' => [
+            'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
+            'choices' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['sms']]],
+            'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
+            'user'    => ['$ref' => '#/components/schemas/User'],
+            'owner'   => ['$ref' => '#/components/schemas/User'],
+        ], 'required' => ['method', 'choices', 'widget']], $public['ReferencingShape']);
+        self::assertSame(['title' => 'WidgetShape', ...WidgetShape::schema()], $public['WidgetShape']);
+        self::assertSame($exported, array_values(array_intersect($exported, array_keys($public))));
+        self::assertSame([], array_intersect($exported, array_keys($internal)));
+    }
+
+    /**
      * Test that the audience's webhooks follow the paths, their payloads,
      * header components and tags reaching the document.
      *
@@ -1535,6 +1571,27 @@ final class OpenApiAssemblerTest extends TestCase
             array_keys((array) $document['components']['schemas']),
         );
         self::assertSame(['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']], $document['components']['parameters']['Webhook-Id']);
+        self::assertValidDocument($document);
+    }
+
+    /**
+     * Test that a webhook declaring its own responses exports them in a valid
+     * document, beside a webhook listing the configured ones.
+     *
+     * @return void
+     */
+    public function testWebhookDeclaringResponsesExportsThemInAValidDocument(): void
+    {
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [EndpointTestedWebhook::class, UserUpdatedWebhook::class]);
+
+        $document = $this->assemble();
+
+        self::assertIsArray($document['webhooks']);
+        self::assertSame(
+            ['2XX' => ['description' => 'The receiver is reachable.'], 'default' => ['description' => 'The test failed; it is not retried.']],
+            $document['webhooks']['endpoint.tested']['post']['responses'],
+        );
+        self::assertSame(['2XX' => ['description' => 'The receiver accepted the request.']], $document['webhooks']['user.updated']['post']['responses']);
         self::assertValidDocument($document);
     }
 
@@ -2184,6 +2241,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $enums          = new EnumSchemaRegistry;
         $definedSchemas = new DefinedSchemaRegistry;
+        $references     = new SchemaReferenceResolver(new ClassSchemaResolver($catalogue, $definedSchemas), $enums);
         $errors         = new ErrorResponseBuilder(
             new RouteMiddlewareResolver($this->router()),
             new ThrowsErrorResolver(new ClassNameResolver),
@@ -2199,13 +2257,13 @@ final class OpenApiAssemblerTest extends TestCase
                 $this->app->make(SchemaIntrospector::class),
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
-            new QueryParameterBuilder($catalogue),
+            new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
             $errors,
             new PathBuilder(
                 new EnvelopeBuilder,
                 new RequestBodyResolver(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
                 new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($this->router())),
-                new QueryParameterBuilder($catalogue),
+                new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
                 new PathParameterBuilder(
                     $this->router(),
                     new RoutePatternTranslator,
@@ -2227,7 +2285,7 @@ final class OpenApiAssemblerTest extends TestCase
             $enums,
             new DocManualAssembler,
             $definedSchemas,
-            new DefinedSchemaBuilder,
+            new DefinedSchemaBuilder($references, $definedSchemas, $enums),
             new ErrorExampleBuilder($catalogue),
             new DocumentedRouteCollector($this->router(), $catalogue, new AudienceResolver, new AudienceConfiguration, new DocumentableRouteFilter, new TagResolver),
             new OperationDescriptions,
@@ -2240,7 +2298,7 @@ final class OpenApiAssemblerTest extends TestCase
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
             new DocumentedWebhookCollector($this->router(), new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
-            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas), $references),
         );
     }
 

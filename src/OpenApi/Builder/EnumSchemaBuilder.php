@@ -64,7 +64,7 @@ final readonly class EnumSchemaBuilder
         $cases        = EnumDocumentation::cases($enum);
         $descriptions = array_filter(array_column($cases, 'description', 'value'), is_string(...));
 
-        $schema['type'] = $this->backingType($enum);
+        $schema['type'] = EnumDocumentation::type($enum);
         $schema['enum'] = array_column($cases, 'value');
 
         if ($descriptions !== []) {
@@ -72,18 +72,5 @@ final readonly class EnumSchemaBuilder
         }
 
         return $schema;
-    }
-
-    /**
-     * Resolve the JSON Schema type for the enum's backing type.
-     *
-     * @param  class-string<\UnitEnum>  $enum
-     * @return string
-     */
-    private function backingType(string $enum): string
-    {
-        $backing = (new \ReflectionEnum($enum))->getBackingType();
-
-        return $backing instanceof \ReflectionNamedType && $backing->getName() === 'int' ? 'integer' : 'string';
     }
 }

@@ -12,6 +12,7 @@ use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\DiscriminatorBuilder;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 
 /**
  * Resolves the schema of a body declared by class: a registered resource or a
@@ -72,7 +73,7 @@ final readonly class ClassSchemaResolver
                 return null;
             }
 
-            if (in_array($member['node'], array_column($members, 'node'), true)) {
+            if (self::holds($members, $member['node'])) {
                 continue;
             }
 
@@ -151,6 +152,45 @@ final readonly class ClassSchemaResolver
         }
 
         return null;
+    }
+
+    /**
+     * Determine whether a member already resolved has the given node.
+     *
+     * @param  array<string, Member>  $members
+     * @param  array<string, mixed>  $node
+     * @return bool
+     */
+    private static function holds(array $members, array $node): bool
+    {
+        foreach ($members as $member) {
+            if (self::isEqual($member['node'], $node)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether two schema values are identical, two references being
+     * equal when they name the same class and accept the same cases.
+     *
+     * @param  mixed  $left
+     * @param  mixed  $right
+     * @return bool
+     */
+    private static function isEqual(mixed $left, mixed $right): bool
+    {
+        if ($left instanceof SchemaReference && $right instanceof SchemaReference) {
+            return $left->class === $right->class && $left->cases() === $right->cases();
+        }
+
+        if (!is_array($left) || !is_array($right) || array_keys($left) !== array_keys($right)) {
+            return $left === $right;
+        }
+
+        return array_filter($left, static fn (mixed $value, int|string $key): bool => !self::isEqual($value, $right[$key]), ARRAY_FILTER_USE_BOTH) === [];
     }
 
     /**

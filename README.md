@@ -1781,7 +1781,9 @@ from the column's enum cast or storage type; each traversable relation takes its
 (`style: form`, `explode: false`) whose items list every key with each direction it accepts, `relevance` ascending only
 where a field is searchable and `random` while random order is enabled. `search` is listed only where a field is
 searchable. A client must send `filters` as JSON and `order` comma-separated, as declared; some generated clients need a
-custom query serializer for the JSON one.
+custom query serializer for the JSON one. The examples in both descriptions are built from the index's own surface: a
+filter on its first column any caller may filter by, a scope any caller may invoke by name alone, and an order on its
+first sortable keys. An example the surface cannot supply is left out.
 
 A filter or order the schemas reject is refused, though the server also accepts other spellings, such as a digit-string
 integer or a date for a date-time. One they accept can still be refused: over a query cost cap, on a key the caller is
@@ -1818,6 +1820,15 @@ descriptions. `nullable()` admits `null` beside it, and `format()` or `enum()` a
 
 ```php
 Field::scalar('status')->openapi()->type(Status::class)->nullable()->end(),
+```
+
+`uniqueItems()` marks a list's items distinct and is refused unless the field is an array. `minimum()` and `maximum()`
+are inclusive bounds, refused unless the type is `integer` or `number`, or when the minimum is above the maximum. A
+declared example that breaks either fails the export:
+
+```php
+Field::scalar('tags')->openapi()->items('string')->uniqueItems()->end(),
+Field::scalar('duration')->openapi()->type('integer')->minimum(0)->end(),
 ```
 
 A relation rendered through a child resource is typed from its Eloquent relation: a to-many relation as an array of the
@@ -1902,10 +1913,10 @@ parameters documents a missing record only when the route's domain has parameter
 out. Any shorter path is left to another route exporting it under the same method.
 
 Every enum the document references, through a model cast, a resource field's `openapi()` declaration, a request field
-validated by `Rule::enum()` or `PureEnum`, or a string-backed enum bound to a route parameter, becomes one named
-component listing its values under `enum`: the backing values of a backed enum, or the wire names of a pure enum's
-cases. Fields reference the component, except a field narrowed by `only()` or `except()`, which lists its accepted
-values inline (an empty list when it accepts none).
+validated by `Rule::enum()` or `PureEnum`, a string-backed enum bound to a route parameter, or a `SchemaReference` in a
+`DefinesSchema`, becomes one named component listing its values under `enum`: the backing values of a backed enum, or
+the wire names of a pure enum's cases. Fields reference the component, except a field narrowed by `only()` or
+`except()`, which lists its accepted values inline (an empty list when it accepts none).
 
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
@@ -1963,21 +1974,24 @@ An `array` field is documented as an object or a list, as the validator accepts 
 A route outside the resource pipeline documents its success body with `#[ResponseSchema]` on the action. Name a
 registered resource to reference its component, or a class implementing `DefinesSchema` to export the JSON Schema its
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and
-referenced wherever it is named. `collection: true` documents a collection of the shape: a length-aware page with its
-`Total-Count` header, a cursor page or an unpaginated list. A GET declaring a collection of one registered resource is
-documented as that resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query
-parameters, filters and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add
-`queryable: false` to a collection built without the request's query to keep the page-or-list body without query
-parameters. A collection of several classes or a `DefinesSchema`, a write, and a resource the map pairs with several
-models on a route serving none of them keep that body too. Name several classes to document a response that may be any
-one of them, exported as a `oneOf` of their references under `data` (or under each item of a collection). Give each
-member an object schema (`type` exactly `object`) with a required property holding its own string `const`, such as a
-`status`. When every member pins the same property to a distinct value, the `oneOf` carries a `discriminator` mapping
-each value to its member. Resources pin `_type`, so a union of resources with distinct types is discriminated on it. If
-any named class is neither a registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]`
-on a resource, enum or `DefinesSchema` sets its component name, and two classes deriving one name fail the export. An
-enum named as a shape fails the export when a registered resource's field or a documented request rule also uses the
-enum.
+referenced wherever it is named. Inside `schema()`, `SchemaReference::to(Status::class)` stands wherever a schema may
+and exports as a `$ref` to the component of the registered resource, `DefinesSchema` or enum it names, which the
+document then carries in every audience and version reaching it. A reference narrowed with `only()` or `except()` to
+some of the enum's cases lists them inline, as a narrowed request field does, and a reference to any other class fails
+the export. `collection: true` documents a collection of the shape: a length-aware page with its `Total-Count` header, a
+cursor page or an unpaginated list. A GET declaring a collection of one registered resource is documented as that
+resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query parameters, filters
+and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add `queryable: false` to a
+collection built without the request's query to keep the page-or-list body without query parameters. A collection of
+several classes or a `DefinesSchema`, a write, and a resource the map pairs with several models on a route serving none
+of them keep that body too. Name several classes to document a response that may be any one of them, exported as a
+`oneOf` of their references under `data` (or under each item of a collection). Give each member an object schema (`type`
+exactly `object`) with a required property holding its own string `const`, such as a `status`. When every member pins
+the same property to a distinct value, the `oneOf` carries a `discriminator` mapping each value to its member. Resources
+pin `_type`, so a union of resources with distinct types is discriminated on it. If any named class is neither a
+registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]` on a resource, enum or
+`DefinesSchema` sets its component name, and two classes deriving one name fail the export. An enum named as a shape
+fails the export when a registered resource's field or a documented request rule also uses the enum.
 
 On a resource controller's `index`, `show`, `store`, `update` or `destroy`, declaring the controller's own resource
 (as a collection on `index`, a single item elsewhere) changes nothing: the action keeps its full resource
@@ -1989,6 +2003,7 @@ resource's query parameters, unless it is a GET listing another registered resou
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
 use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesSchema;
+use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 
 final class PendingSignIn implements DefinesSchema
 {
@@ -1998,7 +2013,7 @@ final class PendingSignIn implements DefinesSchema
             'type'       => 'object',
             'properties' => [
                 'status'  => ['const' => 'pending'],
-                'choices' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'choices' => ['type' => 'array', 'items' => SchemaReference::to(VerificationMethod::class)],
             ],
             'required' => ['status', 'choices'],
         ];
@@ -2055,8 +2070,10 @@ The success status is derived from the action name: `201` for `store`, `204` wit
 otherwise. Declare `#[ResponseStatus]` on an action that answers otherwise. It accepts success statuses only. `204` and
 `205` have no body, so declaring a `#[ResponseSchema]` beside either fails the export, and a resource action declaring
 either omits the resource's generated `ETag` and query parameters. Any other status keeps the body the action would
-otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope.
-Declared headers attach to the declared status:
+otherwise document, and a `destroy` declaring one gains its `#[ResponseSchema]` body or the undocumented envelope. A
+`description` replaces the generated description of the response, so an action can declare its derived status just to
+describe it. Without one, a changed status is described by its reason phrase, `Accepted.` for a `202`. Declared headers
+attach to the declared status:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseStatus;
@@ -2066,7 +2083,7 @@ use SineMacula\Http\Enums\HttpStatus;
 public function update(ChangePasswordRequest $request): Response {}
 
 #[ResponseSchema(ExportQueued::class)]
-#[ResponseStatus(HttpStatus::ACCEPTED)]
+#[ResponseStatus(HttpStatus::ACCEPTED, 'The export was queued; poll its status until it completes.')]
 public function export(): JsonResponse {}
 ```
 
@@ -2219,11 +2236,17 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 #[Webhook('user.updated', UserResource::class, summary: 'A user was updated')]
 #[RequestExample('updated', 'webhooks/user-updated.json')]
 final class UserUpdated {}
+
+#[Webhook('endpoint.tested', EndpointTest::class, responses: [
+    '2XX'     => 'The receiver is reachable.',
+    'default' => 'The test failed; it is not retried.',
+])]
+final class EndpointTested {}
 ```
 
 ```php
 'webhooks' => [
-    'classes'        => [UserUpdated::class],
+    'classes'        => [UserUpdated::class, EndpointTested::class],
     'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
     'envelope'       => WebhookEnvelope::class,
     'event_property' => 'type',
@@ -2244,8 +2267,10 @@ envelope included; otherwise the body takes a generated example of its required 
 Each `headers` entry is exported as a required header parameter component, a string unless it gives a `schema`, and
 every webhook references them all. They are added only to a document holding a webhook; a name a query parameter
 component already takes fails the export, and `Accept`, `Content-Type` and `Authorization`, which OpenAPI ignores as
-header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by status, range or `default`,
-and is all a webhook lists: no security, servers or error responses are added.
+header parameters, are refused at boot. `responses` lists what a receiver answers, keyed by a status from 100 to 599, a
+range `1XX` to `5XX` or `default`, each with a non-empty description; an empty map is refused. A webhook's own
+`responses` replaces the whole configured map for that webhook, is held to the same rules and fails the export when it
+breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
 `envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, and the
 property `event_property` names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its
@@ -2550,6 +2575,12 @@ required field sent only in the URL is reported missing. Build one from the quer
 Form, multipart and query string values arrive as strings, so an `int`, `float` or `bool` property is cast from any
 value the `integer`, `numeric`, `boolean`, `accepted` or `declined` rule accepts. A property its rules let be absent
 needs a default; without one, `from()` throws a `LogicException` naming it.
+
+The exported request body gives an optional field the non-null default of its property as `default`, an enum case as
+its wire value, so `public readonly bool $notify = true` exports `"default": true`. The value is the constructor
+parameter's default, so a constructor that replaces it is not reflected, and an object other than an enum fails the
+export. A `null` default, the way a partial update marks a field left unchanged, is not exported, so default a partial
+update's properties to `null`. Nor is the default of a `#[\SensitiveParameter]` property.
 
 `toArray()` of a payload built by `from()` returns only the validated fields the input sent, an explicit `null`
 included, so a partial update persists them without resetting the rest. A payload built with `new` includes its

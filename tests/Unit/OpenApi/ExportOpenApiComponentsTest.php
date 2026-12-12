@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\FilterSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathParameterBuilder;
+use SineMacula\ApiToolkit\OpenApi\Builder\QueryExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\QueryParameterBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ResourceSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
@@ -54,6 +55,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseSchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseStatusResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteKeySchemaResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
+use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\TagResolver;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ThrowsErrorResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
@@ -535,6 +537,7 @@ final class ExportOpenApiComponentsTest extends TestCase
         $router         = $this->router();
         $enums          = new EnumSchemaRegistry;
         $definedSchemas = new DefinedSchemaRegistry;
+        $references     = new SchemaReferenceResolver(new ClassSchemaResolver($catalogue, $definedSchemas), $enums);
 
         $errors = new ErrorResponseBuilder(
             new RouteMiddlewareResolver($router),
@@ -551,13 +554,13 @@ final class ExportOpenApiComponentsTest extends TestCase
                 $introspector,
                 new ScopeSchemaBuilder(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
             ),
-            new QueryParameterBuilder($catalogue),
+            new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
             $errors,
             new PathBuilder(
                 new EnvelopeBuilder,
                 new RequestBodyResolver(new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder($enums))),
                 new SecuritySchemeResolver(new SecuritySchemeMapper, new RouteMiddlewareResolver($router)),
-                new QueryParameterBuilder($catalogue),
+                new QueryParameterBuilder($catalogue, new QueryExampleBuilder($catalogue, new ColumnLiteral($this->app->make(SchemaIntrospector::class)))),
                 new PathParameterBuilder(
                     $router,
                     new RoutePatternTranslator,
@@ -579,7 +582,7 @@ final class ExportOpenApiComponentsTest extends TestCase
             $enums,
             new DocManualAssembler,
             $definedSchemas,
-            new DefinedSchemaBuilder,
+            new DefinedSchemaBuilder($references, $definedSchemas, $enums),
             new ErrorExampleBuilder($catalogue),
             new DocumentedRouteCollector($router, $catalogue, new AudienceResolver, new AudienceConfiguration, new DocumentableRouteFilter, new TagResolver),
             new OperationDescriptions,
@@ -592,7 +595,7 @@ final class ExportOpenApiComponentsTest extends TestCase
             ),
             new ErrorCodeList($catalogue, new ErrorExampleBuilder($catalogue), $this->app->make(GlobalErrorResolver::class)),
             new DocumentedWebhookCollector($router, new AudienceResolver, new AudienceConfiguration, new TagResolver, new ClassSchemaResolver($catalogue, $definedSchemas)),
-            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas)),
+            new WebhookBuilder(new ClassSchemaResolver($catalogue, $definedSchemas), $references),
         );
 
         return (new ExportOpenApiComponents($assembler, $catalogue))->export($audience, $apiVersion);

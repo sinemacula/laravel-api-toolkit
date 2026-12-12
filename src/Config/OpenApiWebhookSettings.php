@@ -128,24 +128,50 @@ final class OpenApiWebhookSettings
      */
     public static function responses(): array
     {
-        $key       = ToolkitConfig::key('openapi.webhooks.responses');
-        $responses = ToolkitConfig::readMap('openapi.webhooks.responses');
+        $key = ToolkitConfig::key('openapi.webhooks.responses');
 
+        return self::checkedResponses(
+            ToolkitConfig::readMap('openapi.webhooks.responses'),
+            static fn (string $expectation, mixed $given, int|string|null $status): InvalidConfigurationException => InvalidConfigurationException::mustBe(
+                $status === null ? $key : $key . '.' . $status,
+                $expectation,
+                $given,
+            ),
+        );
+    }
+
+    /**
+     * Return the responses, throwing what the refusal makes of the expectation,
+     * the value given and the status described, when they are empty, keyed by
+     * anything but a status, a status range or default, or described by
+     * anything but a non-empty string.
+     *
+     * @template T of \Throwable
+     *
+     * @param  array<array-key, mixed>  $responses
+     * @param  \Closure(string, mixed, int|string|null): T  $refuse
+     * @return non-empty-array<int|string, non-empty-string>
+     *
+     * @throws T
+     */
+    public static function checkedResponses(array $responses, \Closure $refuse): array
+    {
         if ($responses === []) {
-            throw InvalidConfigurationException::mustBe($key, self::RESPONSES, $responses);
+            throw $refuse(self::RESPONSES, $responses, null);
         }
 
         foreach ($responses as $status => $description) {
 
             if (is_int($status) ? $status < 100 || $status > 599 : preg_match(self::RESPONSE_KEY, $status) !== 1) {
-                throw InvalidConfigurationException::mustBe($key, self::RESPONSES, $status);
+                throw $refuse(self::RESPONSES, $status, null);
             }
 
             if (!is_string($description) || $description === '') {
-                throw InvalidConfigurationException::mustBe($key . '.' . $status, ToolkitConfig::A_NON_EMPTY_STRING, $description);
+                throw $refuse(ToolkitConfig::A_NON_EMPTY_STRING, $description, $status);
             }
         }
 
+        /** @var non-empty-array<int|string, non-empty-string> */
         return $responses;
     }
 

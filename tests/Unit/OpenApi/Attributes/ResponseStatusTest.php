@@ -85,15 +85,57 @@ final class ResponseStatusTest extends TestCase
     }
 
     /**
+     * Test that the description is absent unless one is given, then kept as
+     * given.
+     *
+     * @return void
+     */
+    public function testCarriesAnOptionalDescription(): void
+    {
+        self::assertNull((new ResponseStatus(HttpStatus::ACCEPTED))->description);
+        self::assertSame(' The export was queued. ', (new ResponseStatus(HttpStatus::ACCEPTED, ' The export was queued. '))->description);
+    }
+
+    /**
+     * Provide descriptions holding nothing but whitespace.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function blankDescriptions(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'whitespace' => [" \t\n"];
+    }
+
+    /**
+     * Test that a blank description is refused.
+     *
+     * @param  string  $description
+     * @return void
+     */
+    #[DataProvider('blankDescriptions')]
+    public function testRefusesABlankDescription(string $description): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/^A response description must not be blank$/');
+
+        new ResponseStatus(HttpStatus::ACCEPTED, $description);
+    }
+
+    /**
      * Test that the directive is read back off a method declaration.
      *
      * @return void
      */
     public function testIsReadBackFromAMethodDeclaration(): void
     {
-        $attributes = (new \ReflectionMethod(PathResponseStatusController::class, 'queue'))->getAttributes(ResponseStatus::class);
+        $queue  = (new \ReflectionMethod(PathResponseStatusController::class, 'queue'))->getAttributes(ResponseStatus::class);
+        $export = (new \ReflectionMethod(PathResponseStatusController::class, 'export'))->getAttributes(ResponseStatus::class);
 
-        self::assertCount(1, $attributes);
-        self::assertSame(HttpStatus::ACCEPTED, $attributes[0]->newInstance()->status);
+        self::assertCount(1, $queue);
+        self::assertSame(HttpStatus::ACCEPTED, $queue[0]->newInstance()->status);
+        self::assertNull($queue[0]->newInstance()->description);
+        self::assertCount(1, $export);
+        self::assertSame('The export was queued.', $export[0]->newInstance()->description);
     }
 }

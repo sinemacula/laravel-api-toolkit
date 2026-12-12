@@ -173,6 +173,7 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
@@ -199,6 +200,7 @@ final readonly class OpenApiAssembler
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ServerConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\TagConfigurationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
@@ -359,6 +361,7 @@ final readonly class OpenApiAssembler
      * @return array<string, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
      */
     private function buildComponents(array $paths, string $audience, DocumentedRoutes $routes, bool $webhooks): array
@@ -472,6 +475,7 @@ final readonly class OpenApiAssembler
      * @return array<string, array<string, mixed>>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      */
     private function buildSchemas(array $paths, string $audience, DocumentedRoutes $routes): array
     {
@@ -491,7 +495,7 @@ final readonly class OpenApiAssembler
         }
 
         $filterSchemas  = $this->filterBuilder->build($reserved);
-        $definedSchemas = $this->definedSchemaBuilder->build($this->definedSchemas->classes(), $this->enums->classes(), $reserved);
+        $definedSchemas = $this->definedSchemaBuilder->build($reserved);
 
         return array_replace(
             $resourceSchemas,

@@ -79,6 +79,9 @@ final class OpenApiFieldDeclarationTest extends TestCase
         self::assertSame($declaration, $declaration->example('x'));
         self::assertSame($declaration, $declaration->description('desc'));
         self::assertSame($declaration, $declaration->items('string'));
+        self::assertSame($declaration, $declaration->uniqueItems());
+        self::assertSame($declaration, $declaration->minimum(0));
+        self::assertSame($declaration, $declaration->maximum(1));
     }
 
     /**
@@ -372,6 +375,213 @@ final class OpenApiFieldDeclarationTest extends TestCase
         $this->expectExceptionMessage($message);
 
         $declaration->toSchema();
+    }
+
+    /**
+     * Provide list declarations, with enum items among them.
+     *
+     * @return iterable<string, array{\Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration}>
+     */
+    public static function uniqueListProvider(): iterable
+    {
+        yield from self::listProvider();
+        yield 'enum items' => [static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->items(UserStatus::class)];
+    }
+
+    /**
+     * Test that a list may declare its items distinct.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration  $list
+     * @return void
+     */
+    #[DataProvider('uniqueListProvider')]
+    public function testAListDeclaresItsItemsUnique(\Closure $list): void
+    {
+        $declaration = new OpenApiFieldDeclaration(Field::scalar('tags'));
+
+        self::assertFalse($list($declaration)->toSchema()->uniqueItems);
+        self::assertTrue($declaration->uniqueItems()->toSchema()->uniqueItems);
+    }
+
+    /**
+     * Provide numeric types with bounds, each declared before or after the
+     * type.
+     *
+     * @return iterable<string, array{string, float|int, float|int, bool}>
+     */
+    public static function boundsProvider(): iterable
+    {
+        yield 'integer, bounds after' => ['integer', 0, 10, false];
+        yield 'integer, bounds before' => ['integer', 0, 10, true];
+        yield 'number, bounds after' => ['number', 0.5, 2.5, false];
+        yield 'number, bounds before' => ['number', 0.5, 2.5, true];
+        yield 'equal bounds' => ['integer', 3, 3, false];
+    }
+
+    /**
+     * Test that a number keeps its declared bounds as given, whichever comes
+     * first.
+     *
+     * @param  string  $type
+     * @param  float|int  $minimum
+     * @param  float|int  $maximum
+     * @param  bool  $boundsFirst
+     * @return void
+     */
+    #[DataProvider('boundsProvider')]
+    public function testANumberDeclaresItsBounds(string $type, float|int $minimum, float|int $maximum, bool $boundsFirst): void
+    {
+        $declaration = new OpenApiFieldDeclaration(Field::scalar('duration'));
+        $declaration = $boundsFirst
+            ? $declaration->minimum($minimum)->maximum($maximum)->type($type)
+            : $declaration->type($type)->minimum($minimum)->maximum($maximum);
+
+        $schema = $declaration->toSchema();
+
+        self::assertEquals(new OpenApiFieldSchema(type: $type, minimum: $minimum, maximum: $maximum), $schema);
+        self::assertSame([$minimum, $maximum], [$schema->minimum, $schema->maximum]);
+    }
+
+    /**
+     * Test that a single bound leaves the other unset.
+     *
+     * @return void
+     */
+    public function testASingleBoundLeavesTheOtherUnset(): void
+    {
+        $declaration = static fn (): OpenApiFieldDeclaration => (new OpenApiFieldDeclaration(Field::scalar('count')))->type('integer');
+
+        self::assertEquals(new OpenApiFieldSchema(type: 'integer', minimum: 5), $declaration()->minimum(5)->toSchema());
+        self::assertEquals(new OpenApiFieldSchema(type: 'integer', maximum: -5), $declaration()->maximum(-5)->toSchema());
+    }
+
+    /**
+     * Provide each constraint on a type it does not apply to, declared before
+     * or after the type, with the reason given.
+     *
+     * @return iterable<string, array{\Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration, string, bool, string}>
+     */
+    public static function inapplicableConstraintProvider(): iterable
+    {
+        foreach (self::constraintProvider() as $constraint => [$declare, $message]) {
+
+            $types = $constraint === 'uniqueItems()' ? ['string', UserStatus::class] : ['string', 'array', UserStatus::class];
+
+            foreach ($types as $type) {
+                yield "{$constraint} before {$type}" => [$declare, $type, true, $message];
+                yield "{$constraint} after {$type}" => [$declare, $type, false, $message];
+            }
+        }
+    }
+
+    /**
+     * Test that unique items are refused unless the field is a list, and bounds
+     * unless it is a number, whichever comes first.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration  $declare
+     * @param  string  $type
+     * @param  bool  $declaredFirst
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('inapplicableConstraintProvider')]
+    public function testRefusesAConstraintItsTypeCannotCarry(\Closure $declare, string $type, bool $declaredFirst, string $message): void
+    {
+        $declaration = new OpenApiFieldDeclaration(Field::scalar('value'));
+        $declaration = $declaredFirst ? $declare($declaration)->type($type) : $declare($declaration->type($type));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $declaration->toSchema();
+    }
+
+    /**
+     * Provide each constraint with the reason it is refused on a type it does
+     * not apply to.
+     *
+     * @return iterable<string, array{\Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration, string}>
+     */
+    public static function constraintProvider(): iterable
+    {
+        $unique     = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->uniqueItems();
+        $minimum    = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->minimum(0);
+        $maximum    = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->maximum(10);
+        $notANumber = 'A field declaring minimum() or maximum() must be an integer or a number';
+
+        yield 'uniqueItems()' => [$unique, 'A field declaring uniqueItems() must be an array'];
+        yield 'minimum()' => [$minimum, $notANumber];
+        yield 'maximum()' => [$maximum, $notANumber];
+    }
+
+    /**
+     * Test that a constraint is refused on a field declaring no type.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration  $declare
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('constraintProvider')]
+    public function testRefusesAConstraintWithoutAType(\Closure $declare, string $message): void
+    {
+        $declaration = $declare(new OpenApiFieldDeclaration(Field::scalar('value')));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $declaration->toSchema();
+    }
+
+    /**
+     * Test that a minimum above the maximum is refused, whichever comes first.
+     *
+     * @param  bool  $minimumFirst
+     * @return void
+     */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testRefusesAMinimumAboveTheMaximum(bool $minimumFirst): void
+    {
+        $declaration = (new OpenApiFieldDeclaration(Field::scalar('ratio')))->type('number');
+        $declaration = $minimumFirst ? $declaration->minimum(1.5)->maximum(1) : $declaration->maximum(1)->minimum(1.5);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('A field\'s minimum (1.5) must not be above its maximum (1)');
+
+        $declaration->toSchema();
+    }
+
+    /**
+     * Provide each bound setter with a value JSON cannot write.
+     *
+     * @return iterable<string, array{\Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration, string}>
+     */
+    public static function nonFiniteBoundProvider(): iterable
+    {
+        foreach (['NAN' => NAN, 'INF' => INF, '-INF' => -INF] as $name => $value) {
+
+            $minimum = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->minimum($value);
+            $maximum = static fn (OpenApiFieldDeclaration $declaration): OpenApiFieldDeclaration => $declaration->maximum($value);
+
+            yield "minimum {$name}" => [$minimum, 'A minimum must be a finite number'];
+            yield "maximum {$name}" => [$maximum, 'A maximum must be a finite number'];
+        }
+    }
+
+    /**
+     * Test that a bound JSON cannot write is refused.
+     *
+     * @param  \Closure(\SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration): \SineMacula\ApiToolkit\Schema\OpenApiFieldDeclaration  $declare
+     * @param  string  $message
+     * @return void
+     */
+    #[DataProvider('nonFiniteBoundProvider')]
+    public function testRefusesANonFiniteBound(\Closure $declare, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $declare(new OpenApiFieldDeclaration(Field::scalar('ratio')));
     }
 
     /**
