@@ -288,9 +288,10 @@ return [
             'namespaces' => DocumentableRouteFilter::DEFAULT_NAMESPACES,
         ],
 
-        // Extra namespace prefixes, such as an installed package's, to scan for
-        // ApiException subclasses declaring a CODE; the application and its
-        // modules are always scanned
+        // Installed packages' namespaces, or namespaces within them, to scan
+        // for ApiException subclasses declaring a CODE; the root composer.json
+        // autoload.psr-4 namespaces are scanned automatically, its autoload-dev
+        // ones are not
         'exception_namespaces' => [],
 
         // Outgoing webhooks, documented under the document's webhooks and never

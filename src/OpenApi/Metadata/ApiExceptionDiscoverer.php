@@ -8,7 +8,7 @@ use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 
 /**
- * Discovers application and module defined ApiException subclasses.
+ * Discovers the application's ApiException subclasses.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -18,29 +18,33 @@ final readonly class ApiExceptionDiscoverer
     /**
      * Create a new discoverer for the given PSR-4 roots.
      *
-     * @param  array<string, array<int, string>>  $prefixes
+     * @param  array<string, array<int, string>>  $roots
+     * @param  array<string, array<int, string>>  $installed
      * @param  array<int, string>  $extraNamespaces
      * @return void
      */
     public function __construct(
 
-        /** PSR-4 namespace prefix to source directories to scan. */
-        private array $prefixes,
+        /** PSR-4 namespace prefix to the application's source directories. */
+        private array $roots,
 
-        /** Extra namespace prefixes to scan even when resolved under vendor. */
+        /** PSR-4 namespace prefix to every installed package's directories. */
+        private array $installed = [],
+
+        /** Namespaces within the installed prefixes to scan as well. */
         private array $extraNamespaces = [],
     ) {}
 
     /**
-     * Build a discoverer from the registered Composer autoloader.
+     * Build a discoverer for the application's roots, resolving the configured
+     * extra namespaces against the registered Composer autoloader.
      *
-     * The full prefix map is kept so extra namespaces can resolve under vendor.
-     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\Psr4RootMap  $application
      * @return self
      */
-    public static function fromComposer(): self
+    public static function fromComposer(Psr4RootMap $application): self
     {
-        return new self(Psr4RootMap::fromComposer()->all(), OpenApiSettings::exceptionNamespaces());
+        return new self($application->all(), Psr4RootMap::fromComposer()->all(), OpenApiSettings::exceptionNamespaces());
     }
 
     /**
@@ -70,45 +74,60 @@ final readonly class ApiExceptionDiscoverer
     {
         $targets = [];
 
-        foreach ((new Psr4RootMap($this->prefixes))->roots() as $prefix => $dirs) {
-            foreach ($dirs as $dir) {
+        foreach ($this->roots as $prefix => $dirs) {
+            foreach ($this->realDirs($dirs) as $dir) {
                 $targets[] = [$prefix, $dir];
             }
         }
 
-        foreach ($this->extraNamespaceTargets() as $target) {
-            $targets[] = $target;
+        foreach ($this->extraNamespaces as $namespace) {
+
+            $prefix = trim($namespace, '\\') . '\\';
+
+            foreach ($this->realDirs($this->installedDirs($prefix)) as $dir) {
+                $targets[] = [$prefix, $dir];
+            }
         }
 
         return $targets;
     }
 
     /**
-     * Resolve the prefix and real-directory pairs for the extra namespaces.
+     * Resolve a namespace to its directory under each installed prefix that
+     * holds it.
      *
-     * @return array<int, array{0: string, 1: string}>
+     * @param  string  $namespace
+     * @return array<int, string>
      */
-    private function extraNamespaceTargets(): array
+    private function installedDirs(string $namespace): array
     {
-        $targets = [];
+        $dirs = [];
 
-        foreach ($this->extraNamespaces as $namespace) {
+        foreach ($this->installed as $prefix => $roots) {
 
-            $prefix = rtrim($namespace, '\\') . '\\';
+            if (!str_starts_with($namespace, $prefix)) {
+                continue;
+            }
 
-            foreach ($this->prefixes[$prefix] ?? [] as $dir) {
+            $relative = str_replace('\\', '/', substr($namespace, strlen($prefix)));
 
-                $real = realpath($dir);
-
-                if ($real === false) {
-                    continue;
-                }
-
-                $targets[] = [$prefix, $real];
+            foreach ($roots as $root) {
+                $dirs[] = $root . '/' . $relative;
             }
         }
 
-        return $targets;
+        return $dirs;
+    }
+
+    /**
+     * Reduce a directory list to its existing real paths.
+     *
+     * @param  array<int, string>  $dirs
+     * @return array<int, string>
+     */
+    private function realDirs(array $dirs): array
+    {
+        return array_filter(array_map(realpath(...), $dirs), is_string(...));
     }
 
     /**
@@ -183,7 +202,7 @@ final readonly class ApiExceptionDiscoverer
     {
         $relative = substr($file, strlen($root) + 1, -4);
 
-        return rtrim($prefix, '\\') . '\\' . str_replace(DIRECTORY_SEPARATOR, '\\', $relative);
+        return ltrim(rtrim($prefix, '\\') . '\\' . str_replace(DIRECTORY_SEPARATOR, '\\', $relative), '\\');
     }
 
     /**

@@ -1868,6 +1868,14 @@ a `oneOf` of the envelopes where the status carries several codes. The export fa
 `api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
 declaring another meta.
 
+The error catalogue holds the toolkit's exceptions and each `ApiException` subclass declaring a `CODE` under a namespace
+the root `composer.json` lists in `autoload.psr-4`. Its `autoload-dev` namespaces are not scanned automatically, so a
+test-only exception is not catalogued and a development and a `--no-dev` install document the same codes. Installed
+packages, including path-repository packages, are scanned only through `api-toolkit.openapi.exception_namespaces`. Each
+entry is a namespace a package's `autoload.psr-4` declares, or one within it such as `Acme\Billing\Exceptions`, which
+scans only that namespace's directory. An entry naming a dev-only package is scanned only where that package is
+installed.
+
 Each path parameter is typed from what the router enforces on its segment. A `where` constraint comes first:
 `whereUuid()` exports a `uuid`, `whereUlid()` a `ulid` with its `pattern`, `whereNumber()` a non-negative integer,
 `whereIn()` or a plain alternation such as `draft|published` an `enum`, and any other pattern its anchored `pattern`.

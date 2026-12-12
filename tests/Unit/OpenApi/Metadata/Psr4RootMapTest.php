@@ -7,6 +7,7 @@ namespace Tests\Unit\OpenApi\Metadata;
 use Composer\Autoload\ClassLoader;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\MetadataReadException;
 use SineMacula\ApiToolkit\OpenApi\Metadata\Psr4RootMap;
 use Tests\TestCase;
 
@@ -44,36 +45,129 @@ final class Psr4RootMapTest extends TestCase
     }
 
     /**
-     * Test that roots keeps only existing, non-vendor real paths.
+     * Test that a composer.json yields its autoload roots, joined to its
+     * directory, and not its autoload-dev roots.
      *
      * @return void
      */
-    public function testRootsKeepsExistingNonVendorDirectories(): void
+    public function testFromComposerJsonReadsOnlyTheAutoloadRoots(): void
     {
-        $base   = sys_get_temp_dir() . '/api-toolkit-rootmap-' . uniqid('', true);
-        $plain  = $base . '/plain';
-        $vendor = $base . '/vendor/pkg';
+        $file = $this->writeManifest(<<<'JSON'
+            {
+                "autoload": {"psr-4": {"App\\": "app/", "Domain\\": ["domain/", "shared/"]}},
+                "autoload-dev": {"psr-4": {"Tests\\": "tests/"}}
+            }
+            JSON);
 
-        mkdir($plain, 0777, true);
-        mkdir($vendor, 0777, true);
+        $base = dirname($file);
 
-        try {
+        self::assertSame(
+            ['App\\' => [$base . '/app/'], 'Domain\\' => [$base . '/domain/', $base . '/shared/']],
+            Psr4RootMap::fromComposerJson($file)->all(),
+        );
+    }
 
-            $map = new Psr4RootMap([
-                'App\\'     => [$plain, $vendor],
-                'Missing\\' => [$base . '/nope'],
-            ]);
+    /**
+     * Test that a composer.json keeps an absolute directory and a fallback
+     * prefix, and reads backslashes as directory separators.
+     *
+     * @return void
+     */
+    public function testFromComposerJsonReadsDirectoriesAsComposerDoes(): void
+    {
+        $file = $this->writeManifest(<<<'JSON'
+            {"autoload": {"psr-4": {"": "lib\\core/", "Acme\\": ["/opt/acme/src/", "C:\\acme\\src"]}}}
+            JSON);
 
-            $roots = $map->roots();
+        self::assertSame(
+            ['' => [dirname($file) . '/lib/core/'], 'Acme\\' => ['/opt/acme/src/', 'C:/acme/src']],
+            Psr4RootMap::fromComposerJson($file)->all(),
+        );
+    }
 
-            self::assertSame(['App\\' => [realpath($plain)]], $roots);
+    /**
+     * Test that a composer.json without an autoload section maps nothing.
+     *
+     * @return void
+     */
+    public function testFromComposerJsonWithoutAutoloadIsEmpty(): void
+    {
+        self::assertSame([], Psr4RootMap::fromComposerJson($this->writeManifest('{"name": "acme/app"}'))->all());
+    }
 
-        } finally {
-            rmdir($vendor);
-            rmdir($base . '/vendor');
-            rmdir($plain);
-            rmdir($base);
-        }
+    /**
+     * Test that a composer.json that does not exist is refused.
+     *
+     * @return void
+     */
+    public function testFromComposerJsonRefusesAMissingFile(): void
+    {
+        $file = sys_get_temp_dir() . '/api-toolkit-manifest-' . uniqid('', true) . '/composer.json';
+
+        $this->expectException(MetadataReadException::class);
+        $this->expectExceptionMessage('Unable to read the application composer.json at [' . $file . '].');
+
+        Psr4RootMap::fromComposerJson($file);
+    }
+
+    /**
+     * Test that a composer.json that is not valid JSON is refused.
+     *
+     * @return void
+     */
+    public function testFromComposerJsonRefusesInvalidJson(): void
+    {
+        $file = $this->writeManifest('{"autoload": ');
+
+        $this->expectException(MetadataReadException::class);
+        $this->expectExceptionMessage('The application composer.json at [' . $file . '] is not valid JSON: Syntax error');
+
+        Psr4RootMap::fromComposerJson($file);
+    }
+
+    /**
+     * Provide manifests whose autoload.psr-4 map is malformed.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function malformedManifests(): iterable
+    {
+        yield 'manifest that is not an object' => ['null'];
+        yield 'autoload that is not an object' => ['{"autoload": "app/"}'];
+        yield 'psr-4 that is not an object' => ['{"autoload": {"psr-4": "app/"}}'];
+        yield 'psr-4 that is a list' => ['{"autoload": {"psr-4": ["app/"]}}'];
+        yield 'directory that is not a string' => ['{"autoload": {"psr-4": {"App": 1}}}'];
+        yield 'directory list holding a non-string' => ['{"autoload": {"psr-4": {"App": ["app/", 1]}}}'];
+    }
+
+    /**
+     * Test that a malformed autoload.psr-4 map is refused.
+     *
+     * @param  string  $json
+     * @return void
+     */
+    #[DataProvider('malformedManifests')]
+    public function testFromComposerJsonRefusesAMalformedPsr4Map(string $json): void
+    {
+        $file = $this->writeManifest($json);
+
+        $this->expectException(MetadataReadException::class);
+        $this->expectExceptionMessage('The application composer.json at [' . $file . '] must map each autoload.psr-4 namespace prefix to a directory or a list of directories.');
+
+        Psr4RootMap::fromComposerJson($file);
+    }
+
+    /**
+     * Test that the root package map holds its autoload root and none of its
+     * autoload-dev roots.
+     *
+     * @return void
+     */
+    public function testFromRootPackageReadsTheRootComposerJson(): void
+    {
+        $root = (string) realpath(__DIR__ . '/../../../..');
+
+        self::assertSame(['SineMacula\ApiToolkit\\' => [$root . '/src/']], Psr4RootMap::fromRootPackage()->all());
     }
 
     /**
@@ -128,7 +222,7 @@ final class Psr4RootMapTest extends TestCase
     public function testFromComposerYieldsAnEmptyMapWithoutAClassLoader(): void
     {
         // Warm every class the call touches before the loader is taken away
-        Psr4RootMap::fromComposer()->roots();
+        self::assertNotSame([], Psr4RootMap::fromComposer()->prefixes());
 
         $loaders = array_filter(
             spl_autoload_functions(),
@@ -148,7 +242,27 @@ final class Psr4RootMapTest extends TestCase
         }
 
         self::assertSame([], $map->all());
-        self::assertSame([], $map->roots());
         self::assertSame([], $map->prefixes());
+    }
+
+    /**
+     * Write a composer.json with the given contents to a temporary directory.
+     *
+     * @param  string  $contents
+     * @return string
+     */
+    private function writeManifest(string $contents): string
+    {
+        $directory = sys_get_temp_dir() . '/api-toolkit-manifest-' . uniqid('', true);
+
+        mkdir($directory);
+        file_put_contents($directory . '/composer.json', $contents);
+
+        $this->beforeApplicationDestroyed(static function () use ($directory): void {
+            unlink($directory . '/composer.json');
+            rmdir($directory);
+        });
+
+        return $directory . '/composer.json';
     }
 }

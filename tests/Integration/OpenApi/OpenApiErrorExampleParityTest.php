@@ -23,6 +23,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Concerns\CataloguesFixtureExceptions;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Concerns\ValidatesOpenApiDocuments;
 use Tests\Concerns\WritesDocsDirectories;
@@ -62,7 +63,7 @@ use Tests\TestCase;
 #[CoversClass(ErrorExampleBuilder::class)]
 final class OpenApiErrorExampleParityTest extends TestCase
 {
-    use RegistersApiExceptionHandler, ValidatesOpenApiDocuments, WritesDocsDirectories;
+    use CataloguesFixtureExceptions, RegistersApiExceptionHandler, ValidatesOpenApiDocuments, WritesDocsDirectories;
 
     /** @var string The prefix of a reference to an example component */
     private const string EXAMPLE_PREFIX = '#/components/examples/';
@@ -90,6 +91,7 @@ final class OpenApiErrorExampleParityTest extends TestCase
         parent::setUp();
 
         $this->registerApiExceptionHandler();
+        $this->catalogueFixtureExceptions();
 
         config()->set('app.debug', false);
         config()->set('api-toolkit.resources.resource_map', [User::class => UserResource::class, Article::class => ArticleResource::class]);
