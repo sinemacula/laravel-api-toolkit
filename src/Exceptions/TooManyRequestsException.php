@@ -18,10 +18,10 @@ use SineMacula\Http\Enums\HttpStatus;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-#[ResponseHeader('Retry-After', 'The number of seconds to wait before retrying.', ['type' => 'integer'])]
-#[ResponseHeader('X-RateLimit-Limit', 'The number of requests allowed in the current window.', ['type' => 'integer'])]
-#[ResponseHeader('X-RateLimit-Remaining', 'The number of requests left in the current window.', ['type' => 'integer'])]
-#[ResponseHeader('X-RateLimit-Reset', 'The Unix timestamp at which the current window resets.', ['type' => 'integer'])]
+#[ResponseHeader('Retry-After', 'The number of seconds to wait before retrying.', ['type' => 'integer', 'minimum' => 0])]
+#[ResponseHeader('X-RateLimit-Limit', 'The number of requests allowed in the current window.', ['type' => 'integer', 'minimum' => 0])]
+#[ResponseHeader('X-RateLimit-Remaining', 'The number of requests left in the current window.', ['type' => 'integer', 'minimum' => 0])]
+#[ResponseHeader('X-RateLimit-Reset', 'The Unix timestamp at which the current window resets.', ['type' => 'integer', 'minimum' => 0])]
 final class TooManyRequestsException extends ApiException
 {
     /** @var \SineMacula\ApiToolkit\Contracts\ErrorCodeInterface The internal error code */

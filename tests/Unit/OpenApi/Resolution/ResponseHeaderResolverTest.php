@@ -7,7 +7,6 @@ namespace Tests\Unit\OpenApi\Resolution;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\Exceptions\ConflictException;
-use SineMacula\ApiToolkit\Exceptions\TooManyRequestsException;
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseHeader;
 use SineMacula\ApiToolkit\OpenApi\Resolution\ResponseHeaderResolver;
 use Tests\Fixtures\OpenApi\BurstLimitedException;
@@ -136,19 +135,6 @@ final class ResponseHeaderResolverTest extends TestCase
     public function testUndeclaredExceptionResolvesNone(): void
     {
         self::assertSame([], (new ResponseHeaderResolver)->forException(ConflictException::class));
-    }
-
-    /**
-     * Test that the rate-limit exception documents the rate limiter headers.
-     *
-     * @return void
-     */
-    public function testTooManyRequestsDocumentsTheRateLimitHeaders(): void
-    {
-        self::assertSame(
-            ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
-            array_keys((new ResponseHeaderResolver)->forException(TooManyRequestsException::class)),
-        );
     }
 
     /**

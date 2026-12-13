@@ -4,11 +4,13 @@ declare(strict_types = 1);
 
 namespace Tests\Integration\OpenApi;
 
+use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -18,6 +20,7 @@ use SineMacula\ApiToolkit\Exceptions\ExceptionMap;
 use SineMacula\ApiToolkit\Exceptions\GoneException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
+use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorExampleBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\ErrorResponseBuilder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
@@ -43,6 +46,7 @@ use Tests\Fixtures\OpenApi\PathRouteFactsController;
 use Tests\Fixtures\OpenApi\SlowDownException;
 use Tests\Fixtures\Resources\ArticleResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ArrayMaintenanceMode;
 use Tests\TestCase;
 
 /**
@@ -93,6 +97,10 @@ final class OpenApiErrorExampleParityTest extends TestCase
         $this->registerApiExceptionHandler();
         $this->catalogueFixtureExceptions();
 
+        // The file driver's process-global down file would 503 parallel workers
+        assert($this->app !== null);
+        $this->app->instance(MaintenanceMode::class, new ArrayMaintenanceMode);
+
         config()->set('app.debug', false);
         config()->set('api-toolkit.resources.resource_map', [User::class => UserResource::class, Article::class => ArticleResource::class]);
 
@@ -115,6 +123,7 @@ final class OpenApiErrorExampleParityTest extends TestCase
         $router->post('holds', [PathResponseHeaderController::class, 'bare']);
         $router->get('quota', [PathPlainController::class, 'report'])->middleware(EnforceQuota::class);
         $router->get('subscribed', [PathPlainController::class, 'report'])->middleware(RequireSubscription::class);
+        $router->get('maintained', [PathPlainController::class, 'report'])->middleware(PreventRequestsDuringMaintenance::class);
     }
 
     /**
@@ -150,6 +159,70 @@ final class OpenApiErrorExampleParityTest extends TestCase
     public function testFailingRequestAnswersAsDocumented(string $method, string $uri, string $path, int $status, array $forwarded = []): void
     {
         $this->assertAnswersAsDocumented($this->sendFailing($method, $uri), $method, $path, $status, $forwarded);
+    }
+
+    /**
+     * Provide a failing request with the headers it forwards and the retry the
+     * application is down with, if any.
+     *
+     * @return iterable<string, array{0: string, 1: int, 2: list<string>, 3: int|string|null}>
+     */
+    public static function forwardedHeaderProvider(): iterable
+    {
+        yield 'throttled' => ['/limited', 429, self::THROTTLE_HEADERS, null];
+        yield 'down with a retry in seconds' => ['/maintained', 503, ['Retry-After'], 60];
+        yield 'down with a retry date' => ['/maintained', 503, ['Retry-After'], Carbon::parse('2026-10-21 07:28:00 UTC')->toRfc7231String()];
+    }
+
+    /**
+     * Test that each forwarded header value fits the schema the document gives
+     * for it.
+     *
+     * @param  string  $uri
+     * @param  int  $status
+     * @param  list<string>  $headers
+     * @param  int|string|null  $retry
+     * @return void
+     */
+    #[DataProvider('forwardedHeaderProvider')]
+    public function testForwardedHeaderValueFitsItsDocumentedSchema(string $uri, int $status, array $headers, int|string|null $retry): void
+    {
+        assert($this->app !== null);
+
+        if ($retry !== null) {
+            $this->app->maintenanceMode()->activate(['retry' => $retry]);
+        }
+
+        $response = $this->sendFailing('GET', $uri);
+        $document = $this->app->make(ExportOpenApiComponents::class)->export()->document;
+
+        $response->assertStatus($status);
+
+        foreach ($headers as $header) {
+            $value  = (string) $response->headers->get($header);
+            $result = $this->validateAgainstExported($document, $this->headerSchemaPointer($uri, $status, $header), ctype_digit($value) ? (int) $value : $value);
+
+            self::assertTrue($result->isValid(), sprintf('The %d %s header [%s] must fit its documented schema: %s', $status, $header, $value, $this->formatErrors($result)));
+        }
+    }
+
+    /**
+     * Test that the documented maintenance Retry-After refuses anything but a
+     * non-negative count of seconds or an HTTP date.
+     *
+     * @return void
+     */
+    public function testMaintenanceRetryAfterRefusesAnythingButSecondsOrADate(): void
+    {
+        assert($this->app !== null);
+
+        $document = $this->app->make(ExportOpenApiComponents::class)->export()->document;
+
+        foreach (['soon', '-1', -1, 'Wed, 21 Oct 2026 07:28:00 UTC'] as $value) {
+            $result = $this->validateAgainstExported($document, $this->headerSchemaPointer('/maintained', 503, 'Retry-After'), $value);
+
+            self::assertFalse($result->isValid(), sprintf('The documented maintenance Retry-After must refuse [%s].', $value));
+        }
     }
 
     /**
@@ -393,6 +466,20 @@ final class OpenApiErrorExampleParityTest extends TestCase
         $result  = $this->validateAgainstExported($document, $pointer, json_decode((string) $response->baseResponse->getContent(), false, 512, JSON_THROW_ON_ERROR));
 
         self::assertTrue($result->isValid(), sprintf('The %d body must validate against its documented schema: %s', $status, $this->formatErrors($result)));
+    }
+
+    /**
+     * Point at the schema the document gives a header of a GET operation's
+     * response.
+     *
+     * @param  string  $path
+     * @param  int  $status
+     * @param  string  $header
+     * @return string
+     */
+    private function headerSchemaPointer(string $path, int $status, string $header): string
+    {
+        return sprintf('/paths/%s/get/responses/%d/headers/%s/schema', str_replace('/', '~1', $path), $status, $header);
     }
 
     /**

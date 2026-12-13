@@ -14,6 +14,7 @@ use Opis\JsonSchema\ValidationResult;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Console\ExportOpenApiCommand;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
+use SineMacula\ApiToolkit\Http\Middleware\PreventRequestsDuringMaintenance;
 use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
@@ -1839,6 +1840,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $this->router()->post('quota', [PathResponseHeaderController::class, 'quota'])->middleware('throttle:60,1');
         $this->router()->get('headered-users', [PathHeaderedUserController::class, 'index']);
         $this->router()->delete('headered-users/{user}', [PathHeaderedUserController::class, 'destroy']);
+        $this->router()->get('maintained', [PathPlainController::class, 'index'])->middleware(PreventRequestsDuringMaintenance::class);
 
         $document = $this->export()->document;
         $paths    = $document['paths'];
@@ -1852,6 +1854,19 @@ final class OpenApiExporterValidityTest extends TestCase
             ['retry-after', 'X-Quota-Reset', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'],
             array_keys($paths['/quota']['post']['responses']['429']['headers']),
         );
+
+        foreach (['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'] as $name) {
+            self::assertSame(['type' => 'integer', 'minimum' => 0], $paths['/quota']['post']['responses']['429']['headers'][$name]['schema']);
+        }
+
+        self::assertSame(['anyOf' => [
+            ['type' => 'integer', 'minimum' => 0],
+            [
+                'type'    => 'string',
+                'pattern' => '^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$',
+            ],
+        ]], $paths['/maintained']['get']['responses']['503']['headers']['Retry-After']['schema']);
+
         self::assertIsArray($paths['/headered-users']['get']['responses']['200']['headers']);
         self::assertSame(['Total-Count', 'Link'], array_keys($paths['/headered-users']['get']['responses']['200']['headers']));
         self::assertIsArray($paths['/headered-users/{user}']['delete']['responses']['204']['headers']);

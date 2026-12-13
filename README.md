@@ -2046,8 +2046,8 @@ Document response headers with `#[ResponseHeader]`, repeated once per header:
 
 The schema defaults to a string and the description is optional. A header the export already emits, such as a
 collection's `Total-Count`, cannot be declared again: the export fails. The toolkit's `TooManyRequestsException`
-documents the `Retry-After` and `X-RateLimit-*` headers, and `MaintenanceModeException` the `Retry-After` and
-`Refresh` headers:
+documents the `Retry-After` and `X-RateLimit-*` headers as non-negative integers, and `MaintenanceModeException` the
+`Refresh` header and a `Retry-After` in seconds or as an HTTP date:
 
 ```php
 use SineMacula\ApiToolkit\Exceptions\ApiException;
@@ -2057,7 +2057,7 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseHeader;
 #[ResponseHeader('Set-Cookie', 'The refresh token, HttpOnly, Secure, SameSite=Strict.')]
 public function signIn(): JsonResponse {}
 
-#[ResponseHeader('Retry-After', 'The number of seconds to wait before retrying.', ['type' => 'integer'])]
+#[ResponseHeader('Retry-After', 'The number of seconds to wait before retrying.', ['type' => 'integer', 'minimum' => 0])]
 final class QuotaExceededException extends ApiException
 {
     public const ErrorCodeInterface CODE = AppErrorCode::QUOTA_EXCEEDED;
