@@ -66,11 +66,20 @@ final class ErrorResponseBuilderTest extends TestCase
 
     /** @var array<string, array<string, mixed>> The headers the toolkit's TooManyRequestsException declares */
     private const array RATE_LIMIT_HEADERS = [
-        'Retry-After'           => ['description' => 'The number of seconds to wait before retrying.', 'schema' => ['type' => 'integer']],
-        'X-RateLimit-Limit'     => ['description' => 'The number of requests allowed in the current window.', 'schema' => ['type' => 'integer']],
-        'X-RateLimit-Remaining' => ['description' => 'The number of requests left in the current window.', 'schema' => ['type' => 'integer']],
-        'X-RateLimit-Reset'     => ['description' => 'The Unix timestamp at which the current window resets.', 'schema' => ['type' => 'integer']],
+        'Retry-After'           => ['description' => 'The number of seconds to wait before retrying.', 'schema' => ['type' => 'integer', 'minimum' => 0]],
+        'X-RateLimit-Limit'     => ['description' => 'The number of requests allowed in the current window.', 'schema' => ['type' => 'integer', 'minimum' => 0]],
+        'X-RateLimit-Remaining' => ['description' => 'The number of requests left in the current window.', 'schema' => ['type' => 'integer', 'minimum' => 0]],
+        'X-RateLimit-Reset'     => ['description' => 'The Unix timestamp at which the current window resets.', 'schema' => ['type' => 'integer', 'minimum' => 0]],
     ];
+
+    /** @var array<string, mixed> The Retry-After schema the toolkit's MaintenanceModeException declares */
+    private const array MAINTENANCE_RETRY_AFTER_SCHEMA = ['anyOf' => [
+        ['type' => 'integer', 'minimum' => 0],
+        [
+            'type'    => 'string',
+            'pattern' => '^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$',
+        ],
+    ]];
 
     /** @var array<string, array<string, mixed>> The headers the fixture PaymentRequiredException declares */
     private const array PAYMENT_HEADERS = [
@@ -299,7 +308,7 @@ final class ErrorResponseBuilderTest extends TestCase
         $responses = $this->build($this->router()->get('errors/{error}', [PathErrorController::class, 'show']));
 
         self::assertSame($this->response('Service unavailable.', ['Error10112', 'Error10200'], [
-            'Retry-After' => ['description' => 'The number of seconds to wait before retrying.', 'schema' => ['type' => 'integer']],
+            'Retry-After' => ['description' => 'The number of seconds to wait, or the HTTP date after which to retry.', 'schema' => self::MAINTENANCE_RETRY_AFTER_SCHEMA],
             'Refresh'     => ['description' => 'The number of seconds after which the client may reload.', 'schema' => ['type' => 'integer']],
         ]), $responses[503]);
         self::assertSame($this->response('The request failed validation.', ['Error10106']), $responses[422]);
