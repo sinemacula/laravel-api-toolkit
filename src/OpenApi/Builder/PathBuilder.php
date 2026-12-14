@@ -22,9 +22,10 @@ use SineMacula\Http\Enums\HttpHeader;
  * Builds the OpenAPI paths object from an audience's documented routes.
  *
  * A resource action keeps the full resource contract, less its query parameters
- * where it answers with no content, and a GET declaring a registered resource
- * collection is documented as that resource's index; any other route still
- * documents an operation with an undocumented body. A verb that replaces,
+ * where it answers with no content, a GET declaring a registered resource
+ * collection is documented as that resource's index, and any action declaring a
+ * single registered resource takes its shaping parameters; any other route
+ * still documents an operation with an undocumented body. A verb that replaces,
  * modifies or deletes documents its If-Match precondition, one that sends a
  * body its JSON body refusals, and either its Idempotency-Key.
  *
@@ -341,7 +342,8 @@ final readonly class PathBuilder
      * Resolve the resource contract of the route's operation: its responses,
      * the query parameters it takes and the exceptions only they raise, none
      * where it answers with no content. The GET of an action listing a
-     * registered resource is documented as that resource's index.
+     * registered resource is documented as that resource's index, and an action
+     * declaring a single registered resource takes its shaping parameters.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
      * @param  bool  $listing
@@ -351,11 +353,14 @@ final readonly class PathBuilder
     {
         $action   = $route->action;
         $resource = $route->resource;
+        $declared = $route->declared;
 
         if ($resource !== null && !$this->successResponse->replacesResource($route->controllerClass, $action, $resource['resource'], $action === 'index')) {
             $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], Versioned::class, true));
-        } elseif ($listing && $route->listed !== null) {
-            [$responses, $resource, $action] = [$this->collectionResponse(self::SCHEMA_REF_PREFIX . $route->listed['schema']), $route->listed, 'index'];
+        } elseif ($declared !== null && $declared['collection'] && $listing) {
+            [$responses, $resource, $action] = [$this->collectionResponse(self::SCHEMA_REF_PREFIX . $declared['schema']), $declared, 'index'];
+        } elseif ($declared !== null && !$declared['collection']) {
+            [$responses, $resource, $action] = [null, $declared, $action === 'show' ? 'show' : 'update'];
         } else {
             return [null, [], []];
         }

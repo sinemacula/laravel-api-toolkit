@@ -30,7 +30,7 @@ final readonly class DocumentedRoute
      * @param  bool  $operationIdDeclared
      * @param  string  $primaryPath
      * @param  string|null  $primaryOperationId
-     * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}|null  $listed
+     * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string, collection: bool}|null  $declared
      */
     public function __construct(
 
@@ -70,8 +70,8 @@ final readonly class DocumentedRoute
         /** The first-verb operationId descriptions fall back to. */
         public ?string $primaryOperationId,
 
-        /** The registered resource the action lists through the query, if any. */
-        public ?array $listed = null,
+        /** The registered resource the action declares it answers with through the query, if any. */
+        public ?array $declared = null,
     ) {}
 
     /**

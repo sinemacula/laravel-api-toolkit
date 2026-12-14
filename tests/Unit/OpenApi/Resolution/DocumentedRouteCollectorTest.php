@@ -95,46 +95,79 @@ final class DocumentedRouteCollectorTest extends TestCase
 
     /**
      * Test that an action declaring a collection of one registered resource
-     * lists it over the model the map pairs with it.
+     * declares it over the model the map pairs with it.
      *
      * @return void
      */
-    public function testDeclaredCollectionOfARegisteredResourceIsListed(): void
+    public function testDeclaredCollectionOfARegisteredResourceIsDeclared(): void
     {
         $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
         $this->router()->get('repeated', [PathResponseSchemaController::class, 'duplicatedList']);
 
-        $listed = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'];
+        $declared = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => true];
 
-        self::assertSame($listed, $this->route('/lists')->listed);
-        self::assertSame($listed, $this->route('/repeated')->listed);
+        self::assertSame($declared, $this->route('/lists')->declared);
+        self::assertSame($declared, $this->route('/repeated')->declared);
     }
 
     /**
-     * Test that a nested index authorizing its parent lists the resource it
-     * declares, not the parent's.
+     * Test that an action declaring one registered resource as a single item
+     * declares it over the model the map pairs with it.
      *
      * @return void
      */
-    public function testNestedIndexListsTheResourceItDeclares(): void
+    public function testDeclaredSingleRegisteredResourceIsDeclaredAsAnItem(): void
+    {
+        $this->router()->get('single', [PathResponseSchemaController::class, 'single']);
+        $this->router()->get('duplicated', [PathResponseSchemaController::class, 'duplicated']);
+
+        $declared = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => false];
+
+        self::assertSame($declared, $this->route('/single')->declared);
+        self::assertSame($declared, $this->route('/duplicated')->declared);
+    }
+
+    /**
+     * Test that a nested index authorizing its parent declares the resource it
+     * lists, not the parent's.
+     *
+     * @return void
+     */
+    public function testNestedIndexDeclaresTheResourceItLists(): void
     {
         $this->router()->get('organizations/{organization}/users', [OrganizationUserController::class, 'index']);
 
         $route = $this->route('/organizations/{organization}/users', 'get', [User::class => UserResource::class, Organization::class => OrganizationResource::class]);
 
         self::assertSame(['model' => Organization::class, 'resource' => OrganizationResource::class, 'schema' => 'Organization'], $route->resource);
-        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'], $route->listed);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => true], $route->declared);
     }
 
     /**
-     * Test that nothing is listed without a queryable collection naming one
-     * registered resource alone.
+     * Test that a nested show authorizing its parent declares the resource it
+     * answers with, not the parent's.
      *
      * @return void
      */
-    public function testOnlyAQueryableCollectionOfOneRegisteredResourceIsListed(): void
+    public function testNestedShowDeclaresTheResourceItAnswersWith(): void
     {
-        $actions = ['bare', 'single', 'unionList', 'resourcesList', 'widgets', 'unregisteredList', 'queryless'];
+        $this->router()->get('organizations/{organization}/users/{user}', [OrganizationUserController::class, 'show']);
+
+        $route = $this->route('/organizations/{organization}/users/{user}', 'get', [User::class => UserResource::class, Organization::class => OrganizationResource::class]);
+
+        self::assertSame(['model' => Organization::class, 'resource' => OrganizationResource::class, 'schema' => 'Organization'], $route->resource);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => false], $route->declared);
+    }
+
+    /**
+     * Test that nothing is declared without a body naming one registered
+     * resource alone, read through the query.
+     *
+     * @return void
+     */
+    public function testOnlyOneRegisteredResourceReadThroughTheQueryIsDeclared(): void
+    {
+        $actions = ['bare', 'unionList', 'resourcesList', 'widgets', 'unregisteredList', 'queryless', 'unregistered', 'plain', 'widget', 'mixed', 'resources', 'union'];
 
         foreach ($actions as $action) {
             $this->router()->get($action, [PathResponseSchemaController::class, $action]);
@@ -146,25 +179,29 @@ final class DocumentedRouteCollectorTest extends TestCase
         $routes      = $this->collect(['public'], $resourceMap)->operations('public');
 
         foreach ([...$actions, 'health'] as $path) {
-            self::assertNull($routes['/' . $path]['get']->listed, $path);
+            self::assertNull($routes['/' . $path]['get']->declared, $path);
         }
     }
 
     /**
-     * Test that a resource the map pairs with several models is listed only
+     * Test that a resource the map pairs with several models is declared only
      * over the one the route serves.
      *
      * @return void
      */
-    public function testResourceOfSeveralModelsIsListedOnlyOverTheRoutesOwn(): void
+    public function testResourceOfSeveralModelsIsDeclaredOnlyOverTheRoutesOwn(): void
     {
         $this->router()->get('lists', [PathResponseSchemaController::class, 'list']);
+        $this->router()->get('single', [PathResponseSchemaController::class, 'single']);
         $this->router()->get('users', [PathDeclaredResourceUserController::class, 'index']);
+        $this->router()->get('users/{user}', [PathDeclaredResourceUserController::class, 'show']);
 
         $routes = $this->collect(['public'], [User::class => UserResource::class, ManualUser::class => UserResource::class])->operations('public');
 
-        self::assertNull($routes['/lists']['get']->listed);
-        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'], $routes['/users']['get']->listed);
+        self::assertNull($routes['/lists']['get']->declared);
+        self::assertNull($routes['/single']['get']->declared);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => true], $routes['/users']['get']->declared);
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => false], $routes['/users/{user}']['get']->declared);
     }
 
     /**

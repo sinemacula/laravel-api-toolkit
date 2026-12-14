@@ -54,18 +54,18 @@ final class DocumentedRouteTest extends TestCase
     }
 
     /**
-     * Test that a route lists no resource unless it is given one.
+     * Test that a route declares no resource unless it is given one.
      *
      * @return void
      */
-    public function testListsNoResourceUnlessGivenOne(): void
+    public function testDeclaresNoResourceUnlessGivenOne(): void
     {
-        $route  = new Route(['GET'], 'users', static fn (): null => null);
-        $form   = new RoutePathForm('/users', [], [], true);
-        $listed = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User'];
+        $route    = new Route(['GET'], 'users', static fn (): null => null);
+        $form     = new RoutePathForm('/users', [], [], true);
+        $declared = ['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => false];
 
-        self::assertNull((new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null))->listed);
-        self::assertSame($listed, (new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null, $listed))->listed);
+        self::assertNull((new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null))->declared);
+        self::assertSame($declared, (new DocumentedRoute($route, null, \Closure::class, $form, ['get'], null, 'users', [], null, false, '/users', null, $declared))->declared);
     }
 
     /**

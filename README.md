@@ -2047,21 +2047,26 @@ resource's index instead, as for a nested index reading `withApiCriteria()->pagi
 and order it accepts, both page shapes with `Total-Count`, and the `422` its query raises. Add `queryable: false` to a
 collection built without the request's query to keep the page-or-list body without query parameters. A collection of
 several classes or a `DefinesSchema`, a write, and a resource the map pairs with several models on a route serving none
-of them keep that body too. Name several classes to document a response that may be any one of them, exported as a
-`oneOf` of their references under `data` (or under each item of a collection). Give each member an object schema (`type`
-exactly `object`) with a required property holding its own string `const`, such as a `status`. When every member pins
-the same property to a distinct value, the `oneOf` carries a `discriminator` mapping each value to its member. Resources
-pin `_type`, so a union of resources with distinct types is discriminated on it. If any named class is neither a
-registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]` on a resource, enum or
-`DefinesSchema` sets its component name, and two classes deriving one name fail the export. An enum named as a shape
-fails the export when a registered resource's field or a documented request rule also uses the enum.
+of them keep that body too. A single registered resource takes its `fields` and `aggregates` and the `422` they raise on
+every verb, and `trashed` on a `show` over a soft-deleting model, as for a nested `show` authorizing its parent and
+answering with the child. A `DefinesSchema`, a union, an unregistered class, or a resource the map pairs with several
+models on a route serving none of them takes no query parameter. Name several classes to document a response that may be
+any one of them, exported as a `oneOf` of their references under `data` (or under each item of a collection). Give each
+member an object schema (`type` exactly `object`) with a required property holding its own string `const`, such as a
+`status`. When every member pins the same property to a distinct value, the `oneOf` carries a `discriminator` mapping
+each value to its member. Resources pin `_type`, so a union of resources with distinct types is discriminated on it. If
+any named class is neither a registered resource nor a `DefinesSchema`, the body is left undocumented. `#[SchemaName]`
+on a resource, enum or `DefinesSchema` sets its component name, and two classes deriving one name fail the export. An
+enum named as a shape fails the export when a registered resource's field or a documented request rule also uses the
+enum.
 
 On a resource controller's `index`, `show`, `store`, `update` or `destroy`, declaring the controller's own resource
 (as a collection on `index`, a single item elsewhere) changes nothing: the action keeps its full resource
 documentation, including an `index`'s query parameters, both pagination shapes and the `Total-Count` header. Declaring
 it with `queryable: false` keeps the page-or-list body without query parameters. Any other declared body replaces the
-resource body. Such an action keeps its status, headers, request body, tag and error responses, but lists none of the
-resource's query parameters, unless it is a GET listing another registered resource, documented as its index as above:
+resource body. Such an action keeps its status, headers, request body, tag and error responses, and takes the query
+parameters of the registered resource it declares as above, a GET listing one documented as its index, and none for any
+other body:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
