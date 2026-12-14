@@ -125,7 +125,7 @@ return [
     // Application errors
     ErrorCode::MAINTENANCE_MODE->getCode() => [
         'title'  => 'Maintenance Mode',
-        'detail' => (is_string($name = config('app.name')) ? $name : 'The application') . ' is currently in maintenance mode, please try again a little later',
+        'detail' => ':app is currently in maintenance mode, please try again a little later',
     ],
 
     ErrorCode::QUERY_TOO_EXPENSIVE->getCode() => [

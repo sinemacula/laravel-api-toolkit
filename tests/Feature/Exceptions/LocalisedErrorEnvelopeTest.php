@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Feature\Exceptions;
 
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -31,12 +32,12 @@ final class LocalisedErrorEnvelopeTest extends TestCase
     /** @var string The German conflict title */
     private const string GERMAN_TITLE = 'Konflikt';
 
-    /** @var string The German conflict detail */
-    private const string GERMAN_DETAIL = 'Die Anfrage steht im Konflikt mit dem aktuellen Zustand der Ressource';
+    /** @var string The German conflict detail, after the application's name */
+    private const string GERMAN_DETAIL = 'konnte die Anfrage wegen eines Konflikts mit dem aktuellen Zustand der Ressource nicht abschliessen';
 
     /**
-     * Publish a German override of the conflict messages and register a route
-     * that conflicts in the request's locale.
+     * Publish a German override of the conflict messages that names the
+     * application, and register a route that conflicts in the request's locale.
      *
      * @return void
      */
@@ -47,8 +48,10 @@ final class LocalisedErrorEnvelopeTest extends TestCase
 
         $this->registerApiExceptionHandler();
 
+        Config::set('app.name', 'Acme');
+
         $this->overrideToolkitMessages([
-            ErrorCode::CONFLICT->getCode() => ['title' => self::GERMAN_TITLE, 'detail' => self::GERMAN_DETAIL],
+            ErrorCode::CONFLICT->getCode() => ['title' => self::GERMAN_TITLE, 'detail' => ':app ' . self::GERMAN_DETAIL],
         ], 'de', 'exceptions');
 
         Route::middleware(SetRequestLocale::class)->get('/conflict', static function (): never {
@@ -65,7 +68,7 @@ final class LocalisedErrorEnvelopeTest extends TestCase
     {
         $english = ['Conflict', 'The request could not be completed due to a conflict with the current state of the resource'];
 
-        yield 'published locale' => ['de', self::GERMAN_TITLE, self::GERMAN_DETAIL];
+        yield 'published locale' => ['de', self::GERMAN_TITLE, 'Acme ' . self::GERMAN_DETAIL];
         yield 'default locale' => ['en', ...$english];
         yield 'locale without messages' => ['fr', ...$english];
     }

@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace SineMacula\ApiToolkit\Exceptions;
 
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use SineMacula\ApiToolkit\Contracts\ErrorCodeInterface;
 use SineMacula\Http\Enums\HttpStatus;
@@ -17,6 +18,9 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 abstract class ApiException extends \Exception implements HttpExceptionInterface
 {
+    /** @var string The subject of a detail when the application name is not a string */
+    private const string UNNAMED_APPLICATION = 'The application';
+
     /**
      * Constructor.
      *
@@ -58,12 +62,24 @@ abstract class ApiException extends \Exception implements HttpExceptionInterface
         $key = $this->getTranslationKey('detail');
 
         if (Lang::has($key)) {
-            $translation = Lang::get($key);
+            $translation = Lang::get($key, self::getDetailReplacements());
 
             return is_string($translation) ? $translation : '';
         }
 
         return '';
+    }
+
+    /**
+     * Get the replacements every catalogue detail is translated with.
+     *
+     * @return array{app: string}
+     */
+    public static function getDetailReplacements(): array
+    {
+        $name = Config::get('app.name');
+
+        return ['app' => is_string($name) ? $name : self::UNNAMED_APPLICATION];
     }
 
     /**

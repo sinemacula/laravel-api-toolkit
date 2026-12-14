@@ -63,6 +63,10 @@ Laravel merges a published file over the package's own, so keep only the lines y
 wording of every other line against later releases. Placeholders such as `:key` and `:operator` carry the parameter
 names exactly as the client sent them, and do not pass through `validation.attributes`.
 
+Any error detail may use `:app`, which names the application from `app.name` (`The application` when that is not a
+string), in the rendered error and in the exported catalogue alike. A detail an exception is raised with is used as
+given.
+
 To add a locale, create `lang/vendor/api-toolkit/<locale>/validation.php` (and `exceptions.php`) with the lines you
 translate. Missing lines fall back to English as long as `app.fallback_locale` is `en`.
 

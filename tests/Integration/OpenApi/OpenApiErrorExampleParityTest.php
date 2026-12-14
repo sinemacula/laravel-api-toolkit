@@ -226,6 +226,33 @@ final class OpenApiErrorExampleParityTest extends TestCase
     }
 
     /**
+     * Test that the maintenance error names the application alike in the
+     * response, its documented example and the document's error codes.
+     *
+     * @return void
+     */
+    public function testMaintenanceDetailNamesTheApplicationInResponseAndDocument(): void
+    {
+        assert($this->app !== null);
+
+        config()->set('app.name', 'Acme');
+
+        $this->app->maintenanceMode()->activate(['retry' => 60, 'refresh' => 15]);
+
+        $detail   = 'Acme is currently in maintenance mode, please try again a little later';
+        $response = $this->sendFailing('GET', '/maintained');
+        $document = $this->app->make(ExportOpenApiComponents::class)->export()->document;
+        $codes    = array_column((array) $document['x-error-codes'], 'description', 'code');
+
+        $this->assertAnswersAsDocumented($response, 'GET', '/maintained', 503, ['Retry-After', 'Refresh']);
+        $this->assertValidDocument($document);
+
+        $response->assertJsonPath('error.detail', $detail);
+
+        self::assertSame($detail, $codes[10200] ?? null);
+    }
+
+    /**
      * Test that an operation's declared error example is the error it renders,
      * which the documented schema accepts.
      *
