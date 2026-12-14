@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Metadata;
 
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -143,6 +144,49 @@ final class ErrorCatalogueReaderTest extends TestCase
 
         self::assertNotNull($descriptor);
         self::assertSame('The requested resource could not be found', $descriptor->detail);
+    }
+
+    /**
+     * Provide application names with the maintenance detail each documents.
+     *
+     * @return iterable<string, array{string|null, string}>
+     */
+    public static function maintenanceDetailProvider(): iterable
+    {
+        yield 'string name' => ['Acme', 'Acme is currently in maintenance mode, please try again a little later'];
+        yield 'missing name' => [null, 'The application is currently in maintenance mode, please try again a little later'];
+    }
+
+    /**
+     * Test that the maintenance detail names the application, or falls back to
+     * a generic subject when the name is not a string.
+     *
+     * @param  string|null  $name
+     * @param  string  $detail
+     * @return void
+     */
+    #[DataProvider('maintenanceDetailProvider')]
+    public function testMaintenanceDetailNamesTheApplication(?string $name, string $detail): void
+    {
+        Config::set('app.name', $name);
+
+        self::assertSame($detail, $this->findDescriptor($this->reader()->read(), ErrorCode::MAINTENANCE_MODE->getCode())?->detail);
+    }
+
+    /**
+     * Test that an application code's overridden detail can name the
+     * application.
+     *
+     * @return void
+     */
+    public function testApplicationDetailOverrideNamesTheApplication(): void
+    {
+        Config::set('app.name', 'Acme');
+        Lang::addLines(['exceptions.' . AppErrorCode::WIDGET_FAILURE->getCode() . '.detail' => ':app could not reach the widget'], 'en', 'api-toolkit');
+
+        $descriptor = $this->findDescriptor($this->reader($this->fixturesDiscoverer())->read(), AppErrorCode::WIDGET_FAILURE->getCode());
+
+        self::assertSame('Acme could not reach the widget', $descriptor?->detail);
     }
 
     /**
