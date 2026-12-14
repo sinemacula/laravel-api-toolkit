@@ -20,7 +20,8 @@ use SineMacula\ApiToolkit\Support\PureEnumName;
  * request themselves, as an application must. A sign-in action validates a
  * plain input whose fields depend on the value of another, and a subscribe
  * action one whose presence rules are rule objects, a narrowed action one whose
- * enum fields accept only some cases, and an endpoint action one whose rule
+ * enum fields accept only some cases, a retyped action one whose type rules
+ * accept only some of an enum's values, and an endpoint action one whose rule
  * object describes its schema. A defaults action echoes the values a payload
  * holds for the fields it was sent without.
  *
@@ -103,6 +104,19 @@ final class ParityRequestBodyController
      * @return void
      */
     public function narrowed(NarrowedEnumRequestInput $input, Request $request): void
+    {
+        $request->validate($input::rules());
+    }
+
+    /**
+     * Validate the type-hinted plain input's enum fields, whose type rules
+     * accept only some of the enum's values.
+     *
+     * @param  \Tests\Fixtures\OpenApi\RetypedEnumRequestInput  $input
+     * @param  \Illuminate\Http\Request  $request
+     * @return void
+     */
+    public function retyped(RetypedEnumRequestInput $input, Request $request): void
     {
         $request->validate($input::rules());
     }

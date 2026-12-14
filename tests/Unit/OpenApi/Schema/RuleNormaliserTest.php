@@ -127,11 +127,11 @@ final class RuleNormaliserTest extends TestCase
         $normaliser = new RuleNormaliser;
 
         self::assertSame(
-            ['string', 'enum-class:' . UserStatus::class, 'enum-values:["active","banned"]'],
+            ['enum-class:' . UserStatus::class, 'enum-values:["active","banned"]'],
             $normaliser->normalise(Rule::enum(UserStatus::class)->only([UserStatus::BANNED, UserStatus::ACTIVE])),
         );
         self::assertSame(
-            ['string', 'enum-class:' . UserStatus::class, 'enum-values:["active","inactive"]'],
+            ['enum-class:' . UserStatus::class, 'enum-values:["active","inactive"]'],
             $normaliser->normalise(Rule::enum(UserStatus::class)->except(UserStatus::BANNED)),
         );
     }
@@ -145,8 +145,8 @@ final class RuleNormaliserTest extends TestCase
     {
         $normaliser = new RuleNormaliser;
 
-        self::assertSame(['integer', 'enum-class:' . UserLevel::class, 'enum-values:[3]'], $normaliser->normalise(Rule::enum(UserLevel::class)->only(UserLevel::GOLD)));
-        self::assertSame(['integer', 'enum-class:' . Magnitude::class, 'enum-values:[1,-3]'], $normaliser->normalise(Rule::enum(Magnitude::class)->except(Magnitude::ZERO)));
+        self::assertSame(['enum-class:' . UserLevel::class, 'enum-values:[3]'], $normaliser->normalise(Rule::enum(UserLevel::class)->only(UserLevel::GOLD)));
+        self::assertSame(['enum-class:' . Magnitude::class, 'enum-values:[1,-3]'], $normaliser->normalise(Rule::enum(Magnitude::class)->except(Magnitude::ZERO)));
     }
 
     /**
@@ -159,10 +159,10 @@ final class RuleNormaliserTest extends TestCase
         $normaliser = new RuleNormaliser;
 
         self::assertSame(
-            ['string', 'enum-class:' . Punctuation::class, 'enum-values:["a,b","say \"hi\""]'],
+            ['enum-class:' . Punctuation::class, 'enum-values:["a,b","say \"hi\""]'],
             $normaliser->normalise(Rule::enum(Punctuation::class)->except(Punctuation::PLAIN)),
         );
-        self::assertSame(['string', 'enum-class:' . Escaped::class, 'enum-values:["dir\\\"]'], $normaliser->normalise(Rule::enum(Escaped::class)->only(Escaped::TRAILING)));
+        self::assertSame(['enum-class:' . Escaped::class, 'enum-values:["dir\\\"]'], $normaliser->normalise(Rule::enum(Escaped::class)->only(Escaped::TRAILING)));
     }
 
     /**
@@ -173,7 +173,7 @@ final class RuleNormaliserTest extends TestCase
     public function testNarrowedEnumListsBackingValuesNotItsSerialisedForm(): void
     {
         self::assertSame(
-            ['string', 'enum-class:' . SerialisedStatus::class, 'enum-values:["active"]'],
+            ['enum-class:' . SerialisedStatus::class, 'enum-values:["active"]'],
             (new RuleNormaliser)->normalise(Rule::enum(SerialisedStatus::class)->only(SerialisedStatus::ACTIVE)),
         );
     }
@@ -187,9 +187,9 @@ final class RuleNormaliserTest extends TestCase
     {
         $normaliser = new RuleNormaliser;
 
-        self::assertSame(['string', 'enum-class:' . UserStatus::class, 'enum-values:[]'], $normaliser->normalise(Rule::enum(UserStatus::class)->except(UserStatus::cases())));
-        self::assertSame(['integer', 'enum-class:' . UserLevel::class, 'enum-values:[]'], $normaliser->normalise(Rule::enum(UserLevel::class)->only(UserStatus::ACTIVE)));
-        self::assertSame(['string', 'enum-class:' . Platform::class, 'enum-values:[]'], $normaliser->normalise((new PureEnum(Platform::class))->except(Platform::cases())));
+        self::assertSame(['enum-class:' . UserStatus::class, 'enum-values:[]'], $normaliser->normalise(Rule::enum(UserStatus::class)->except(UserStatus::cases())));
+        self::assertSame(['enum-class:' . UserLevel::class, 'enum-values:[]'], $normaliser->normalise(Rule::enum(UserLevel::class)->only(UserStatus::ACTIVE)));
+        self::assertSame(['enum-class:' . Platform::class, 'enum-values:[]'], $normaliser->normalise((new PureEnum(Platform::class))->except(Platform::cases())));
     }
 
     /**
@@ -201,7 +201,7 @@ final class RuleNormaliserTest extends TestCase
     {
         $rule = Rule::enum(UserStatus::class)->only([UserStatus::ACTIVE, UserStatus::BANNED])->except(UserStatus::ACTIVE);
 
-        self::assertSame(['string', 'enum-class:' . UserStatus::class, 'enum-values:["active","banned"]'], (new RuleNormaliser)->normalise($rule));
+        self::assertSame(['enum-class:' . UserStatus::class, 'enum-values:["active","banned"]'], (new RuleNormaliser)->normalise($rule));
     }
 
     /**
@@ -520,11 +520,11 @@ final class RuleNormaliserTest extends TestCase
         $normaliser = new RuleNormaliser;
 
         self::assertSame(
-            ['string', 'enum-class:' . Platform::class, 'enum-values:["web","desktop"]'],
+            ['enum-class:' . Platform::class, 'enum-values:["web","desktop"]'],
             $normaliser->normalise((new PureEnum(Platform::class))->only([Platform::DESKTOP, Platform::WEB])),
         );
         self::assertSame(
-            ['string', 'enum-class:' . Platform::class, 'enum-values:["mobile_app","desktop"]'],
+            ['enum-class:' . Platform::class, 'enum-values:["mobile_app","desktop"]'],
             $normaliser->normalise((new PureEnum(Platform::class))->except(Platform::WEB)),
         );
     }
@@ -540,7 +540,7 @@ final class RuleNormaliserTest extends TestCase
         Config::set('api-toolkit.enums.pure_case', 'upper');
 
         self::assertSame(
-            ['string', 'enum-class:' . Platform::class, 'enum-values:["MOBILE_APP","DESKTOP"]'],
+            ['enum-class:' . Platform::class, 'enum-values:["MOBILE_APP","DESKTOP"]'],
             (new RuleNormaliser)->normalise((new PureEnum(Platform::class))->except(Platform::WEB)),
         );
     }

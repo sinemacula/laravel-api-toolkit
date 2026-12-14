@@ -4,8 +4,9 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\OpenApi\Builder;
 
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
@@ -13,8 +14,10 @@ use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
 use SineMacula\ApiToolkit\Schema\CompiledScopeDefinition;
+use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\TestCase;
 
 /**
  * Tests for the named scope schema builder.
@@ -50,6 +53,22 @@ final class ScopeSchemaBuilderTest extends TestCase
             ],
             'mine' => ['parameters' => ['type' => 'object', 'additionalProperties' => false], 'conditional' => true],
         ], $this->builder()->build($schema, UserResource::class));
+    }
+
+    /**
+     * Test that a string rule on a whole int-backed enum argument documents the
+     * string forms the scope's validation accepts.
+     *
+     * @return void
+     */
+    public function testAStringRuledEnumArgumentListsTheStringsItsValidationAccepts(): void
+    {
+        $parameters = ['level' => ['required', 'string', Rule::enum(UserLevel::class)]];
+        $schema     = new CompiledSchema([], scopes: ['ranked' => new CompiledScopeDefinition('ranked', 'ranked', $parameters, ['level'])]);
+
+        self::assertSame(['type' => 'string', 'enum' => ['1', '2', '3']], $this->builder()->build($schema, UserResource::class)['ranked']['parameters']['properties']['level']);
+        self::assertTrue(Validator::make(['level' => '2'], $parameters)->passes());
+        self::assertFalse(Validator::make(['level' => 2], $parameters)->passes());
     }
 
     /**

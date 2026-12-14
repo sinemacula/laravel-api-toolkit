@@ -54,6 +54,7 @@ final readonly class FieldSchemaBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldPresence  $presence
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\PatternConstraintBuilder  $patterns
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\RangeConstraintBuilder  $ranges
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\TypeRuleValues  $typeValues
      */
     public function __construct(
 
@@ -74,6 +75,9 @@ final readonly class FieldSchemaBuilder
 
         /** The builder of the field's size, bound and divisor keywords. */
         private RangeConstraintBuilder $ranges = new RangeConstraintBuilder,
+
+        /** The reader of which values the field's type rules accept. */
+        private TypeRuleValues $typeValues = new TypeRuleValues,
     ) {}
 
     /**
@@ -96,21 +100,51 @@ final readonly class FieldSchemaBuilder
     /**
      * Build the schema of a field that may be sent.
      *
+     * An enum field references the enum's component when its rules accept some
+     * of the values the component lists, and otherwise lists inline the form of
+     * each value its own type accepts.
+     *
      * @param  list<string>  $tokens
      * @return array<string, mixed>
      */
     private function schema(array $tokens): array
     {
-        $wholeEnum = $this->enumClass($tokens, false);
+        [$enum, $listed] = $this->enumRule($tokens);
 
-        if ($wholeEnum !== null && $wholeEnum !== '') {
-            return $this->enumReferenceSchema($wholeEnum, $tokens);
+        if ($enum !== null && enum_exists($enum)) {
+            $values = $listed ?? array_column(EnumDocumentation::cases($enum), 'value');
+            $kept   = $this->typeValues->accepted($tokens, $values);
+
+            if ($kept !== [] || $values === []) {
+                return $this->enumReferenceSchema($enum, $tokens, $kept, $listed);
+            }
+
+            $listed = $values;
+        } elseif ($enum !== null && $enum !== '' && $listed === null) {
+            return [];
         }
 
         $type   = $this->resolveType($tokens);
+        $schema = $this->constrainedSchema($tokens, $type, $listed === null ? null : $this->typeValues->forms($tokens, $listed, $type));
+
+        $this->applyNullable($schema, $tokens);
+
+        return $schema;
+    }
+
+    /**
+     * Build the field's keywords in the given type, listing the given values.
+     *
+     * @param  list<string>  $tokens
+     * @param  string|null  $type
+     * @param  list<bool|int|string>|null  $values
+     * @return array<string, mixed>
+     */
+    private function constrainedSchema(array $tokens, ?string $type, ?array $values): array
+    {
         $schema = $type === null ? [] : ['type' => $type];
 
-        $this->applyEnum($schema, $tokens, $type);
+        $this->applyEnum($schema, $tokens, $type, $values);
         $this->applyAcceptance($schema, $tokens, $type);
         $this->applyExclusion($schema, $tokens, $type);
         $this->applyFormat($schema, $tokens);
@@ -124,63 +158,53 @@ final readonly class FieldSchemaBuilder
             $schema = [...$schema, ...$this->ranges->build($tokens, $type)];
         }
 
-        $reference = $this->narrowedEnumReferenceSchema($schema, $this->enumClass($tokens, true), $tokens);
-
-        if ($reference !== null) {
-            return $reference;
-        }
-
-        $this->applyNullable($schema, $tokens);
-
         return $schema;
     }
 
     /**
-     * Build a reference to the enum's named component, registering the enum.
-     *
-     * A nullable field widens to anyOf, since a bare $ref cannot carry null.
-     *
-     * @param  string  $enumClass
-     * @param  list<string>  $tokens
-     * @return array<string, mixed>
-     */
-    private function enumReferenceSchema(string $enumClass, array $tokens): array
-    {
-        if (!enum_exists($enumClass)) {
-            return [];
-        }
-
-        $reference = ['$ref' => $this->enums->reference($enumClass)];
-
-        return $this->presence->acceptsNull($tokens)
-            ? ['anyOf' => [$reference, ['type' => 'null']]]
-            : $reference;
-    }
-
-    /**
-     * Swap a narrowed enum field's type for a reference to the enum's named
-     * component, registering the enum, when the component accepts that type.
+     * Build a reference to the enum's named component, registering the enum,
+     * beside the field's other keywords and, unless it is whole and accepts
+     * every case, the values it accepts.
      *
      * The component refuses null, so a nullable field widens to anyOf.
      *
-     * @param  array<string, mixed>  $schema
-     * @param  string|null  $enumClass
+     * @param  class-string<\UnitEnum>  $enum
      * @param  list<string>  $tokens
-     * @return array<string, mixed>|null
+     * @param  list<bool|int|string>  $values
+     * @param  list<int|string>|null  $listed
+     * @return array<string, mixed>
      */
-    private function narrowedEnumReferenceSchema(array $schema, ?string $enumClass, array $tokens): ?array
+    private function enumReferenceSchema(string $enum, array $tokens, array $values, ?array $listed): array
     {
-        if ($enumClass === null || !enum_exists($enumClass) || ($schema['type'] ?? null) !== EnumDocumentation::type($enumClass)) {
-            return null;
-        }
+        $schema = $this->constrainedSchema($tokens, EnumDocumentation::type($enum), $values);
 
         unset($schema['type']);
 
-        $schema = ['$ref' => $this->enums->reference($enumClass), ...$schema];
+        if ($listed === null && $schema['enum'] === array_column(EnumDocumentation::cases($enum), 'value')) {
+            unset($schema['enum']);
+        }
+
+        $schema = ['$ref' => $this->enums->reference($enum), ...$schema];
 
         return $this->presence->acceptsNull($tokens)
             ? ['anyOf' => [$schema, ['type' => 'null']]]
             : $schema;
+    }
+
+    /**
+     * Read the class of the field's enum rule, a whole one before a narrowed
+     * one, and the values the field lists when it has no whole one.
+     *
+     * @param  list<string>  $tokens
+     * @return array{0: string|null, 1: list<int|string>|null}
+     */
+    private function enumRule(array $tokens): array
+    {
+        $whole = $this->enumClass($tokens, false);
+
+        return $whole !== null
+            ? [$whole, null]
+            : [$this->enumClass($tokens, true), $this->exactValues->values($this->argument($tokens, EnumValuesToken::NAME) ?? '')];
     }
 
     /**
@@ -243,21 +267,20 @@ final readonly class FieldSchemaBuilder
     }
 
     /**
-     * Apply an `enum-values:` or `in:` token's values as the field's enum.
+     * Apply the values the field lists, or else an `in:` token's, as its enum.
      *
      * On an array field `in:` constrains the items, since each one is checked.
      *
      * @param  array<string, mixed>  $schema
      * @param  list<string>  $tokens
      * @param  string|null  $type
+     * @param  list<bool|int|string>|null  $exact
      * @return void
      */
-    private function applyEnum(array &$schema, array $tokens, ?string $type): void
+    private function applyEnum(array &$schema, array $tokens, ?string $type, ?array $exact): void
     {
-        $exact = $this->exactValues->values($this->argument($tokens, EnumValuesToken::NAME) ?? '');
-
         if ($exact !== null) {
-            $schema['enum'] = $type === 'string' ? array_map(strval(...), $exact) : $exact;
+            $schema['enum'] = $exact;
 
             return;
         }

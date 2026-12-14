@@ -1921,10 +1921,12 @@ out. Any shorter path is left to another route exporting it under the same metho
 Every enum the document references, through a model cast, a resource field's `openapi()` declaration, a request field
 validated by `Rule::enum()` or `PureEnum`, a string-backed enum bound to a route parameter, or a `SchemaReference` in a
 `DefinesSchema`, becomes one named component listing its values under `enum`: the backing values of a backed enum, or
-the wire names of a pure enum's cases. Fields reference the component. A field narrowed by `only()` or `except()` keeps
-the reference beside an `enum` of the values it accepts (an empty list when it accepts none) and its other constraints.
-One whose own type rule contradicts the enum's, such as `string` on an int-backed enum, lists them inline as that type
-instead.
+the wire names of a pure enum's cases. Fields reference the component, keeping their other constraints beside it. A
+field narrowed by `only()` or `except()`, or whose other rules accept only some of the enum's values (`boolean` on an
+int-backed enum accepts `0` and `1`, and `in:` its own list), lists the values it accepts in an `enum` beside the
+reference (an empty list when it accepts none). A field whose rules accept none of the values as the component lists
+them, such as `string` on an int-backed enum or `integer` on a pure enum, is documented inline in its own type, listing
+each value in that type's form (`"2"` under `string`) where its rules accept it.
 
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case

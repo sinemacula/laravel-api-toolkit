@@ -45,6 +45,7 @@ use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\Fixtures\OpenApi\KeyedArrayRequestInput;
 use Tests\Fixtures\OpenApi\MisdescribedRequestInput;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
+use Tests\Fixtures\OpenApi\ParityRequestBodyController;
 use Tests\Fixtures\OpenApi\PathArticleController;
 use Tests\Fixtures\OpenApi\PathBindingController;
 use Tests\Fixtures\OpenApi\PathDescribedStatusUserController;
@@ -1464,6 +1465,43 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
             'A document with narrowed enum fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+        );
+    }
+
+    /**
+     * Test that enum fields whose type rules accept only some of the enum's
+     * values document just those values.
+     *
+     * @return void
+     */
+    public function testEnumRequestFieldsDocumentOnlyTheValuesTheirTypeRulesAccept(): void
+    {
+        $this->router()->post('retyped', [ParityRequestBodyController::class, 'retyped']);
+
+        $document = $this->export()->document;
+        $content  = $document['paths']['/retyped']['post']['requestBody']['content']['application/json'];
+        $schemas  = $document['components']['schemas'];
+
+        self::assertSame(['type' => 'string', 'enum' => ['1', '2', '3']], $content['schema']['properties']['level']);
+        self::assertSame(['$ref' => '#/components/schemas/Magnitude', 'enum' => [0, 1]], $content['schema']['properties']['flag']);
+        self::assertSame(['type' => ['integer', 'null'], 'enum' => [null]], $content['schema']['properties']['platform']);
+        self::assertSame('{"level":"1","flag":0,"platform":null}', json_encode($content['examples']['default']['value'], JSON_THROW_ON_ERROR));
+        self::assertIsArray($schemas);
+        self::assertArrayHasKey('Magnitude', $schemas);
+        self::assertArrayNotHasKey('UserLevel', $schemas);
+        self::assertArrayNotHasKey('Platform', $schemas);
+
+        foreach (['{"level":"2"}', '{"level":"2","flag":0}', '{"level":"2","platform":null}'] as $body) {
+            self::assertTrue($this->validateRequestBody($document, '/retyped', $body)->isValid(), $body);
+        }
+
+        foreach (['{"level":2}', '{"level":"9"}', '{"level":"2","flag":-3}', '{"level":"2","platform":"desktop"}'] as $body) {
+            self::assertFalse($this->validateRequestBody($document, '/retyped', $body)->isValid(), $body);
+        }
+
+        self::assertTrue(
+            $this->validateDocument($document)->isValid(),
+            'A document with retyped enum fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
