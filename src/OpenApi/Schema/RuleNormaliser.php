@@ -103,6 +103,9 @@ final readonly class RuleNormaliser
         ExcludeWithout::class => 'exclude_without',
     ];
 
+    /** The prefix of the token naming the enum class a rule validates against */
+    private const string ENUM_CLASS_TOKEN = 'enum-class:';
+
     /**
      * Normalise a rule definition into a flat list of string tokens.
      *
@@ -250,8 +253,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Expand an Enum rule into an `enum-class:` token, or its accepted values
-     * when narrowed.
+     * Expand an Enum rule into an `enum-class:` token, with its type and
+     * accepted values when narrowed.
      *
      * @param  \Illuminate\Validation\Rules\Enum  $rule
      * @return list<string>
@@ -264,7 +267,7 @@ final readonly class RuleNormaliser
             return [];
         }
 
-        return $this->narrowedEnumTokens($rule, $type) ?? ['enum-class:' . $type];
+        return $this->narrowedEnumTokens($rule, $type) ?? [self::ENUM_CLASS_TOKEN . $type];
     }
 
     /**
@@ -283,10 +286,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Expand a backed Enum rule narrowed by only() or except() into its type
-     * and accepted values.
-     *
-     * The enum's component lists every case, so a narrowed rule lists its own.
+     * Expand a backed Enum rule narrowed by only() or except() into its type,
+     * its class and the values it accepts.
      *
      * @param  \Illuminate\Validation\Rules\Enum  $rule
      * @param  class-string<\UnitEnum>  $type
@@ -302,7 +303,7 @@ final readonly class RuleNormaliser
 
         $values = array_map(static fn (\BackedEnum $case): int|string => $case->value, $accepted);
 
-        return [$this->backingTypeToken($type), (new EnumValuesToken)->token($values)];
+        return [$this->backingTypeToken($type), self::ENUM_CLASS_TOKEN . $type, (new EnumValuesToken)->token($values)];
     }
 
     /**
@@ -341,8 +342,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Expand a PureEnum rule into an `enum-class:` token, or its accepted names
-     * when narrowed.
+     * Expand a PureEnum rule into an `enum-class:` token, with a string type
+     * and its accepted names when narrowed.
      *
      * @param  \SineMacula\ApiToolkit\Validation\Rules\PureEnum  $rule
      * @return list<string>
@@ -352,8 +353,8 @@ final readonly class RuleNormaliser
         $names = $rule->names();
 
         return count($names) === count($rule->enum::cases())
-            ? ['enum-class:' . $rule->enum]
-            : ['string', (new EnumValuesToken)->token($names)];
+            ? [self::ENUM_CLASS_TOKEN . $rule->enum]
+            : ['string', self::ENUM_CLASS_TOKEN . $rule->enum, (new EnumValuesToken)->token($names)];
     }
 
     /**

@@ -113,7 +113,7 @@ final readonly class PresenceConstraintBuilder
 
         foreach ($this->confirmationTargets($prefix, $name, $tokens) as $target) {
             if (!array_key_exists($target, $declared)) {
-                $schema = $this->confirmationSchema($declared[$name]);
+                $schema = $this->confirmationSchema($declared[$name], $tokens);
 
                 $constraints['properties'][$target] = ($constraints['properties'][$target] ?? $schema) === $schema ? $schema : [];
             }
@@ -560,18 +560,20 @@ final readonly class PresenceConstraintBuilder
 
     /**
      * Build the schema for a confirmation sibling from the confirmed field's
-     * types.
+     * types, or the type of the enum it references.
      *
      * @param  mixed  $schema
+     * @param  list<string>  $tokens
      * @return array{type: non-empty-list<string>|string}
      */
-    private function confirmationSchema(mixed $schema): array
+    private function confirmationSchema(mixed $schema, array $tokens): array
     {
         $type  = is_array($schema) ? $schema['type'] ?? null : null;
         $types = array_values(array_filter((array) $type, static fn (mixed $name): bool => is_string($name) && $name !== 'null'));
+        $enum  = $this->arguments($tokens, 'enum-class')[0][0] ?? '';
 
         return match (count($types)) {
-            0       => ['type' => 'string'],
+            0       => ['type' => enum_exists($enum) ? EnumDocumentation::type($enum) : 'string'],
             1       => ['type' => $types[0]],
             default => ['type' => $types],
         };

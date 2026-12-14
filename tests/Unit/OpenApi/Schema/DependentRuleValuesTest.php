@@ -40,6 +40,11 @@ final class DependentRuleValuesTest extends TestCase
         yield 'null in any case' => [['type' => ['string', 'null']], ['NuLL'], false, ['NuLL', null]];
         yield 'unknown type' => [[], ['1', 'true', 'null'], false, ['1', 1, 'true', 'null', true, null]];
         yield 'no match' => [['type' => 'integer'], ['x'], false, []];
+        yield 'nullable list' => [['anyOf' => [['$ref' => '#/components/schemas/UserLevel', 'enum' => [1, 2, 3]], ['type' => 'null']]], ['2', '3'], false, [2, 3]];
+        yield 'nullable list unlisted value' => [['anyOf' => [['enum' => ['active', 'banned']], ['type' => 'null']]], ['inactive'], false, []];
+        yield 'nullable list null' => [['anyOf' => [['enum' => ['active', 'banned']], ['type' => 'null']]], ['null'], false, [null]];
+        yield 'list beside another type' => [['anyOf' => [['enum' => [2, 3]], ['type' => 'string']]], ['2'], false, ['2', 2]];
+        yield 'nullable reference listing nothing' => [['anyOf' => [['$ref' => '#/components/schemas/UserLevel'], ['type' => 'null']]], ['2'], false, ['2', 2]];
     }
 
     /**
@@ -74,6 +79,7 @@ final class DependentRuleValuesTest extends TestCase
         yield 'enum members of the type' => [['type' => 'string', 'enum' => ['yes', true]], 'accepted', ['yes']];
         yield 'untyped' => [[], 'declined', ['no', 'off', '0', 0, false, 'false']];
         yield 'never held' => [['type' => 'array'], 'accepted', []];
+        yield 'nullable list' => [['anyOf' => [['enum' => ['yes', 'no']], ['type' => 'null']]], 'accepted', ['yes']];
     }
 
     /**

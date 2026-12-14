@@ -1430,20 +1430,32 @@ final class OpenApiExporterValidityTest extends TestCase
     }
 
     /**
-     * Test that only()/except()-narrowed enum fields list their values inline.
+     * Test that only()/except()-narrowed enum fields reference their component
+     * beside the values they accept.
      *
      * @return void
      */
-    public function testNarrowedEnumRequestFieldsListTheValuesTheyAccept(): void
+    public function testNarrowedEnumRequestFieldsReferenceTheirComponent(): void
     {
         $this->router()->post('articles', [PathRequestBodyController::class, 'store']);
 
         $document   = $this->export()->document;
         $properties = $document['paths']['/articles']['post']['requestBody']['content']['application/json']['schema']['properties'];
+        $schemas    = $document['components']['schemas'];
+        $body       = '{"title":"t","email":"a@example.com","password":"secret-pw","password_confirmation":"secret-pw"';
 
-        self::assertSame(['type' => 'integer', 'enum' => [2, 3]], $properties['rank']);
-        self::assertSame(['type' => ['string', 'null'], 'enum' => ['active', 'banned', null]], $properties['standing']);
-        self::assertSame(['type' => 'string', 'enum' => []], $properties['retired']);
+        self::assertSame(['$ref' => '#/components/schemas/UserLevel', 'enum' => [2, 3]], $properties['rank']);
+        self::assertSame(['anyOf' => [['$ref' => '#/components/schemas/UserStatus', 'enum' => ['active', 'banned']], ['type' => 'null']]], $properties['standing']);
+        self::assertSame(['$ref' => '#/components/schemas/UserStatus', 'enum' => []], $properties['retired']);
+        self::assertIsArray($schemas);
+        self::assertArrayHasKey('UserLevel', $schemas);
+        self::assertArrayHasKey('UserStatus', $schemas);
+
+        self::assertTrue($this->validateRequestBody($document, '/articles', $body . ',"rank":2,"standing":"banned"}')->isValid());
+        self::assertFalse($this->validateRequestBody($document, '/articles', $body . ',"rank":1}')->isValid());
+        self::assertFalse($this->validateRequestBody($document, '/articles', $body . ',"standing":"inactive"}')->isValid());
+        self::assertTrue($this->validateRequestBody($document, '/articles', $body . ',"standing":null}')->isValid());
+        self::assertFalse($this->validateRequestBody($document, '/articles', $body . ',"rank":null}')->isValid());
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
@@ -2122,8 +2134,8 @@ final class OpenApiExporterValidityTest extends TestCase
 
     /**
      * Assert the referencing shape's document references the enum, nested shape
-     * and resource components, lists the narrowed enum's values inline and
-     * validates a payload by them.
+     * and resource components, lists the narrowed enum's values beside its
+     * reference and validates a payload by them.
      *
      * @param  array<string, mixed>  $document
      * @return void
@@ -2137,7 +2149,7 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertIsArray($schemas);
         self::assertSame([
             'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
-            'choices' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['sms']]],
+            'choices' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/VerificationMethod', 'enum' => ['sms']]],
             'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
             'user'    => ['$ref' => '#/components/schemas/User'],
             'owner'   => ['$ref' => '#/components/schemas/User'],

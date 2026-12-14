@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
+use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\TestCase;
 
@@ -241,6 +242,70 @@ final class FieldSchemaBuilderTest extends TestCase
         $enums = new EnumSchemaRegistry;
 
         (new FieldSchemaBuilder($enums))->build(['enum-class:' . UserStatus::class]);
+
+        self::assertSame([UserStatus::class], $enums->classes());
+    }
+
+    /**
+     * Provide narrowed enum token lists with the schemas they build.
+     *
+     * @return iterable<string, array{0: list<string>, 1: array<string, mixed>}>
+     */
+    public static function narrowedEnumProvider(): iterable
+    {
+        $status = 'enum-class:' . UserStatus::class;
+        $level  = 'enum-class:' . UserLevel::class;
+        $ref    = ['$ref' => '#/components/schemas/UserStatus'];
+
+        yield from [
+            'narrowed'           => [['string', $status, 'enum-values:["active"]'], [...$ref, 'enum' => ['active']]],
+            'nullable narrowed'  => [['nullable', 'string', $status, 'enum-values:["active"]'], ['anyOf' => [[...$ref, 'enum' => ['active']], ['type' => 'null']]]],
+            'narrowed to none'   => [['string', $status, 'enum-values:[]'], [...$ref, 'enum' => []]],
+            'nullable none'      => [['nullable', 'string', $status, 'enum-values:[]'], ['anyOf' => [[...$ref, 'enum' => []], ['type' => 'null']]]],
+            'keeps exclusion'    => [['string', $status, 'enum-values:["active"]', 'not_in:banned'], [...$ref, 'enum' => ['active'], 'not' => ['enum' => ['banned']]]],
+            'keeps bound'        => [['integer', $level, 'enum-values:[2,3]', 'min:3'], ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2, 3], 'minimum' => 3]],
+            'keeps format'       => [['string', $status, 'enum-values:["active"]', 'email'], [...$ref, 'enum' => ['active'], 'format' => 'email']],
+            'numeric int-backed' => [['numeric', 'integer', $level, 'enum-values:[2]'], ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2]]],
+            'malformed values'   => [['string', $status, 'enum-values:{"x":1}'], $ref],
+            'string int-backed'  => [['string', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => ['2']]],
+            'string whole int'   => [['string', $level], ['$ref' => '#/components/schemas/UserLevel']],
+            'not an enum'        => [['string', 'enum-class:Tests\Fixtures\Models\User', 'enum-values:["a"]'], ['type' => 'string', 'enum' => ['a']]],
+            'file int-backed'    => [['file', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => [2], 'format' => 'binary']],
+            'nullable file int'  => [['nullable', 'file', 'integer', $level, 'enum-values:[2]'], ['type' => ['string', 'null'], 'enum' => [2, null], 'format' => 'binary']],
+        ];
+    }
+
+    /**
+     * Test that a narrowed enum field swaps its type for the component's $ref,
+     * keeping its other keywords, only when the component accepts that type.
+     *
+     * @param  list<string>  $tokens
+     * @param  array<string, mixed>  $expected
+     * @return void
+     */
+    #[DataProvider('narrowedEnumProvider')]
+    public function testNarrowedEnumFieldReferencesTheComponentItsTypeAgreesWith(array $tokens, array $expected): void
+    {
+        self::assertSame($expected, (new FieldSchemaBuilder)->build($tokens)['schema']);
+    }
+
+    /**
+     * Test that a narrowed enum field registers its enum only when it
+     * references the component.
+     *
+     * @return void
+     */
+    public function testNarrowedEnumFieldRegistersTheEnumItReferences(): void
+    {
+        $enums   = new EnumSchemaRegistry;
+        $builder = new FieldSchemaBuilder($enums);
+
+        $builder->build(['string', 'integer', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
+        $builder->build(['file', 'integer', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
+
+        self::assertSame([], $enums->classes());
+
+        $builder->build(['string', 'enum-class:' . UserStatus::class, 'enum-values:["active"]']);
 
         self::assertSame([UserStatus::class], $enums->classes());
     }

@@ -12,7 +12,7 @@ use Illuminate\Support\Arr;
  * component of the registered resource, DefinesSchema or enum it names.
  *
  * An enum reference narrowed by only() or except() lists the values it accepts
- * inline instead, as a narrowed request field does.
+ * in an enum beside its $ref, as a narrowed request field does.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
