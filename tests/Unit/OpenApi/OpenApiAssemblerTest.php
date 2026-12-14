@@ -1530,7 +1530,7 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($internal);
         self::assertSame(['title' => 'ReferencingShape', 'type' => 'object', 'properties' => [
             'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
-            'choices' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['sms']]],
+            'choices' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/VerificationMethod', 'enum' => ['sms']]],
             'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
             'user'    => ['$ref' => '#/components/schemas/User'],
             'owner'   => ['$ref' => '#/components/schemas/User'],

@@ -90,10 +90,21 @@ final readonly class FieldSchemaBuilder
             return ['schema' => false, 'required' => false];
         }
 
-        $enumClass = $this->argument($tokens, 'enum-class');
+        return ['schema' => $this->schema($tokens), 'required' => $this->presence->isRequired($tokens)];
+    }
 
-        if ($enumClass !== null && $enumClass !== '') {
-            return ['schema' => $this->enumReferenceSchema($enumClass, $tokens), 'required' => $this->presence->isRequired($tokens)];
+    /**
+     * Build the schema of a field that may be sent.
+     *
+     * @param  list<string>  $tokens
+     * @return array<string, mixed>
+     */
+    private function schema(array $tokens): array
+    {
+        $wholeEnum = $this->enumClass($tokens, false);
+
+        if ($wholeEnum !== null && $wholeEnum !== '') {
+            return $this->enumReferenceSchema($wholeEnum, $tokens);
         }
 
         $type   = $this->resolveType($tokens);
@@ -113,9 +124,15 @@ final readonly class FieldSchemaBuilder
             $schema = [...$schema, ...$this->ranges->build($tokens, $type)];
         }
 
+        $reference = $this->narrowedEnumReferenceSchema($schema, $this->enumClass($tokens, true), $tokens);
+
+        if ($reference !== null) {
+            return $reference;
+        }
+
         $this->applyNullable($schema, $tokens);
 
-        return ['schema' => $schema, 'required' => $this->presence->isRequired($tokens)];
+        return $schema;
     }
 
     /**
@@ -138,6 +155,53 @@ final readonly class FieldSchemaBuilder
         return $this->presence->acceptsNull($tokens)
             ? ['anyOf' => [$reference, ['type' => 'null']]]
             : $reference;
+    }
+
+    /**
+     * Swap a narrowed enum field's type for a reference to the enum's named
+     * component, registering the enum, when the component accepts that type.
+     *
+     * The component refuses null, so a nullable field widens to anyOf.
+     *
+     * @param  array<string, mixed>  $schema
+     * @param  string|null  $enumClass
+     * @param  list<string>  $tokens
+     * @return array<string, mixed>|null
+     */
+    private function narrowedEnumReferenceSchema(array $schema, ?string $enumClass, array $tokens): ?array
+    {
+        if ($enumClass === null || !enum_exists($enumClass) || ($schema['type'] ?? null) !== EnumDocumentation::type($enumClass)) {
+            return null;
+        }
+
+        unset($schema['type']);
+
+        $schema = ['$ref' => $this->enums->reference($enumClass), ...$schema];
+
+        return $this->presence->acceptsNull($tokens)
+            ? ['anyOf' => [$schema, ['type' => 'null']]]
+            : $schema;
+    }
+
+    /**
+     * Read the class of the first whole or narrowed enum rule, a narrowed one's
+     * token followed by the values it accepts.
+     *
+     * @param  list<string>  $tokens
+     * @param  bool  $narrowed
+     * @return string|null
+     */
+    private function enumClass(array $tokens, bool $narrowed): ?string
+    {
+        foreach ($tokens as $index => $token) {
+            $parts = explode(':', $token, 2);
+
+            if ($parts[0] === 'enum-class' && str_starts_with($tokens[$index + 1] ?? '', EnumValuesToken::NAME . ':') === $narrowed) {
+                return $parts[1] ?? null;
+            }
+        }
+
+        return null;
     }
 
     /**

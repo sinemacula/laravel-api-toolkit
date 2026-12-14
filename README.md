@@ -1919,8 +1919,10 @@ out. Any shorter path is left to another route exporting it under the same metho
 Every enum the document references, through a model cast, a resource field's `openapi()` declaration, a request field
 validated by `Rule::enum()` or `PureEnum`, a string-backed enum bound to a route parameter, or a `SchemaReference` in a
 `DefinesSchema`, becomes one named component listing its values under `enum`: the backing values of a backed enum, or
-the wire names of a pure enum's cases. Fields reference the component, except a field narrowed by `only()` or
-`except()`, which lists its accepted values inline (an empty list when it accepts none).
+the wire names of a pure enum's cases. Fields reference the component. A field narrowed by `only()` or `except()` keeps
+the reference beside an `enum` of the values it accepts (an empty list when it accepts none) and its other constraints.
+One whose own type rule contradicts the enum's, such as `string` on an int-backed enum, lists them inline as that type
+instead.
 
 The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
 `#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
@@ -2034,7 +2036,7 @@ registered resource to reference its component, or a class implementing `Defines
 referenced wherever it is named. Inside `schema()`, `SchemaReference::to(Status::class)` stands wherever a schema may
 and exports as a `$ref` to the component of the registered resource, `DefinesSchema` or enum it names, which the
 document then carries in every audience and version reaching it. A reference narrowed with `only()` or `except()` to
-some of the enum's cases lists them inline, as a narrowed request field does, and a reference to any other class fails
+some of the enum's cases keeps its `$ref` beside an `enum` of their values, and a reference to any other class fails
 the export. `collection: true` documents a collection of the shape: a length-aware page with its `Total-Count` header, a
 cursor page or an unpaginated list. A GET declaring a collection of one registered resource is documented as that
 resource's index instead, as for a nested index reading `withApiCriteria()->paginate()`: the query parameters, filters
