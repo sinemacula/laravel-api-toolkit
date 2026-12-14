@@ -507,7 +507,7 @@ final class FilterSchemaBuilderTest extends TestCase
             new QueryScopeDescriptor('upcoming'),
         ], models: [ManualUser::class]));
 
-        $arguments = $this->scopeBuilder()->build(SchemaCompiler::compile(ManualUserResource::class));
+        $arguments = $this->scopeBuilder()->build(SchemaCompiler::compile(ManualUserResource::class), ManualUserResource::class);
         $names     = ['type' => 'string', 'enum' => ['upcoming']];
 
         self::assertSame(['$and', '$or', '$scope'], array_keys($document['properties']));
@@ -539,7 +539,7 @@ final class FilterSchemaBuilderTest extends TestCase
             new QueryScopeDescriptor('upcoming', null, ['from' => true, 'until' => false]),
         ], models: [ManualUser::class]));
 
-        $arguments = $this->scopeBuilder()->build(SchemaCompiler::compile(ManualUserResource::class));
+        $arguments = $this->scopeBuilder()->build(SchemaCompiler::compile(ManualUserResource::class), ManualUserResource::class);
 
         /** @var array<string, mixed> $near */
         $near = $arguments['near']['parameters'];

@@ -133,6 +133,8 @@ final readonly class FilterSchemaBuilder
      *
      * @param  array<string, string>  $claimed
      * @return array<string, array<string, mixed>>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
     public function build(array &$claimed): array
     {
@@ -160,6 +162,8 @@ final readonly class FilterSchemaBuilder
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor  $surface
      * @param  int  $items
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
     private function buildDocument(QuerySurfaceDescriptor $surface, int $items): array
     {
@@ -355,10 +359,12 @@ final readonly class FilterSchemaBuilder
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor  $surface
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
     private function buildScopes(QuerySurfaceDescriptor $surface): array
     {
-        $described = $this->scopes->build(SchemaCompiler::compile($surface->resource));
+        $described = $this->scopes->build(SchemaCompiler::compile($surface->resource), $surface->resource);
         $arguments = [];
         $bare      = [];
 
