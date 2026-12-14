@@ -363,6 +363,8 @@ final class RuleSchemasTest extends TestCase
     {
         yield 'reference' => [['$ref' => '#/components/schemas/Status']];
         yield 'nullable reference' => [['anyOf' => [['$ref' => '#/components/schemas/Status'], ['type' => 'null']]]];
+        yield 'narrowed reference' => [['$ref' => '#/components/schemas/Status', 'enum' => ['active']]];
+        yield 'nullable narrowed reference' => [['anyOf' => [['$ref' => '#/components/schemas/Status', 'enum' => ['active']], ['type' => 'null']]]];
     }
 
     /**

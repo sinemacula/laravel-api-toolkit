@@ -511,6 +511,25 @@ final class OpenApiExamplesTest extends TestCase
     }
 
     /**
+     * Test that an author example a narrowed enum field refuses fails the
+     * export, though the enum lists it.
+     *
+     * @return void
+     */
+    public function testAuthorExampleOutsideANarrowedEnumFailsTheExport(): void
+    {
+        $this->router()->post('statuses', [PathExampleController::class, 'misstatus']);
+
+        $this->expectException(ExampleMismatchException::class);
+        $this->expectExceptionMessage(
+            'The schema example [0] for #/paths/~1statuses/post/requestBody/content/application~1json/schema/properties/status in the [public] audience'
+            . ' does not match its schema at the root: The data should match one item from enum',
+        );
+
+        $this->export();
+    }
+
+    /**
      * Test that a shape's declared examples replace its generated one, in
      * declaration order, exported as the files hold them.
      *
