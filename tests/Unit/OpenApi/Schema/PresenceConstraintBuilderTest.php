@@ -7,6 +7,8 @@ namespace Tests\Unit\OpenApi\Schema;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Schema\PresenceConstraintBuilder;
+use Tests\Fixtures\Enums\UserLevel;
+use Tests\Fixtures\Enums\UserStatus;
 use Tests\TestCase;
 
 /**
@@ -99,6 +101,43 @@ final class PresenceConstraintBuilderTest extends TestCase
 
         self::assertSame(['type' => ['object', 'array'], 'x-confirms' => 'tags'], $schema['properties']['tags_confirmation']);
         self::assertSame(['type' => ['object', 'array'], 'x-confirms' => 'meta'], $schema['properties']['meta_confirmation']);
+    }
+
+    /**
+     * Provide confirmed enum fields with the type their confirmation takes.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: list<string>, 2: string}>
+     */
+    public static function enumConfirmationProvider(): iterable
+    {
+        $level    = 'enum-class:' . UserLevel::class;
+        $narrowed = ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2]];
+
+        yield from [
+            'narrowed int-backed' => [$narrowed, ['integer', $level, 'enum-values:[2]'], 'integer'],
+            'nullable narrowed'   => [['anyOf' => [$narrowed, ['type' => 'null']]], ['nullable', 'integer', $level, 'enum-values:[2]'], 'integer'],
+            'whole int-backed'    => [['$ref' => '#/components/schemas/UserLevel'], [$level], 'integer'],
+            'whole string-backed' => [['$ref' => '#/components/schemas/UserStatus'], ['enum-class:' . UserStatus::class], 'string'],
+            'not an enum'         => [[], ['enum-class:Tests\Fixtures\Models\User'], 'string'],
+            'typed over its enum' => [['type' => 'string', 'enum' => ['2']], ['string', 'integer', $level, 'enum-values:[2]'], 'string'],
+        ];
+    }
+
+    /**
+     * Test that the confirmation of a field naming no type takes the type of
+     * the enum it references.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  list<string>  $tokens
+     * @param  string  $type
+     * @return void
+     */
+    #[DataProvider('enumConfirmationProvider')]
+    public function testConfirmationOfAnEnumFieldTakesTheEnumsType(array $field, array $tokens, string $type): void
+    {
+        $schema = $this->builder()->build(['type' => 'object', 'properties' => ['level' => $field]], '', ['level' => [...$tokens, 'confirmed']]);
+
+        self::assertSame(['type' => $type, 'x-confirms' => 'level'], $schema['properties']['level_confirmation']);
     }
 
     /**

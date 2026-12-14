@@ -12,8 +12,8 @@ use SineMacula\ApiToolkit\OpenApi\Attributes\ResponseSchema;
  *
  * Carries a body with author examples, one from a FormRequest giving an
  * example, one requiring a value no generated example satisfies, one whose
- * author example its schema refuses, and a response requiring an undocumented
- * field.
+ * author example its schema refuses, one whose author example a narrowed enum
+ * refuses, and a response requiring an undocumented field.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -51,6 +51,14 @@ final class PathExampleController
      */
     #[RequestSchema(MisexampledRequestInput::class)]
     public function misredeem(): void {}
+
+    /**
+     * Set a status whose author example its narrowed enum refuses.
+     *
+     * @return void
+     */
+    #[RequestSchema(MisexampledNarrowedEnumRequestInput::class)]
+    public function misstatus(): void {}
 
     /**
      * Respond with a shape requiring an undocumented field.

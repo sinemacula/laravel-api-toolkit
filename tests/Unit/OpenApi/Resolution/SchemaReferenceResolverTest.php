@@ -177,18 +177,18 @@ final class SchemaReferenceResolverTest extends TestCase
     }
 
     /**
-     * Test that an enum narrowed to some of its cases lists their values
-     * inline, registering nothing.
+     * Test that an enum narrowed to some of its cases references its registered
+     * component beside their values.
      *
      * @return void
      */
-    public function testNarrowedEnumListsItsAcceptedValuesInline(): void
+    public function testNarrowedEnumReferencesItsComponentBesideItsAcceptedValues(): void
     {
         self::assertSame(
             [
-                'status'    => ['type' => 'string', 'enum' => ['active', 'banned']],
-                'magnitude' => ['type' => 'integer', 'enum' => [0, -3]],
-                'platform'  => ['type' => 'string', 'enum' => ['mobile_app']],
+                'status'    => ['$ref' => self::PREFIX . 'UserStatus', 'enum' => ['active', 'banned']],
+                'magnitude' => ['$ref' => self::PREFIX . 'Magnitude', 'enum' => [0, -3]],
+                'platform'  => ['$ref' => self::PREFIX . 'Platform', 'enum' => ['mobile_app']],
             ],
             $this->resolver->resolve([
                 'status'    => SchemaReference::to(UserStatus::class)->except(UserStatus::INACTIVE),
@@ -196,12 +196,12 @@ final class SchemaReferenceResolverTest extends TestCase
                 'platform'  => SchemaReference::to(Platform::class)->only(Platform::MOBILE_APP),
             ], WidgetShape::class),
         );
-        self::assertSame([], $this->enums->classes());
+        self::assertSame([UserStatus::class, Magnitude::class, Platform::class], $this->enums->classes());
     }
 
     /**
      * Test that an enum narrowed to every case resolves to its registered
-     * component, and one narrowed to none lists no value.
+     * component, and one narrowed to none lists no value beside it.
      *
      * @return void
      */
@@ -212,8 +212,8 @@ final class SchemaReferenceResolverTest extends TestCase
             'none'  => SchemaReference::to(Platform::class)->except(Platform::cases()),
         ], WidgetShape::class);
 
-        self::assertSame(['every' => ['$ref' => self::PREFIX . 'UserStatus'], 'none' => ['type' => 'string', 'enum' => []]], $resolved);
-        self::assertSame([UserStatus::class], $this->enums->classes());
+        self::assertSame(['every' => ['$ref' => self::PREFIX . 'UserStatus'], 'none' => ['$ref' => self::PREFIX . 'Platform', 'enum' => []]], $resolved);
+        self::assertSame([UserStatus::class, Platform::class], $this->enums->classes());
     }
 
     /**
@@ -233,7 +233,7 @@ final class SchemaReferenceResolverTest extends TestCase
         $this->shapes->reset();
 
         self::assertSame(
-            ['none' => ['type' => 'string', 'enum' => []], 'every' => ['$ref' => self::PREFIX . 'SelfDescribingPlan']],
+            ['none' => ['$ref' => self::PREFIX . 'SelfDescribingPlan', 'enum' => []], 'every' => ['$ref' => self::PREFIX . 'SelfDescribingPlan']],
             $this->resolver->resolve([
                 'none'  => $plan->except(SelfDescribingPlan::FREE),
                 'every' => $plan->only(SelfDescribingPlan::FREE),

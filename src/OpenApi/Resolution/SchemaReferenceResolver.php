@@ -5,7 +5,6 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Resolution;
 
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException;
-use SineMacula\ApiToolkit\OpenApi\Schema\EnumDocumentation;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
 use SineMacula\ApiToolkit\Support\PureEnumName;
@@ -16,7 +15,7 @@ use SineMacula\ApiToolkit\Support\PureEnumName;
  *
  * A registered resource or a DefinesSchema resolves as it does for a declared
  * body, then an enum to its component. An enum reference narrowed to some of
- * its cases lists their values inline, registering nothing.
+ * its cases lists their values in an enum beside its $ref.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -97,8 +96,8 @@ final readonly class SchemaReferenceResolver
     }
 
     /**
-     * Resolve the schema of an enum narrowed to the given cases: its component
-     * when they are every case, else their values inline.
+     * Resolve the schema of an enum narrowed to the given cases: its component,
+     * beside their values unless they are every case.
      *
      * @param  class-string<\UnitEnum>  $enum
      * @param  list<\UnitEnum>  $cases
@@ -106,12 +105,14 @@ final readonly class SchemaReferenceResolver
      */
     private function narrowed(string $enum, array $cases): array
     {
+        $reference = ['$ref' => $this->enums->reference($enum)];
+
         if (count($cases) === count($enum::cases())) {
-            return ['$ref' => $this->enums->reference($enum)];
+            return $reference;
         }
 
         return [
-            'type' => EnumDocumentation::type($enum),
+            ...$reference,
             'enum' => array_map(static fn (\UnitEnum $case): int|string => $case instanceof \BackedEnum ? $case->value : PureEnumName::of($case), $cases),
         ];
     }

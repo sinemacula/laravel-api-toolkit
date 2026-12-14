@@ -60,9 +60,9 @@ final class RulesToSchemaTranslatorTest extends TestCase
                 'platform'              => ['anyOf' => [['$ref' => '#/components/schemas/Platform'], ['type' => 'null']]],
                 'visibility'            => ['type' => 'string', 'enum' => ['draft', 'published']],
                 'level'                 => ['type' => 'integer', 'enum' => [1, 2, 3]],
-                'rank'                  => ['type' => 'integer', 'enum' => [2, 3]],
-                'standing'              => ['type' => ['string', 'null'], 'enum' => ['active', 'banned', null]],
-                'retired'               => ['type' => 'string', 'enum' => []],
+                'rank'                  => ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2, 3]],
+                'standing'              => ['anyOf' => [['$ref' => '#/components/schemas/UserStatus', 'enum' => ['active', 'banned']], ['type' => 'null']]],
+                'retired'               => ['$ref' => '#/components/schemas/UserStatus', 'enum' => []],
                 'email'                 => ['type' => 'string', 'format' => 'email'],
                 'password'              => ['type' => 'string', 'minLength' => 8],
                 'password_confirmation' => ['type' => 'string', 'x-confirms' => 'password'],
@@ -72,7 +72,8 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
-     * Test that a narrowed pure enum field inlines its accepted names.
+     * Test that a narrowed pure enum field references its component beside the
+     * names it accepts.
      *
      * @return void
      */
@@ -80,7 +81,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     {
         $schema = $this->translator()->translate(['platform' => [(new PureEnum(Platform::class))->except(Platform::WEB)]], self::class);
 
-        self::assertSame(['type' => 'string', 'enum' => ['mobile_app', 'desktop']], $schema['properties']['platform']);
+        self::assertSame(['$ref' => '#/components/schemas/Platform', 'enum' => ['mobile_app', 'desktop']], $schema['properties']['platform']);
     }
 
     /**
@@ -101,7 +102,8 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
-     * Test that a narrowed Enum lists exactly the values it accepts.
+     * Test that a narrowed Enum references its component beside exactly the
+     * values it accepts.
      *
      * @param  \Illuminate\Validation\Rules\Enum  $rule
      * @param  class-string<\BackedEnum>  $enum
@@ -119,8 +121,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
 
         self::assertNotSame([], $accepted);
         self::assertIsArray($schema);
-        self::assertArrayNotHasKey('$ref', $schema);
-        self::assertSame($accepted, $schema['enum']);
+        self::assertSame(['$ref' => '#/components/schemas/' . class_basename($enum), 'enum' => $accepted], $schema);
     }
 
     /**
@@ -156,9 +157,43 @@ final class RulesToSchemaTranslatorTest extends TestCase
             self::assertFalse(Validator::make(['level' => $case->value], ['level' => [$rule]])->passes());
         }
 
-        self::assertSame(['type' => 'integer', 'enum' => []], $schema['level']);
-        self::assertSame(['type' => ['integer', 'null'], 'enum' => [null]], $schema['optional']);
-        self::assertSame(['type' => 'string', 'enum' => []], $schema['platform']);
+        self::assertSame(['$ref' => '#/components/schemas/UserLevel', 'enum' => []], $schema['level']);
+        self::assertSame(['anyOf' => [['$ref' => '#/components/schemas/UserLevel', 'enum' => []], ['type' => 'null']]], $schema['optional']);
+        self::assertSame(['$ref' => '#/components/schemas/Platform', 'enum' => []], $schema['platform']);
+    }
+
+    /**
+     * Test that a value condition on a nullable narrowed enum matches the
+     * values its reference lists.
+     *
+     * @return void
+     */
+    public function testValueConditionOnANullableNarrowedEnumMatchesItsListedValues(): void
+    {
+        $schema = $this->translator()->translate([
+            'rank'   => ['nullable', Rule::enum(UserLevel::class)->only([UserLevel::SILVER, UserLevel::GOLD])],
+            'reason' => ['required_if:rank,2', 'string'],
+        ], self::class);
+
+        self::assertSame(['properties' => ['rank' => ['const' => 2]], 'required' => ['rank']], $schema['if']);
+        self::assertSame(['required' => ['reason']], $schema['then']);
+    }
+
+    /**
+     * Test that the confirmation of a narrowed int-backed enum is an integer,
+     * unconstrained while the field is absent.
+     *
+     * @return void
+     */
+    public function testConfirmationOfANarrowedIntBackedEnumIsAnInteger(): void
+    {
+        $rules  = ['rank' => ['confirmed', Rule::enum(UserLevel::class)->only([UserLevel::SILVER, UserLevel::GOLD])]];
+        $schema = $this->translator()->translate($rules, self::class);
+
+        self::assertSame(['type' => 'integer', 'x-confirms' => 'rank'], $schema['properties']['rank_confirmation']);
+        self::assertTrue(Validator::make(['rank' => 2, 'rank_confirmation' => 2], $rules)->passes());
+        self::assertTrue(Validator::make(['rank_confirmation' => 99], $rules)->passes());
+        self::assertTrue($this->isAcceptedBySchema($schema, ['rank_confirmation' => 99]));
     }
 
     /**

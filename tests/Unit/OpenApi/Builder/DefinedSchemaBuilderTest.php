@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Builder;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Builder\DefinedSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
@@ -285,13 +286,26 @@ final class DefinedSchemaBuilderTest extends TestCase
     }
 
     /**
+     * Provide references to an enum shape that resolve as the enum.
+     *
+     * @return iterable<string, array{0: \SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference}>
+     */
+    public static function enumReferenceProvider(): iterable
+    {
+        yield 'every case' => [SchemaReference::to(SelfDescribingPlan::class)->only(SelfDescribingPlan::FREE)];
+        yield 'narrowed' => [SchemaReference::to(SelfDescribingPlan::class)->except(SelfDescribingPlan::FREE)];
+    }
+
+    /**
      * Test that an enum shape a later shape references as an enum fails loud.
      *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference  $reference
      * @return void
      */
-    public function testEnumShapeReferencedAsAnEnumByALaterShapeFailsLoud(): void
+    #[DataProvider('enumReferenceProvider')]
+    public function testEnumShapeReferencedAsAnEnumByALaterShapeFailsLoud(SchemaReference $reference): void
     {
-        ConfigurableShape::$schema = ['not' => SchemaReference::to(SelfDescribingPlan::class)->only(SelfDescribingPlan::FREE)];
+        ConfigurableShape::$schema = ['not' => $reference];
 
         $claimed = [];
 
@@ -303,25 +317,6 @@ final class DefinedSchemaBuilderTest extends TestCase
         ));
 
         $this->build([SelfDescribingPlan::class, ConfigurableShape::class], [], $claimed);
-    }
-
-    /**
-     * Test that an enum shape builds beside a reference narrowed to some of its
-     * cases.
-     *
-     * @return void
-     */
-    public function testEnumShapeBuildsBesideANarrowedReference(): void
-    {
-        ConfigurableShape::$schema = ['not' => SchemaReference::to(SelfDescribingPlan::class)->except(SelfDescribingPlan::FREE)];
-
-        $claimed = [];
-
-        self::assertSame([
-            'SelfDescribingPlan' => ['title' => 'SelfDescribingPlan', ...SelfDescribingPlan::schema()],
-            'ConfigurableShape'  => ['title' => 'ConfigurableShape', 'not' => ['type' => 'string', 'enum' => []]],
-        ], $this->build([SelfDescribingPlan::class, ConfigurableShape::class], [], $claimed));
-        self::assertSame([], $this->enums->classes());
     }
 
     /**

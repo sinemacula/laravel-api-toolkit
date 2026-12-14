@@ -99,7 +99,7 @@ final readonly class DependentRuleValues
     public function accepting(array $schema, string $rule): array
     {
         $admitted   = self::ACCEPTANCE_VALUES[$rule];
-        $candidates = is_array($schema['enum'] ?? null) ? $schema['enum'] : $admitted;
+        $candidates = $this->listed($schema) ?? $admitted;
         $types      = $this->types($schema);
 
         return array_values(array_filter($candidates, fn (mixed $value): bool => in_array($value, $admitted, true) && $this->isOfAny($value, $types)));
@@ -115,8 +115,10 @@ final readonly class DependentRuleValues
      */
     private function candidates(array $schema, array $values, bool $boolean): array
     {
-        if (is_array($schema['enum'] ?? null)) {
-            return $schema['enum'];
+        $listed = $this->listed($schema);
+
+        if ($listed !== null) {
+            return $listed;
         }
 
         $candidates = [];
@@ -134,6 +136,29 @@ final readonly class DependentRuleValues
         $types = $this->types($schema);
 
         return array_filter([...$candidates, ...($boolean ? self::BOOLEAN_VALUES : [true, false]), null], fn (mixed $candidate): bool => $this->isOfAny($candidate, $types));
+    }
+
+    /**
+     * Read the values a schema lists, a nullable wrapper's with null.
+     *
+     * @param  array<array-key, mixed>  $schema
+     * @return array<array-key, mixed>|null
+     */
+    private function listed(array $schema): ?array
+    {
+        if (is_array($schema['enum'] ?? null)) {
+            return $schema['enum'];
+        }
+
+        $alternatives = $schema['anyOf'] ?? null;
+
+        if (!is_array($alternatives) || array_slice($alternatives, 1) !== [['type' => 'null']]) {
+            return null;
+        }
+
+        $listing = $alternatives[0] ?? null;
+
+        return is_array($listing) && is_array($listing['enum'] ?? null) ? [...$listing['enum'], null] : null;
     }
 
     /**
