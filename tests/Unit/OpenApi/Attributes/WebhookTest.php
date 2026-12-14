@@ -31,14 +31,24 @@ final class WebhookTest extends TestCase
     private const string RESPONSES = 'a non-empty map keyed by statuses, ranges such as 2XX, or default';
 
     /**
-     * Test that the directive carries what it declares, and no responses of its
-     * own unless it declares them.
+     * Test that the directive carries what it declares, and no responses or
+     * descriptions of its own unless it declares them.
      *
      * @return void
      */
     public function testCarriesWhatItDeclares(): void
     {
-        $webhook = new Webhook('invoice.payment_failed', UserResource::class, 'A payment failed', 'paymentFailed', '2026-06-01', ['2XX' => 'Received.', 'default' => 'Retried.']);
+        $webhook = new Webhook(
+            'invoice.payment_failed',
+            UserResource::class,
+            'A payment failed',
+            'paymentFailed',
+            '2026-06-01',
+            ['2XX' => 'Received.', 'default' => 'Retried.'],
+            'Sent when a payment fails.',
+            'The invoice that failed.',
+        );
+        $undeclared = new Webhook('invoice.paid', UserResource::class);
 
         self::assertSame('invoice.payment_failed', $webhook->name);
         self::assertSame(UserResource::class, $webhook->payload);
@@ -46,7 +56,11 @@ final class WebhookTest extends TestCase
         self::assertSame('paymentFailed', $webhook->id);
         self::assertSame('2026-06-01', $webhook->since);
         self::assertSame(['2XX' => 'Received.', 'default' => 'Retried.'], $webhook->responses);
-        self::assertNull((new Webhook('invoice.paid', UserResource::class))->responses);
+        self::assertSame('Sent when a payment fails.', $webhook->bodyDescription);
+        self::assertSame('The invoice that failed.', $webhook->dataDescription);
+        self::assertNull($undeclared->responses);
+        self::assertNull($undeclared->bodyDescription);
+        self::assertNull($undeclared->dataDescription);
     }
 
     /**
@@ -143,13 +157,13 @@ final class WebhookTest extends TestCase
     }
 
     /**
-     * Test that an empty summary, id or version is refused.
+     * Test that an empty summary, id, version or description is refused.
      *
      * @return void
      */
-    public function testRefusesAnEmptySummaryIdOrVersion(): void
+    public function testRefusesAnEmptySummaryIdVersionOrDescription(): void
     {
-        foreach (['summary', 'id', 'since'] as $field) {
+        foreach (['summary', 'id', 'since', 'bodyDescription', 'dataDescription'] as $field) {
             try {
                 new Webhook('user.updated', UserResource::class, ...[$field => '']);
 

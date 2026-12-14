@@ -25,6 +25,8 @@ use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UndeclaredWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookPingedWebhook;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -39,6 +41,10 @@ use Tests\TestCase;
 #[CoversClass(DocumentedWebhookCollector::class)]
 final class DocumentedWebhookCollectorTest extends TestCase
 {
+    /** The message refusing a data description without an envelope */
+    private const string ENVELOPELESS_MESSAGE = 'The webhook [webhook.pinged] on [' . WebhookPingedWebhook::class . '] declares dataDescription, but'
+        . ' api-toolkit.openapi.webhooks.envelope configures no envelope.';
+
     /**
      * Test that each audience documents its webhooks in the configured order,
      * as their class-level directives and its posture decide.
@@ -192,6 +198,38 @@ final class DocumentedWebhookCollectorTest extends TestCase
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01'], ['date' => '2027-01-01']]);
 
         self::assertCount(1, $this->collect(['public'])['public']);
+    }
+
+    /**
+     * Test that a webhook describing its data property is refused without an
+     * envelope, and collected with one beside a webhook that describes none.
+     *
+     * @return void
+     */
+    public function testDataDescriptionNeedsAnEnvelope(): void
+    {
+        $this->assertRefused([WebhookPingedWebhook::class], self::ENVELOPELESS_MESSAGE);
+
+        Config::set('api-toolkit.openapi.webhooks.envelope', WebhookEnvelope::class);
+        Config::set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class, WebhookPingedWebhook::class]);
+
+        self::assertSame(['user.updated', 'webhook.pinged'], self::names($this->collect(['public'])['public']));
+    }
+
+    /**
+     * Test that a webhook describing its data property is refused without an
+     * envelope even when no audience is collected.
+     *
+     * @return void
+     */
+    public function testDataDescriptionNeedsAnEnvelopeInNoAudience(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.classes', [WebhookPingedWebhook::class]);
+
+        $this->expectException(WebhookDeclarationException::class);
+        $this->expectExceptionMessage(self::ENVELOPELESS_MESSAGE);
+
+        $this->collect([]);
     }
 
     /**

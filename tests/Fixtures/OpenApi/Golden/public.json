@@ -2680,6 +2680,7 @@
                                         "const": "article.published"
                                     },
                                     "data": {
+                                        "description": "The resource the event happened to.",
                                         "$ref": "#/components/schemas/TaggedArticle"
                                     }
                                 },
@@ -2699,6 +2700,69 @@
                                             "_type": "tagged_articles",
                                             "id": 1,
                                             "title": "Hello"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "2XX": {
+                        "description": "The receiver accepted the request."
+                    }
+                }
+            }
+        },
+        "webhook.pinged": {
+            "post": {
+                "tags": [
+                    "Webhooks"
+                ],
+                "operationId": "webhook.pinged",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Webhook-Signature"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "description": "Sent when a webhook is pinged.",
+                                "type": "object",
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "examples": [
+                                            "evt_1"
+                                        ]
+                                    },
+                                    "type": {
+                                        "description": "The event the request reports.",
+                                        "const": "webhook.pinged"
+                                    },
+                                    "data": {
+                                        "description": "A reference to the pinged webhook.",
+                                        "$ref": "#/components/schemas/SignedInShape"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "type",
+                                    "data"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "examples": {
+                                "default": {
+                                    "value": {
+                                        "id": "evt_1",
+                                        "type": "webhook.pinged",
+                                        "data": {
+                                            "status": "signed_in",
+                                            "token": "string"
                                         }
                                     }
                                 }
@@ -3397,6 +3461,22 @@
                     }
                 },
                 "additionalProperties": false
+            },
+            "SignedInShape": {
+                "title": "SignedInShape",
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "const": "signed_in"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status",
+                    "token"
+                ]
             },
             "Tag": {
                 "type": "object",
@@ -4547,6 +4627,9 @@
         },
         {
             "name": "User"
+        },
+        {
+            "name": "Webhooks"
         }
     ],
     "x-tagGroups": [
@@ -4562,7 +4645,8 @@
             "name": "Other",
             "tags": [
                 "Organization",
-                "User"
+                "User",
+                "Webhooks"
             ]
         }
     ],
