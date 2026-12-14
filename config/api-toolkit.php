@@ -249,8 +249,8 @@ return [
 
         'default_tag_group' => 'Other',
 
-        // List the error codes the operations document, and those a request
-        // can get before reaching one, as the top-level x-error-codes
+        // List the error codes the operations document, and those a request can
+        // get before reaching one, as the top-level x-error-codes
         'error_codes' => false,
 
         // The tag group of each error-code enum's codes in x-error-codes, e.g.
@@ -261,8 +261,8 @@ return [
 
         // On a versioned export, add the version's lifecycle as
         // info.x-api-version-deprecated-at and info.x-api-version-sunset-at,
-        // and list every published version as x-api-versions. Versioning
-        // itself is unaffected
+        // and list every published version as x-api-versions. Versioning itself
+        // is unaffected
         'api_versions' => false,
 
         // Specification extensions added to a tag's object in the tags list,

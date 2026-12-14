@@ -262,12 +262,7 @@ final readonly class OpenApiAssembler
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
-        unset($document['x-error-codes']);
-
-        if (OpenApiExtensionSettings::shouldExportErrorCodes()) {
-            $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
-        }
-
+        $document          = $this->withErrorCodes($document);
         $document['paths'] = self::orderPaths($document['paths']);
 
         $this->exampleFiles->assert($routes);
@@ -570,6 +565,26 @@ final readonly class OpenApiAssembler
         }
 
         return array_values(array_filter($used, is_string(...)));
+    }
+
+    /**
+     * Replace the document's error codes with those its operations document and
+     * a request can get before reaching one, while they are exported.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
+     */
+    private function withErrorCodes(array $document): array
+    {
+        unset($document['x-error-codes']);
+
+        if (OpenApiExtensionSettings::shouldExportErrorCodes()) {
+            $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
+        }
+
+        return $document;
     }
 
     /**
