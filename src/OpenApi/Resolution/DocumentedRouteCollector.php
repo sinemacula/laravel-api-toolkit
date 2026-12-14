@@ -180,7 +180,7 @@ final readonly class DocumentedRouteCollector
     private function documentRoute(Route $route, ?string $controllerClass, string $action, array $verbs, bool $idsEnabled): array
     {
         $resource  = $this->resourceFor($controllerClass, $action);
-        $listed    = $this->listedFor($controllerClass, $action, $resource);
+        $declared  = $this->declaredFor($controllerClass, $action, $resource);
         $operation = $this->attributeOf($controllerClass, $action, Operation::class);
         $tag       = $this->tags->resolve($controllerClass, $action, $route, $resource['schema'] ?? null);
         $forms     = (new RoutePathFormResolver)->resolve($route);
@@ -203,7 +203,7 @@ final readonly class DocumentedRouteCollector
             $operation?->id !== null,
             $forms[$shared ? 0 : $index]->path,
             $ids[$shared ? 0 : $index][$verbs[0]] ?? null,
-            $listed,
+            $declared,
         ), $forms, $ids, array_keys($forms));
     }
 
@@ -229,33 +229,38 @@ final readonly class DocumentedRouteCollector
     }
 
     /**
-     * Resolve the registered resource the action declares it lists through the
-     * query, read over the action's own model when it serves the same resource,
-     * else over the one model the map pairs with it.
+     * Resolve the registered resource the action declares it answers with
+     * through the query, read over the action's own model when it serves the
+     * same resource, else over the one model the map pairs with it.
      *
      * @param  class-string|null  $controllerClass
      * @param  string  $action
      * @param  array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}|null  $resource
-     * @return array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string}|null
+     * @return array{model: class-string<\Illuminate\Database\Eloquent\Model>, resource: class-string, schema: string, collection: bool}|null
      */
-    private function listedFor(?string $controllerClass, string $action, ?array $resource): ?array
+    private function declaredFor(?string $controllerClass, string $action, ?array $resource): ?array
     {
         $directive = $this->attributeOf($controllerClass, $action, ResponseSchema::class);
-        $classes   = $directive !== null && $directive->collection && $directive->queryable ? array_unique($directive->schemas) : [];
-        $class     = count($classes) === 1 ? reset($classes) : null;
+
+        if ($directive === null || !$directive->queryable) {
+            return null;
+        }
+
+        $classes = array_unique($directive->schemas);
+        $class   = count($classes) === 1 ? reset($classes) : null;
 
         if ($class === null || !is_subclass_of($class, JsonResource::class)) {
             return null;
         }
 
-        if ($resource !== null && $resource['resource'] === $class) {
-            return $resource;
-        }
-
         /** @var list<class-string<\Illuminate\Database\Eloquent\Model>> $models */
-        $models = array_keys($this->catalogue->getResourceMap(), $class, true);
+        $models = $resource !== null && $resource['resource'] === $class
+            ? [$resource['model']]
+            : array_keys($this->catalogue->getResourceMap(), $class, true);
 
-        return count($models) === 1 ? ['model' => $models[0], 'resource' => $class, 'schema' => SchemaComponentName::fromResource($class)] : null;
+        return count($models) === 1
+            ? ['model' => $models[0], 'resource' => $class, 'schema' => SchemaComponentName::fromResource($class), 'collection' => $directive->collection]
+            : null;
     }
 
     /**

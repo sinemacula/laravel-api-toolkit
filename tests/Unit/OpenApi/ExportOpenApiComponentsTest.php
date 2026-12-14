@@ -275,8 +275,8 @@ final class ExportOpenApiComponentsTest extends TestCase
             $result->parameterCount,
         );
         self::assertIsArray($result->document['components']['examples']);
-        self::assertSame(['Error10001', 'Error10103'], array_keys($result->document['components']['examples']));
-        self::assertSame(2, $result->errorExampleCount);
+        self::assertSame(['Error10001', 'Error10103', 'Error10106'], array_keys($result->document['components']['examples']));
+        self::assertSame(3, $result->errorExampleCount);
     }
 
     /**

@@ -64,6 +64,7 @@ use Tests\Fixtures\Models\Article;
 use Tests\Fixtures\Models\Comment;
 use Tests\Fixtures\Models\Document;
 use Tests\Fixtures\Models\Organization;
+use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\ArticleRequestInput;
 use Tests\Fixtures\OpenApi\OrganizationUserController;
@@ -93,11 +94,13 @@ use Tests\Fixtures\OpenApi\PathStatusConflictController;
 use Tests\Fixtures\OpenApi\PathStatusUserController;
 use Tests\Fixtures\OpenApi\PathUnmappedController;
 use Tests\Fixtures\OpenApi\PathUnqueriedUserController;
+use Tests\Fixtures\OpenApi\PostCommentController;
 use Tests\Fixtures\Resources\ArticleResource;
 use Tests\Fixtures\Resources\CappedPageUserResource;
 use Tests\Fixtures\Resources\CommentResource;
 use Tests\Fixtures\Resources\DocumentResource;
 use Tests\Fixtures\Resources\OrganizationResource;
+use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -1383,11 +1386,12 @@ final class PathBuilderTest extends TestCase
     }
 
     /**
-     * Test that declaring another shape or resource drops query parameters.
+     * Test that a resource action declaring another body documents it, and the
+     * shaping parameters of a single registered resource.
      *
      * @return void
      */
-    public function testResourceActionsDeclaringAnotherResourceOrShapeDocumentIt(): void
+    public function testResourceActionsDeclaringAnotherBodyDocumentItAndItsQuery(): void
     {
         $this->router()->post('users', [PathDeclaredResourceUserController::class, 'store']);
         $this->router()->put('users/{user}', [PathDeclaredResourceUserController::class, 'update']);
@@ -1409,11 +1413,99 @@ final class PathBuilderTest extends TestCase
             'headers'     => $envelope->collectionHeaders(),
             'content'     => ['application/json' => ['schema' => $envelope->anyCollectionEnvelopeFor(['$ref' => '#/components/schemas/User'])]],
         ], $store['responses'][201]);
-        self::assertSame([], $this->referencedParameterNames($update));
+        self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($update));
         self::assertSame([
             'description' => 'The request succeeded.',
             'content'     => ['application/json' => ['schema' => $envelope->singleEnvelope('#/components/schemas/Article')]],
         ], $update['responses'][200]);
+    }
+
+    /**
+     * Test that a nested show, store and update authorizing their parent take
+     * the shaping parameters of the resource they declare, under the parent's
+     * tag, the show the trashed parameter of its soft-deleting model too.
+     *
+     * @return void
+     */
+    public function testNestedActionsTakeTheShapingParametersOfTheResourceTheyDeclare(): void
+    {
+        $this->resourceMap[Post::class]    = PostResource::class;
+        $this->resourceMap[Comment::class] = CommentResource::class;
+
+        $this->router()->get('posts/{post}/comments/{comment}', [PostCommentController::class, 'show']);
+        $this->router()->post('posts/{post}/comments', [PostCommentController::class, 'store']);
+        $this->router()->put('posts/{post}/comments/{comment}', [PostCommentController::class, 'update']);
+
+        $paths    = $this->build();
+        $show     = $this->operationOf($paths, '/posts/{post}/comments/{comment}', 'get');
+        $envelope = ['application/json' => ['schema' => (new EnvelopeBuilder)->singleEnvelope('#/components/schemas/Comment')]];
+
+        self::assertSame(['Post'], $show['tags']);
+        self::assertSame(['Fields', 'Aggregates', 'Trashed'], $this->referencedParameterNames($show));
+        self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($paths['/posts/{post}/comments']['post']));
+        self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($paths['/posts/{post}/comments/{comment}']['put']));
+        self::assertSame(['Error10106'], $this->examplesOf($paths, '/posts/{post}/comments/{comment}', 'get', 422));
+        self::assertSame($envelope, $this->responseOf($paths, '/posts/{post}/comments/{comment}', 'get', 200)['content']);
+        self::assertSame($envelope, $this->responseOf($paths, '/posts/{post}/comments', 'post', 201)['content']);
+    }
+
+    /**
+     * Test that an action outside the resource contract declaring a single
+     * registered resource takes its shaping parameters, never its trashed one.
+     *
+     * @return void
+     */
+    public function testNonRestActionDeclaringASingleResourceTakesItsShapingParameters(): void
+    {
+        $this->resourceMap[Post::class]    = PostResource::class;
+        $this->resourceMap[Comment::class] = CommentResource::class;
+
+        $this->router()->post('posts/{post}/comments/{comment}/publish', [PostCommentController::class, 'publish']);
+
+        $paths = $this->build();
+
+        self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($paths['/posts/{post}/comments/{comment}/publish']['post']));
+        self::assertSame(['Error10106'], $this->examplesOf($paths, '/posts/{post}/comments/{comment}/publish', 'post', 422));
+    }
+
+    /**
+     * Test that every verb of a route declaring a single registered resource
+     * takes its shaping parameters.
+     *
+     * @return void
+     */
+    public function testEveryVerbOfASingleDeclaredResourceTakesItsShapingParameters(): void
+    {
+        $this->router()->match(['GET', 'POST'], 'single', [PathResponseSchemaController::class, 'single']);
+
+        $paths = $this->build();
+
+        foreach (['get', 'post'] as $verb) {
+            self::assertSame(['Fields', 'Aggregates'], $this->referencedParameterNames($paths['/single'][$verb]), $verb);
+            self::assertSame(['Error10106'], $this->examplesOf($paths, '/single', $verb, 422), $verb);
+        }
+    }
+
+    /**
+     * Test that a declared body that is not one registered resource takes no
+     * query parameter and documents no query failure.
+     *
+     * @return void
+     */
+    public function testDeclaredBodyThatIsNoSingleRegisteredResourceTakesNoQueryParameter(): void
+    {
+        $actions = ['unregistered', 'plain', 'widget', 'mixed', 'resources'];
+
+        foreach ($actions as $action) {
+            $this->router()->get($action, [PathResponseSchemaController::class, $action]);
+        }
+
+        $paths = $this->build();
+
+        foreach ($actions as $action) {
+            self::assertArrayNotHasKey('parameters', $this->operationOf($paths, '/' . $action, 'get'), $action);
+            self::assertNotContains(422, $this->statusesOf($paths, '/' . $action, 'get'), $action);
+        }
     }
 
     /**
