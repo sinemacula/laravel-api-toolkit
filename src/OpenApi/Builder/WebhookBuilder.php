@@ -20,8 +20,10 @@ use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
  *
  * Each body is the webhook's payload, or the configured envelope with its
  * `data` property replaced by the payload and its event property pinned to the
- * webhook's name. A webhook describes a request the receiver gets, so it lists
- * only its own or the configured responses, and no security or servers.
+ * webhook's name. The envelope's `title` and `description` of `data` are kept,
+ * and the webhook's own descriptions of its body and `data` win. A webhook
+ * describes a request the receiver gets, so it lists only its own or the
+ * configured responses, and no security or servers.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -36,6 +38,9 @@ final readonly class WebhookBuilder
 
     /** The envelope property the payload fills */
     private const string DATA_PROPERTY = 'data';
+
+    /** The keywords of the envelope's data placeholder a filled body keeps */
+    private const array DATA_DOCUMENTATION = ['title' => true, 'description' => true];
 
     /** The top-level keywords an envelope must not declare, since no filled body could honour them */
     private const array CLOSED_KEYWORDS = ['allOf', 'anyOf', 'oneOf', 'not', 'if', '$ref', 'examples', 'example'];
@@ -214,14 +219,19 @@ final readonly class WebhookBuilder
             : $this->classes->schemaFor($classes) ?? throw new WebhookDeclarationException(sprintf(self::UNDESCRIBED_MESSAGE, $webhook->webhook->name, $webhook->class));
 
         if ($envelope === null) {
-            return $payload;
+            return self::described($payload, $webhook->webhook->bodyDescription);
         }
 
         /** @var array<string, array<string, mixed>> $properties */
         $properties = $envelope['properties'];
         $event      = OpenApiWebhookSettings::eventProperty();
+        $data       = $properties[self::DATA_PROPERTY];
 
-        $properties[self::DATA_PROPERTY] = $payload;
+        if ($webhook->webhook->dataDescription !== null) {
+            $data['description'] = $webhook->webhook->dataDescription;
+        }
+
+        $properties[self::DATA_PROPERTY] = $data + $payload;
 
         if ($event !== null) {
             $properties[$event] += ['const' => $webhook->webhook->name];
@@ -229,13 +239,27 @@ final readonly class WebhookBuilder
 
         $envelope['properties'] = $properties;
 
-        return $envelope;
+        return self::described($envelope, $webhook->webhook->bodyDescription);
+    }
+
+    /**
+     * Lead the schema with the description, replacing its own, or return it
+     * unchanged without one.
+     *
+     * @param  array<array-key, mixed>  $schema
+     * @param  string|null  $description
+     * @return array<array-key, mixed>
+     */
+    private static function described(array $schema, ?string $description): array
+    {
+        return $description === null ? $schema : ['description' => $description] + $schema;
     }
 
     /**
      * Read the configured envelope's schema with the properties each body fills
-     * cleared and its references resolved, or null when none is configured,
-     * failing when it breaks the contract a filled body relies on.
+     * cleared to the documentation it keeps and its references resolved, or
+     * null when none is configured, failing when it breaks the contract a
+     * filled body relies on.
      *
      * @return array<string, mixed>|null
      *
@@ -265,7 +289,7 @@ final readonly class WebhookBuilder
         $properties = $schema['properties'];
         $event      = OpenApiWebhookSettings::eventProperty();
 
-        $properties[self::DATA_PROPERTY] = [];
+        $properties[self::DATA_PROPERTY] = is_array($properties[self::DATA_PROPERTY]) ? array_intersect_key($properties[self::DATA_PROPERTY], self::DATA_DOCUMENTATION) : [];
 
         if ($event !== null) {
             $properties[$event] = is_array($properties[$event]) ? array_intersect_key($properties[$event], ['description' => true]) : [];

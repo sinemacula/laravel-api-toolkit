@@ -32,6 +32,7 @@ use Tests\Fixtures\OpenApi\Webhooks\UserCreatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserVerifiedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookPingedWebhook;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
@@ -51,6 +52,18 @@ final class WebhookBuilderTest extends TestCase
 
     /** The response every webhook lists by default */
     private const array ACCEPTED = ['2XX' => ['description' => 'The receiver accepted the request.']];
+
+    /** An inline payload documenting itself */
+    private const array INVOICE = ['type' => 'object', 'title' => 'Invoice', 'description' => 'An invoice.', 'properties' => ['id' => ['type' => 'string']]];
+
+    /** The union the session webhook's payload exports */
+    private const array SESSION_UNION = [
+        'oneOf'         => [['$ref' => '#/components/schemas/SignedInShape'], ['$ref' => '#/components/schemas/MfaChallenge']],
+        'discriminator' => ['propertyName' => 'status', 'mapping' => [
+            'signed_in'    => '#/components/schemas/SignedInShape',
+            'mfa_required' => '#/components/schemas/MfaChallenge',
+        ]],
+    ];
 
     /**
      * Clear the schema a test gave the configurable envelope.
@@ -109,14 +122,8 @@ final class WebhookBuilderTest extends TestCase
             ]],
             'session.started' => ['post' => [
                 'tags'        => ['Sessions'],
-                'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
-                    'oneOf'         => [['$ref' => '#/components/schemas/SignedInShape'], ['$ref' => '#/components/schemas/MfaChallenge']],
-                    'discriminator' => ['propertyName' => 'status', 'mapping' => [
-                        'signed_in'    => '#/components/schemas/SignedInShape',
-                        'mfa_required' => '#/components/schemas/MfaChallenge',
-                    ]],
-                ]]]],
-                'responses' => self::ACCEPTED,
+                'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => self::SESSION_UNION]]],
+                'responses'   => self::ACCEPTED,
             ]],
             'invoice.payment_failed' => ['post' => [
                 'tags'        => ['Webhooks'],
@@ -233,7 +240,7 @@ final class WebhookBuilderTest extends TestCase
             'properties' => [
                 'id'   => ['type' => 'string', 'examples' => ['evt_1']],
                 'type' => ['description' => 'The event the request reports.', 'const' => 'user.updated'],
-                'data' => ['$ref' => '#/components/schemas/User'],
+                'data' => ['description' => 'The resource the event happened to.', '$ref' => '#/components/schemas/User'],
             ],
             'required'             => ['id', 'type', 'data'],
             'additionalProperties' => false,
@@ -256,7 +263,122 @@ final class WebhookBuilderTest extends TestCase
         $schema = $this->builder()->build([self::webhook(UserUpdatedWebhook::class)], [], 'public')['user.updated']['post']['requestBody']['content']['application/json']['schema'];
 
         self::assertSame(['type' => 'string', 'description' => 'The event the request reports.'], $schema['properties']['type']);
-        self::assertSame(['$ref' => '#/components/schemas/User'], $schema['properties']['data']);
+        self::assertSame(['description' => 'The resource the event happened to.', '$ref' => '#/components/schemas/User'], $schema['properties']['data']);
+    }
+
+    /**
+     * Test that the envelope's title and description of data sit beside a class
+     * payload's reference, and nothing else of its placeholder is kept.
+     *
+     * @return void
+     */
+    public function testEnvelopeDataDocumentationSitsBesideAReference(): void
+    {
+        self::useEnvelope(['title' => 'Subject', 'description' => 'What it happened to.', 'type' => 'object', 'examples' => [[]]]);
+
+        self::assertSame(
+            ['title' => 'Subject', 'description' => 'What it happened to.', '$ref' => '#/components/schemas/User'],
+            $this->schema(self::webhook(UserUpdatedWebhook::class))['properties']['data'],
+        );
+    }
+
+    /**
+     * Test that the envelope's title and description of data override an inline
+     * payload's own, which keeps the rest of its schema, and lead a union
+     * payload.
+     *
+     * @return void
+     */
+    public function testEnvelopeDataDocumentationOverridesAnInlinePayloadsOwn(): void
+    {
+        self::useEnvelope(['title' => 'Subject', 'description' => 'What it happened to.']);
+
+        self::assertSame(
+            ['title' => 'Subject', 'description' => 'What it happened to.', 'type' => 'object', 'properties' => ['id' => ['type' => 'string']]],
+            $this->schema(self::inline(self::INVOICE))['properties']['data'],
+        );
+        self::assertSame(
+            ['title' => 'Subject', 'description' => 'What it happened to.', ...self::SESSION_UNION],
+            $this->schema(self::webhook(SessionStartedWebhook::class))['properties']['data'],
+        );
+    }
+
+    /**
+     * Test that an inline payload keeps its own title and description when the
+     * envelope gives data none.
+     *
+     * @return void
+     */
+    public function testPayloadKeepsItsOwnDocumentationWhenTheEnvelopeGivesNone(): void
+    {
+        self::useEnvelope([]);
+
+        self::assertSame(self::INVOICE, $this->schema(self::inline(self::INVOICE))['properties']['data']);
+    }
+
+    /**
+     * Test that a webhook's data description replaces the envelope's and the
+     * payload's in place, keeping the envelope's title.
+     *
+     * @return void
+     */
+    public function testDataDescriptionTakesPrecedenceOverTheEnvelopes(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.envelope', WebhookEnvelope::class);
+
+        self::assertSame(
+            ['description' => 'A reference to the pinged webhook.', '$ref' => '#/components/schemas/SignedInShape'],
+            $this->schema(self::webhook(WebhookPingedWebhook::class))['properties']['data'],
+        );
+
+        self::useEnvelope(['title' => 'Subject', 'description' => 'What it happened to.']);
+
+        self::assertSame(
+            ['title' => 'Subject', 'description' => 'A reference to the pinged webhook.', '$ref' => '#/components/schemas/SignedInShape'],
+            $this->schema(self::webhook(WebhookPingedWebhook::class))['properties']['data'],
+        );
+
+        self::useEnvelope([]);
+
+        self::assertSame(
+            ['description' => 'The failed invoice.', 'type' => 'object', 'title' => 'Invoice', 'properties' => ['id' => ['type' => 'string']]],
+            $this->schema(self::inline(self::INVOICE, dataDescription: 'The failed invoice.'))['properties']['data'],
+        );
+    }
+
+    /**
+     * Test that a webhook's body description leads the enveloped body,
+     * replacing the envelope's own and leaving the rest of it unchanged.
+     *
+     * @return void
+     */
+    public function testBodyDescriptionDescribesTheEnvelopedBody(): void
+    {
+        self::useEnvelope([], ['description' => 'An event.']);
+
+        self::assertSame([
+            'description' => 'Sent when a webhook is pinged.',
+            'type'        => 'object',
+            'properties'  => ['data' => ['description' => 'A reference to the pinged webhook.', '$ref' => '#/components/schemas/SignedInShape']],
+            'required'    => ['data'],
+        ], $this->schema(self::webhook(WebhookPingedWebhook::class)));
+    }
+
+    /**
+     * Test that without an envelope a webhook's body description sits beside a
+     * class payload's reference and replaces an inline payload's own.
+     *
+     * @return void
+     */
+    public function testBodyDescriptionDescribesThePayloadWithoutAnEnvelope(): void
+    {
+        $pinged = new DocumentedWebhook(WebhookPingedWebhook::class, new Webhook('webhook.pinged', SignedInShape::class, bodyDescription: 'Sent when pinged.'), 'Webhooks', null);
+
+        self::assertSame(['description' => 'Sent when pinged.', '$ref' => '#/components/schemas/SignedInShape'], $this->schema($pinged));
+        self::assertSame(
+            ['description' => 'Sent when an invoice fails.', 'type' => 'object', 'title' => 'Invoice', 'properties' => ['id' => ['type' => 'string']]],
+            $this->schema(self::inline(self::INVOICE, bodyDescription: 'Sent when an invoice fails.')),
+        );
     }
 
     /**
@@ -473,6 +595,53 @@ final class WebhookBuilderTest extends TestCase
         $webhook = (new \ReflectionClass($class))->getAttributes(Webhook::class)[0]->newInstance();
 
         return new DocumentedWebhook($class, $webhook, $tag, $operationId);
+    }
+
+    /**
+     * Document a webhook carrying the inline payload.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  string|null  $bodyDescription
+     * @param  string|null  $dataDescription
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook
+     */
+    private static function inline(array $payload, ?string $bodyDescription = null, ?string $dataDescription = null): DocumentedWebhook
+    {
+        return new DocumentedWebhook(
+            PaymentFailedWebhook::class,
+            new Webhook('invoice.payment_failed', $payload, bodyDescription: $bodyDescription, dataDescription: $dataDescription),
+            'Webhooks',
+            null,
+        );
+    }
+
+    /**
+     * Configure an envelope whose data placeholder is the given schema.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $keywords
+     * @return void
+     */
+    private static function useEnvelope(array $data, array $keywords = []): void
+    {
+        ConfigurableEnvelope::$schema = [...$keywords, 'type' => 'object', 'properties' => ['data' => $data], 'required' => ['data']];
+
+        Config::set('api-toolkit.openapi.webhooks.envelope', ConfigurableEnvelope::class);
+    }
+
+    /**
+     * Build the body schema of the webhook.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook  $webhook
+     * @return array<array-key, mixed>
+     */
+    private function schema(DocumentedWebhook $webhook): array
+    {
+        $schema = $this->builder()->build([$webhook], [], 'public')[$webhook->webhook->name]['post']['requestBody']['content']['application/json']['schema'];
+
+        self::assertIsArray($schema);
+
+        return $schema;
     }
 
     /**

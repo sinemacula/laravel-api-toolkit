@@ -27,7 +27,7 @@ final class WebhookEnvelope implements DefinesSchema
             'properties' => [
                 'id'   => ['type' => 'string', 'examples' => ['evt_1']],
                 'type' => ['type' => 'string', 'description' => 'The event the request reports.'],
-                'data' => ['description' => 'Replaced by the payload.'],
+                'data' => ['description' => 'The resource the event happened to.'],
             ],
             'required'             => ['id', 'type', 'data'],
             'additionalProperties' => false,
