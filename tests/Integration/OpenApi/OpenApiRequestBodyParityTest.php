@@ -88,6 +88,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         Route::post('sign-in', [ParityRequestBodyController::class, 'signIn']);
         Route::post('subscribe', [ParityRequestBodyController::class, 'subscribe']);
         Route::post('narrowed', [ParityRequestBodyController::class, 'narrowed']);
+        Route::post('retyped', [ParityRequestBodyController::class, 'retyped']);
         Route::post('defaults', [ParityRequestBodyController::class, 'defaults']);
         Route::post('endpoints', [ParityRequestBodyController::class, 'endpoint']);
         Route::put('users/{user}', [ParityProfileController::class, 'update']);
@@ -172,6 +173,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         yield 'conditional presence rule objects' => ['POST', '/subscribe', ['newsletter' => true, 'country' => 'GB', 'name' => null]];
         yield 'rule object describing its schema' => ['POST', '/endpoints', ['endpoint' => 'http://example.com']];
         yield 'narrowed enum' => ['POST', '/narrowed', ['status' => 'banned']];
+        yield 'retyped enum' => ['POST', '/retyped', ['level' => 2]];
         yield 'form request preparing its input against the route' => ['PUT', '/users/{user}', []];
         yield 'resource store payload' => ['POST', '/articles', []];
         yield 'resource replace payload' => ['PUT', '/articles/{article}', ['status' => 'archived']];
@@ -195,6 +197,47 @@ final class OpenApiRequestBodyParityTest extends TestCase
         $response = $this->actingAs($this->author)->json($method, $this->uriOf($path), $body);
 
         $this->assertRefusedAsDocumented($method, $path, $response);
+    }
+
+    /**
+     * Provide bodies of enum fields whose type rules accept only some of the
+     * enum's values, with whether both the schema and the route accept each.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: bool}>
+     */
+    public static function retypedEnumBodyProvider(): iterable
+    {
+        yield 'string form' => [['level' => '2'], true];
+        yield 'boolean zero' => [['level' => '2', 'flag' => 0], true];
+        yield 'boolean one' => [['level' => '2', 'flag' => 1], true];
+        yield 'null pure enum' => [['level' => '2', 'platform' => null], true];
+        yield 'integer form' => [['level' => 2], false];
+        yield 'no such value' => [['level' => '9'], false];
+        yield 'non-boolean value' => [['level' => '2', 'flag' => -3], false];
+        yield 'pure enum name' => [['level' => '2', 'platform' => 'desktop'], false];
+        yield 'integer pure enum' => [['level' => '2', 'platform' => 1], false];
+    }
+
+    /**
+     * Test that the schema and the route reach the same verdict on each body of
+     * enum fields whose type rules accept only some of the enum's values.
+     *
+     * @param  array<string, mixed>  $body
+     * @param  bool  $accepted
+     * @return void
+     */
+    #[DataProvider('retypedEnumBodyProvider')]
+    public function testRetypedEnumBodiesMeetTheRoute(array $body, bool $accepted): void
+    {
+        if ($accepted) {
+            $this->assertAcceptedAsDocumented('POST', '/retyped', 'retyped enum', $body);
+
+            return;
+        }
+
+        self::assertFalse($this->validateBody('POST', '/retyped', $body)->isValid(), 'The documented schema must refuse the body.');
+
+        $this->assertRefusedAsDocumented('POST', '/retyped', $this->actingAs($this->author)->json('POST', '/retyped', $body));
     }
 
     /**

@@ -268,8 +268,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Expand an Enum rule into an `enum-class:` token, with its type and
-     * accepted values when narrowed.
+     * Expand an Enum rule into an `enum-class:` token, followed by its accepted
+     * values when narrowed.
      *
      * @param  \Illuminate\Validation\Rules\Enum  $rule
      * @return list<string>
@@ -301,8 +301,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Expand a backed Enum rule narrowed by only() or except() into its type,
-     * its class and the values it accepts.
+     * Expand a backed Enum rule narrowed by only() or except() into its class
+     * and the values it accepts.
      *
      * @param  \Illuminate\Validation\Rules\Enum  $rule
      * @param  class-string<\UnitEnum>  $type
@@ -318,7 +318,7 @@ final readonly class RuleNormaliser
 
         $values = array_map(static fn (\BackedEnum $case): int|string => $case->value, $accepted);
 
-        return [$this->backingTypeToken($type), self::ENUM_CLASS_TOKEN . $type, (new EnumValuesToken)->token($values)];
+        return [self::ENUM_CLASS_TOKEN . $type, (new EnumValuesToken)->token($values)];
     }
 
     /**
@@ -346,19 +346,8 @@ final readonly class RuleNormaliser
     }
 
     /**
-     * Resolve the type token for a backed enum's values.
-     *
-     * @param  class-string<\BackedEnum>  $type
-     * @return string
-     */
-    private function backingTypeToken(string $type): string
-    {
-        return (string) (new \ReflectionEnum($type))->getBackingType() === 'int' ? 'integer' : 'string';
-    }
-
-    /**
-     * Expand a PureEnum rule into an `enum-class:` token, with a string type
-     * and its accepted names when narrowed.
+     * Expand a PureEnum rule into an `enum-class:` token, followed by its
+     * accepted names when narrowed.
      *
      * @param  \SineMacula\ApiToolkit\Validation\Rules\PureEnum  $rule
      * @return list<string>
@@ -369,7 +358,7 @@ final readonly class RuleNormaliser
 
         return count($names) === count($rule->enum::cases())
             ? [self::ENUM_CLASS_TOKEN . $rule->enum]
-            : ['string', self::ENUM_CLASS_TOKEN . $rule->enum, (new EnumValuesToken)->token($names)];
+            : [self::ENUM_CLASS_TOKEN . $rule->enum, (new EnumValuesToken)->token($names)];
     }
 
     /**

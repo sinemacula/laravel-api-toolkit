@@ -8,6 +8,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
+use Tests\Fixtures\Enums\DescribedCode;
+use Tests\Fixtures\Enums\Magnitude;
+use Tests\Fixtures\Enums\Platform;
+use Tests\Fixtures\Enums\Ratio;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\TestCase;
@@ -154,7 +158,7 @@ final class FieldSchemaBuilderTest extends TestCase
             'untyped exact values' => [['enum-values:[1,"a"]'], ['enum' => [1, 'a']]],
             'exact empty values'   => [['string', 'enum-values:[]'], ['type' => 'string', 'enum' => []]],
             'nullable exact empty' => [['nullable', 'string', 'enum-values:[]'], ['type' => ['string', 'null'], 'enum' => [null]]],
-            'exact values over in' => [['string', 'in:a', 'enum-values:["b"]'], ['type' => 'string', 'enum' => ['b']]],
+            'exact values and in'  => [['string', 'in:a', 'enum-values:["b"]'], ['type' => 'string', 'enum' => []]],
             'malformed exact skip' => [['string', 'in:a', 'enum-values:{"x":1}'], ['type' => 'string', 'enum' => ['a']]],
             'enum class ref'       => [['enum-class:' . UserStatus::class], ['$ref' => '#/components/schemas/UserStatus']],
             'nullable enum class'  => [['nullable', 'enum-class:' . UserStatus::class], ['anyOf' => [['$ref' => '#/components/schemas/UserStatus'], ['type' => 'null']]]],
@@ -247,69 +251,127 @@ final class FieldSchemaBuilderTest extends TestCase
     }
 
     /**
-     * Provide narrowed enum token lists with the schemas they build.
+     * Provide enum fields, as the normaliser tokenises them, with the schemas
+     * they build.
      *
      * @return iterable<string, array{0: list<string>, 1: array<string, mixed>}>
      */
-    public static function narrowedEnumProvider(): iterable
+    public static function enumFieldProvider(): iterable
     {
-        $status = 'enum-class:' . UserStatus::class;
-        $level  = 'enum-class:' . UserLevel::class;
-        $ref    = ['$ref' => '#/components/schemas/UserStatus'];
+        $level     = 'enum-class:' . UserLevel::class;
+        $status    = 'enum-class:' . UserStatus::class;
+        $magnitude = 'enum-class:' . Magnitude::class;
+        $code      = 'enum-class:' . DescribedCode::class;
+        $ratio     = 'enum-class:' . Ratio::class;
+        $platform  = 'enum-class:' . Platform::class;
+
+        $levelRef     = ['$ref' => '#/components/schemas/UserLevel'];
+        $statusRef    = ['$ref' => '#/components/schemas/UserStatus'];
+        $magnitudeRef = ['$ref' => '#/components/schemas/Magnitude'];
+        $codeRef      = ['$ref' => '#/components/schemas/DescribedCode'];
+        $ratioRef     = ['$ref' => '#/components/schemas/Ratio'];
+        $binary       = ['type' => 'string', 'enum' => [], 'format' => 'binary'];
 
         yield from [
-            'narrowed'           => [['string', $status, 'enum-values:["active"]'], [...$ref, 'enum' => ['active']]],
-            'nullable narrowed'  => [['nullable', 'string', $status, 'enum-values:["active"]'], ['anyOf' => [[...$ref, 'enum' => ['active']], ['type' => 'null']]]],
-            'narrowed to none'   => [['string', $status, 'enum-values:[]'], [...$ref, 'enum' => []]],
-            'nullable none'      => [['nullable', 'string', $status, 'enum-values:[]'], ['anyOf' => [[...$ref, 'enum' => []], ['type' => 'null']]]],
-            'keeps exclusion'    => [['string', $status, 'enum-values:["active"]', 'not_in:banned'], [...$ref, 'enum' => ['active'], 'not' => ['enum' => ['banned']]]],
-            'keeps bound'        => [['integer', $level, 'enum-values:[2,3]', 'min:3'], ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2, 3], 'minimum' => 3]],
-            'keeps format'       => [['string', $status, 'enum-values:["active"]', 'email'], [...$ref, 'enum' => ['active'], 'format' => 'email']],
-            'numeric int-backed' => [['numeric', 'integer', $level, 'enum-values:[2]'], ['$ref' => '#/components/schemas/UserLevel', 'enum' => [2]]],
-            'malformed values'   => [['string', $status, 'enum-values:{"x":1}'], $ref],
-            'string int-backed'  => [['string', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => ['2']]],
-            'string whole int'   => [['string', $level], ['$ref' => '#/components/schemas/UserLevel']],
-            'whole then other'   => [['string', $status, 'integer', $level, 'enum-values:[2]'], $ref],
-            'other then whole'   => [['integer', $level, 'enum-values:[2]', $status], $ref],
-            'not an enum'        => [['string', 'enum-class:Tests\Fixtures\Models\User', 'enum-values:["a"]'], ['type' => 'string', 'enum' => ['a']]],
-            'file int-backed'    => [['file', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => [2], 'format' => 'binary']],
-            'nullable file int'  => [['nullable', 'file', 'integer', $level, 'enum-values:[2]'], ['type' => ['string', 'null'], 'enum' => [2, null], 'format' => 'binary']],
+            'string int-backed'          => [['string', $level], ['type' => 'string', 'enum' => ['1', '2', '3']]],
+            'nullable string int-backed' => [['nullable', 'string', $level], ['type' => ['string', 'null'], 'enum' => ['1', '2', '3', null]]],
+            'string signed int-backed'   => [['string', $magnitude], ['type' => 'string', 'enum' => ['0', '1', '-3']]],
+            'strict integer numeric'     => [['integer:strict', $code], ['type' => 'integer', 'enum' => [0, 1]]],
+            'quoted strict integer'      => [['integer:"strict"', $code], ['type' => 'integer', 'enum' => [0, 1]]],
+            'strict numeric numeric'     => [['numeric:strict', $code], ['type' => 'number', 'enum' => [0, 1]]],
+            'strict boolean signed'      => [['boolean:strict', $magnitude], ['type' => 'boolean', 'enum' => [false, true]]],
+            'quoted strict boolean'      => [['boolean:"strict"', $magnitude], ['type' => 'boolean', 'enum' => [false, true]]],
+            'integer string-backed'      => [['integer', $status], ['type' => 'integer', 'enum' => []]],
+            'numeric string-backed'      => [['numeric', $status], ['type' => 'number', 'enum' => []]],
+            'integer fractional'         => [['integer', $ratio], ['type' => 'integer', 'enum' => []]],
+            'integer pure'               => [['integer', $platform], ['type' => 'integer', 'enum' => []]],
+            'nullable integer pure'      => [['nullable', 'integer', $platform], ['type' => ['integer', 'null'], 'enum' => [null]]],
+            'array int-backed'           => [['array', $level], ['type' => 'array', 'enum' => []]],
+            'file string-backed'         => [['file', $status], $binary],
+            'image int-backed'           => [['image', $level], $binary],
+            'email int-backed'           => [['email', $level], ['type' => 'string', 'enum' => ['1', '2', '3'], 'format' => 'email']],
+            'string and boolean'         => [['string', 'boolean', $level], ['type' => 'string', 'enum' => ['1']]],
+            'string and strict numeric'  => [['string', 'numeric:strict', $level], ['type' => 'string', 'enum' => []]],
+            'string and in'              => [['string', 'in:1', $level], ['type' => 'string', 'enum' => ['1']]],
+            'in no case'                 => [['in:9', $level], ['enum' => []]],
+            'integer int-backed'         => [['integer', $level], $levelRef],
+            'numeric int-backed'         => [['numeric', $level], $levelRef],
+            'untyped int-backed'         => [[$level], $levelRef],
+            'nullable int-backed'        => [['nullable', $level], ['anyOf' => [$levelRef, ['type' => 'null']]]],
+            'string string-backed'       => [['string', $status], $statusRef],
+            'integer numeric strings'    => [['integer', $code], $codeRef],
+            'numeric numeric strings'    => [['numeric', $code], $codeRef],
+            'boolean numeric strings'    => [['boolean', $code], $codeRef],
+            'string fractional'          => [['string', $ratio], $ratioRef],
+            'boolean int-backed'         => [['boolean', $level], [...$levelRef, 'enum' => [1]]],
+            'boolean signed int-backed'  => [['boolean', $magnitude], [...$magnitudeRef, 'enum' => [0, 1]]],
+            'accepted int-backed'        => [['accepted', $level], [...$levelRef, 'enum' => [1]]],
+            'declined signed int-backed' => [['declined', $magnitude], [...$magnitudeRef, 'enum' => [0]]],
+            'in int-backed'              => [['in:1,3', $level], [...$levelRef, 'enum' => [1, 3]]],
+            'numeric fractional'         => [['numeric', $ratio], [...$ratioRef, 'enum' => ['0.5']]],
+            'not in int-backed'          => [['not_in:2', $level], [...$levelRef, 'not' => ['enum' => [2]]]],
+            'nullable boolean narrowed'  => [['nullable', 'boolean', $magnitude, 'enum-values:[0,-3]'], ['anyOf' => [[...$magnitudeRef, 'enum' => [0]], ['type' => 'null']]]],
+            'narrowed'                   => [['string', $status, 'enum-values:["active"]'], [...$statusRef, 'enum' => ['active']]],
+            'nullable narrowed'          => [['nullable', 'string', $status, 'enum-values:["active"]'], ['anyOf' => [[...$statusRef, 'enum' => ['active']], ['type' => 'null']]]],
+            'narrowed to every case'     => [[$level, 'enum-values:[1,2,3]'], [...$levelRef, 'enum' => [1, 2, 3]]],
+            'narrowed to none'           => [['string', $status, 'enum-values:[]'], [...$statusRef, 'enum' => []]],
+            'nullable none'              => [['nullable', 'string', $status, 'enum-values:[]'], ['anyOf' => [[...$statusRef, 'enum' => []], ['type' => 'null']]]],
+            'keeps exclusion'            => [['string', $status, 'enum-values:["active"]', 'not_in:x'], [...$statusRef, 'enum' => ['active'], 'not' => ['enum' => ['x']]]],
+            'keeps bound'                => [['integer', $level, 'enum-values:[2,3]', 'min:3'], [...$levelRef, 'enum' => [2, 3], 'minimum' => 3]],
+            'keeps format'               => [['string', $status, 'enum-values:["active"]', 'email'], [...$statusRef, 'enum' => ['active'], 'format' => 'email']],
+            'numeric narrowed'           => [['numeric', $level, 'enum-values:[2]'], [...$levelRef, 'enum' => [2]]],
+            'malformed values'           => [['string', $status, 'enum-values:{"x":1}'], $statusRef],
+            'string narrowed int-backed' => [['string', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => ['2']]],
+            'integer narrowed string'    => [['integer', $status, 'enum-values:["active"]'], ['type' => 'integer', 'enum' => []]],
+            'file narrowed int-backed'   => [['file', $level, 'enum-values:[2]'], $binary],
+            'nullable file narrowed'     => [['nullable', 'file', $level, 'enum-values:[2]'], ['type' => ['string', 'null'], 'enum' => [null], 'format' => 'binary']],
+            'file narrowed string'       => [['file', $status, 'enum-values:["active"]'], $binary],
+            'whole then other'           => [['string', $status, $level, 'enum-values:[2]'], $statusRef],
+            'other then whole'           => [[$level, 'enum-values:[2]', $status], $statusRef],
+            'not an enum'                => [['string', 'enum-class:Tests\Fixtures\Models\User', 'enum-values:["a"]'], ['type' => 'string', 'enum' => ['a']]],
+            'untyped not an enum'        => [['enum-class:Tests\Fixtures\Models\User', 'enum-values:["a"]'], ['enum' => ['a']]],
+            'typed not an enum'          => [['string', 'enum-class:Tests\Fixtures\Models\User'], []],
+            'empty enum class'           => [['string', 'in:a', 'enum-class:'], ['type' => 'string', 'enum' => ['a']]],
         ];
     }
 
     /**
-     * Test that a narrowed enum field swaps its type for the component's $ref,
-     * keeping its other keywords, only when the component accepts that type.
+     * Test that an enum field references the component beside the values its
+     * rules accept, or lists inline the forms its own type accepts when they
+     * accept none of the values the component lists.
      *
      * @param  list<string>  $tokens
      * @param  array<string, mixed>  $expected
      * @return void
      */
-    #[DataProvider('narrowedEnumProvider')]
-    public function testNarrowedEnumFieldReferencesTheComponentItsTypeAgreesWith(array $tokens, array $expected): void
+    #[DataProvider('enumFieldProvider')]
+    public function testEnumFieldReferencesTheValuesItsRulesAccept(array $tokens, array $expected): void
     {
         self::assertSame($expected, (new FieldSchemaBuilder)->build($tokens)['schema']);
     }
 
     /**
-     * Test that a narrowed enum field registers its enum only when it
-     * references the component.
+     * Test that an enum field registers its enum only when it references the
+     * component.
      *
      * @return void
      */
-    public function testNarrowedEnumFieldRegistersTheEnumItReferences(): void
+    public function testEnumFieldRegistersTheEnumOnlyWhenItReferencesIt(): void
     {
         $enums   = new EnumSchemaRegistry;
         $builder = new FieldSchemaBuilder($enums);
 
-        $builder->build(['string', 'integer', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
-        $builder->build(['file', 'integer', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
+        $builder->build(['string', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
+        $builder->build(['file', 'enum-class:' . UserLevel::class, 'enum-values:[2]']);
+        $builder->build(['string', 'enum-class:' . UserLevel::class]);
+        $builder->build(['file', 'enum-class:' . UserStatus::class]);
 
         self::assertSame([], $enums->classes());
 
         $builder->build(['string', 'enum-class:' . UserStatus::class, 'enum-values:["active"]']);
+        $builder->build(['boolean', 'enum-class:' . Magnitude::class]);
 
-        self::assertSame([UserStatus::class], $enums->classes());
+        self::assertSame([UserStatus::class, Magnitude::class], $enums->classes());
     }
 
     /**

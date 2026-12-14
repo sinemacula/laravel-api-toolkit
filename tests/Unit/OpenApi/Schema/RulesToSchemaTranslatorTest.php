@@ -197,6 +197,105 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
+     * Test that a string rule on a whole int-backed enum lists each value as
+     * the string the validator accepts.
+     *
+     * @return void
+     */
+    public function testStringRuleOnAWholeIntBackedEnumListsItsValuesAsStrings(): void
+    {
+        $rules  = ['level' => ['string', Rule::enum(UserLevel::class)]];
+        $schema = $this->translator()->translate($rules, self::class);
+
+        self::assertSame(['type' => 'string', 'enum' => ['1', '2', '3']], $schema['properties']['level']);
+
+        foreach (UserLevel::cases() as $case) {
+            self::assertTrue(Validator::make(['level' => (string) $case->value], $rules)->passes());
+            self::assertTrue($this->isAcceptedBySchema($schema, ['level' => (string) $case->value]));
+            self::assertFalse(Validator::make(['level' => $case->value], $rules)->passes());
+            self::assertFalse($this->isAcceptedBySchema($schema, ['level' => $case->value]));
+        }
+    }
+
+    /**
+     * Test that an integer rule on a pure enum documents a field accepting
+     * nothing, as the validator refuses every name.
+     *
+     * @return void
+     */
+    public function testIntegerRuleOnAPureEnumAcceptsNothing(): void
+    {
+        $rules  = ['platform' => ['integer', new PureEnum(Platform::class)]];
+        $schema = $this->translator()->translate($rules, self::class);
+
+        self::assertSame(['type' => 'integer', 'enum' => []], $schema['properties']['platform']);
+
+        foreach (['web', 'mobile_app', 'desktop', 1] as $value) {
+            self::assertFalse(Validator::make(['platform' => $value], $rules)->passes());
+        }
+    }
+
+    /**
+     * Test that a boolean rule on a whole int-backed enum lists beside its
+     * reference only the values the validator accepts.
+     *
+     * @return void
+     */
+    public function testBooleanRuleOnAWholeIntBackedEnumListsTheValuesItAccepts(): void
+    {
+        $rules  = ['flag' => ['boolean', Rule::enum(Magnitude::class)]];
+        $schema = $this->translator()->translate($rules, self::class);
+
+        self::assertSame(['$ref' => '#/components/schemas/Magnitude', 'enum' => [0, 1]], $schema['properties']['flag']);
+        self::assertTrue(Validator::make(['flag' => 0], $rules)->passes());
+        self::assertTrue(Validator::make(['flag' => 1], $rules)->passes());
+        self::assertFalse(Validator::make(['flag' => -3], $rules)->passes());
+    }
+
+    /**
+     * Test that a value condition on a string-ruled int-backed enum matches the
+     * string form it lists.
+     *
+     * @return void
+     */
+    public function testValueConditionOnAStringRuledIntBackedEnumMatchesItsStringForm(): void
+    {
+        $schema = $this->translator()->translate([
+            'level'  => ['nullable', 'string', Rule::enum(UserLevel::class)],
+            'reason' => ['required_if:level,2', 'string'],
+        ], self::class);
+
+        self::assertSame(['properties' => ['level' => ['const' => '2']], 'required' => ['level']], $schema['if']);
+        self::assertSame(['required' => ['reason']], $schema['then']);
+    }
+
+    /**
+     * Test that the confirmation of a string-ruled int-backed enum is a string.
+     *
+     * @return void
+     */
+    public function testConfirmationOfAStringRuledIntBackedEnumIsAString(): void
+    {
+        $schema = $this->translator()->translate(['level' => ['string', 'confirmed', Rule::enum(UserLevel::class)]], self::class);
+
+        self::assertSame(['type' => 'string', 'x-confirms' => 'level'], $schema['properties']['level_confirmation']);
+    }
+
+    /**
+     * Test that a rule object's schema merges into a string-ruled int-backed
+     * enum, which lists its values inline rather than referencing the enum.
+     *
+     * @return void
+     */
+    public function testRuleSchemaMergesIntoAStringRuledIntBackedEnum(): void
+    {
+        self::assertSame(
+            ['type' => 'string', 'enum' => ['1', '2', '3'], 'format' => 'uri', 'pattern' => '^https://'],
+            $this->translator()->translate(['level' => ['string', Rule::enum(UserLevel::class), new HttpsUrl]], self::class)['properties']['level'],
+        );
+    }
+
+    /**
      * Test that the pipe-string and array rule forms translate identically.
      *
      * @return void
