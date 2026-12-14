@@ -2237,7 +2237,13 @@ never sends them. Declare each with `#[Webhook]` on any class, such as the event
 use SineMacula\ApiToolkit\OpenApi\Attributes\RequestExample;
 use SineMacula\ApiToolkit\OpenApi\Attributes\Webhook;
 
-#[Webhook('user.updated', UserResource::class, summary: 'A user was updated')]
+#[Webhook(
+    'user.updated',
+    UserResource::class,
+    summary: 'A user was updated',
+    bodyDescription: 'Sent when a user changes.',
+    dataDescription: 'The user after the change.',
+)]
 #[RequestExample('updated', 'webhooks/user-updated.json')]
 final class UserUpdated {}
 
@@ -2276,12 +2282,17 @@ range `1XX` to `5XX` or `default`, each with a non-empty description; an empty m
 `responses` replaces the whole configured map for that webhook, is held to the same rules and fails the export when it
 breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
-`envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, and the
-property `event_property` names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its
-`description`. Both must be declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`,
-`if`, `$ref`, `examples` or `example` at its top level; `additionalProperties: false` is allowed. The export fails on an
-envelope breaking these rules, on a listed class that does not exist or declares no `#[Webhook]`, and on a payload class
-that is neither a registered resource nor a `DefinesSchema`.
+`envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, keeping
+the envelope's `title` and `description` for it, beside a class payload's `$ref` or `oneOf`, whose shared schemas are
+never changed, or over an inline payload's own; nothing else of the placeholder is kept. The property `event_property`
+names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its `description`. Both must
+be declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`, `if`, `$ref`, `examples` or
+`example` at its top level; `additionalProperties: false` is allowed. The export fails on an envelope breaking these
+rules, on a listed class that does not exist or declares no `#[Webhook]`, on a payload class that is neither a
+registered resource nor a `DefinesSchema`, and on a webhook giving a `dataDescription` without an envelope.
+
+`bodyDescription` describes the body, whether the envelope or the payload. `dataDescription` describes `data` over the
+envelope's and the payload's descriptions, so it needs an envelope. Neither may be empty.
 
 #### Operation Ids, Summaries and Descriptions
 

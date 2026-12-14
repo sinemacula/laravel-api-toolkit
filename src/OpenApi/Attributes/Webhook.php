@@ -14,8 +14,9 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
  * The payload names a class, a list of classes or an inline JSON Schema; each
  * class must be a registered resource or a DefinesSchema, and several form a
  * `oneOf`. The summary is always exported; the id only while operation ids are
- * on. Its responses replace the configured ones. The toolkit only documents the
- * webhook and never sends it.
+ * on. Its responses replace the configured ones. The body description describes
+ * the body, the data description the envelope's `data`, so it needs an
+ * envelope. The toolkit only documents the webhook and never sends it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -51,6 +52,8 @@ final readonly class Webhook
      * @param  string|null  $id
      * @param  string|null  $since
      * @param  array<array-key, mixed>|null  $responses
+     * @param  string|null  $bodyDescription
+     * @param  string|null  $dataDescription
      *
      * @throws \InvalidArgumentException
      */
@@ -73,6 +76,12 @@ final readonly class Webhook
 
         // The responses replacing the configured ones
         ?array $responses = null,
+
+        /** The description of the request body. */
+        public ?string $bodyDescription = null,
+
+        /** The description of the envelope's data property. */
+        public ?string $dataDescription = null,
     ) {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {
             throw new \InvalidArgumentException(sprintf(self::NAME_MESSAGE, $name));
@@ -82,7 +91,7 @@ final readonly class Webhook
             throw new \InvalidArgumentException(self::PAYLOAD_MESSAGE);
         }
 
-        foreach (['summary' => $summary, 'id' => $id, 'since' => $since] as $field => $value) {
+        foreach (['summary' => $summary, 'id' => $id, 'since' => $since, 'bodyDescription' => $bodyDescription, 'dataDescription' => $dataDescription] as $field => $value) {
             if ($value === '') {
                 throw new \InvalidArgumentException(sprintf('A webhook %s must not be empty', $field));
             }
