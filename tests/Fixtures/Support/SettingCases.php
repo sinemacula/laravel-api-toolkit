@@ -378,6 +378,16 @@ final class SettingCases
             self::refused('openapi.default_tag_group', 'a non-empty string', 'array'),
         ];
 
+        yield 'error codes' => [
+            OpenApiExtensionSettings::class,
+            'openapi.error_codes',
+            OpenApiExtensionSettings::shouldExportErrorCodes(...),
+            'on',
+            true,
+            'sometimes',
+            self::refused('openapi.error_codes', self::BOOLEAN, '\'sometimes\''),
+        ];
+
         yield 'error code groups' => [
             OpenApiExtensionSettings::class,
             'openapi.error_code_groups',
@@ -386,6 +396,16 @@ final class SettingCases
             [],
             [ErrorCode::class => 'Billing'],
             self::refused('openapi.error_code_groups.' . ErrorCode::class, 'a group in api-toolkit.openapi.tag_groups', '\'Billing\''),
+        ];
+
+        yield 'api versions' => [
+            OpenApiExtensionSettings::class,
+            'openapi.api_versions',
+            OpenApiExtensionSettings::shouldExportApiVersions(...),
+            'on',
+            true,
+            'sometimes',
+            self::refused('openapi.api_versions', self::BOOLEAN, '\'sometimes\''),
         ];
 
         yield 'audiences' => [
@@ -470,6 +490,16 @@ final class SettingCases
             UserResource::class,
             [],
             self::refused('openapi.webhooks.envelope', 'a string, or null', 'array'),
+        ];
+
+        yield 'webhook payload property' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.payload_property',
+            OpenApiWebhookSettings::payloadProperty(...),
+            'payload',
+            'payload',
+            '',
+            self::refused('openapi.webhooks.payload_property', 'a non-empty string', '\'\''),
         ];
 
         yield 'webhook event property' => [

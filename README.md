@@ -1673,14 +1673,16 @@ request body, parameters and responses included; `schema()` reshapes a resource'
 naming the version; a change updates them, or removes them with `removeExamples()` to have them generated, which also
 points the operation's declared error examples back at the shared ones. The hooks never see what is documented after
 them: on each negotiated operation, the `Api-Version` header fixed to the version, required unless a pin resolver or
-fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; `info.version` as the
-version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and `x-api-versions`, every published version
-newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the
-audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
-`kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
-naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
-these refusals, replacing any a hook writes, so a response a hook removes takes its code with it; the codes a request
-can get before it reaches an operation stay while the document has paths.
+fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; and `info.version` as
+the version. With `api-toolkit.openapi.api_versions` set to `true`, they also never see `x-api-version-deprecated-at`
+and `x-api-version-sunset-at` in `info`, or `x-api-versions`, every published version newest first with its
+`deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the audience: those naming
+nothing, or one of the audience's operations, endpoints or resources. Each note carries its `kind`, `title`,
+`description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note naming only a
+misspelt endpoint concerns no audience. With `api-toolkit.openapi.error_codes` on, `x-error-codes` is built from the
+document the hooks leave, with these refusals, so a response a hook removes takes its code with it; the codes a request
+can get before it reaches an operation stay while the document has paths. An `x-error-codes` or `x-api-versions` a hook
+writes is replaced, or removed while its setting is off.
 
 A change names a webhook by its name wherever it names an operation: `removesOperations()` leaves it out of that
 version's document and every newer one, `operation()` and `removeExamples()` reach it, and its note lists it as `POST
@@ -2162,10 +2164,9 @@ php artisan api-toolkit:docs:generate
 
 With versioning enabled the guides describe the version a bare export writes, the newest not retired.
 
-`api-toolkit.openapi.generated_guides` lists the guides written: `error_catalogue`, `enum_reference` and
-`query_surface`, all by default. A site rendering `x-error-codes`, the enum schemas and `x-query-surface` itself can
-leave them out. The command never deletes a file, so delete a guide's committed file once it is no longer written, or
-it still joins the description.
+`api-toolkit.openapi.generated_guides` lists the guides written: any of `error_catalogue`, `enum_reference` and
+`query_surface`. None is listed by default, and the command then reports that no guide is enabled. The command never
+deletes a file, so delete a guide's committed file once it is no longer written, or it still joins the description.
 
 #### Examples
 
@@ -2314,11 +2315,12 @@ final class EndpointTested {}
 
 ```php
 'webhooks' => [
-    'classes'        => [UserUpdated::class, EndpointTested::class],
-    'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
-    'envelope'       => WebhookEnvelope::class,
-    'event_property' => 'type',
-    'responses'      => ['2XX' => 'The receiver accepted the request.'],
+    'classes'          => [UserUpdated::class, EndpointTested::class],
+    'headers'          => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
+    'envelope'         => WebhookEnvelope::class,
+    'payload_property' => 'data',
+    'event_property'   => 'type',
+    'responses'        => ['2XX' => 'The receiver accepted the request.'],
 ],
 ```
 
@@ -2340,17 +2342,18 @@ range `1XX` to `5XX` or `default`, each with a non-empty description; an empty m
 `responses` replaces the whole configured map for that webhook, is held to the same rules and fails the export when it
 breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
-`envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, keeping
-the envelope's `title` and `description` for it, beside a class payload's `$ref` or `oneOf`, whose shared schemas are
-never changed, or over an inline payload's own; nothing else of the placeholder is kept. The property `event_property`
-names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its `description`. Both must
-be declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`, `if`, `$ref`, `examples` or
-`example` at its top level; `additionalProperties: false` is allowed. The export fails on an envelope breaking these
-rules, on a listed class that does not exist or declares no `#[Webhook]`, on a payload class that is neither a
-registered resource nor a `DefinesSchema`, and on a webhook giving a `dataDescription` without an envelope.
+`envelope` names a `DefinesSchema` whose object schema every body shares: the property `payload_property` names, `data`
+by default, takes the payload, keeping the envelope's `title` and `description` for it, beside a class payload's `$ref`
+or `oneOf`, whose shared schemas are never changed, or over an inline payload's own; nothing else of the placeholder is
+kept. The property `event_property` names, if any and other than the payload property, is pinned to the webhook's name
+with `const`, keeping its `description`. Both must be declared and required, and the schema must not declare `allOf`,
+`anyOf`, `oneOf`, `not`, `if`, `$ref`, `examples` or `example` at its top level; `additionalProperties: false` is
+allowed. The export fails on an envelope breaking these rules, on a listed class that does not exist or declares no
+`#[Webhook]`, on a payload class that is neither a registered resource nor a `DefinesSchema`, and on a webhook giving a
+`dataDescription` without an envelope.
 
-`bodyDescription` describes the body, whether the envelope or the payload. `dataDescription` describes `data` over the
-envelope's and the payload's descriptions, so it needs an envelope. Neither may be empty.
+`bodyDescription` describes the body, whether the envelope or the payload. `dataDescription` describes the payload
+property over the envelope's and the payload's descriptions, so it needs an envelope. Neither may be empty.
 
 #### Operation Ids, Summaries and Descriptions
 
@@ -2463,8 +2466,8 @@ is configured; a file for a group an audience's document does not show is accept
 
 #### Error Codes
 
-Every document lists the error codes its operations document as the top-level `x-error-codes` extension, each once and
-ordered by code:
+Set `api-toolkit.openapi.error_codes` to `true` to list the error codes a document's operations document as the
+top-level `x-error-codes` extension, each once and ordered by code:
 
 ```json
 [
@@ -2485,8 +2488,8 @@ ordered by code:
 ```
 
 `name` is the code's title, else `Error <code>`; `description` is its catalogue detail and `status` its HTTP status.
-`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group; `ErrorCode::class` stands for the
-toolkit's own codes:
+`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group, used only while `error_codes` is on;
+`ErrorCode::class` stands for the toolkit's own codes:
 
 ```php
 'error_code_groups' => [
@@ -2497,7 +2500,8 @@ toolkit's own codes:
 
 `group` names the mapped group where the document's `x-tagGroups` lists it, and is absent for a code that is ungrouped
 in that document, as `20001` is: `AppErrorCode` maps to no group. A key that is not an enum implementing
-`ErrorCodeInterface`, or a group not in `api-toolkit.openapi.tag_groups`, is refused at boot and on export.
+`ErrorCodeInterface`, or a group not in `api-toolkit.openapi.tag_groups`, is refused at boot and, with `error_codes` on,
+on export.
 
 A document with paths also lists the codes a request can get before it reaches an operation: the router's not-found and
 method-not-allowed codes, and the code of the maintenance middleware in the global stack, `10200` with the toolkit's,
@@ -2512,9 +2516,9 @@ replaces it for that audience and an empty file blanks it; filenames are escaped
 is in place before a version change's `schema()` hook runs, so the hook may reshape or remove it. An enum is described
 by `#[Description]` on its class and cases, and a `DefinesSchema` sets its own `description` in `schema()`. A file must
 name a registered resource's schema, and one naming a resource an audience's document does not hold is accepted and
-unused. Otherwise schema files are checked as operation and tag files are: every export, and
-`api-toolkit:docs:generate`, fails on a file naming no resource schema and on one under the directory of an audience
-that is not configured.
+unused. Otherwise schema files are checked as operation and tag files are: every export, and `api-toolkit:docs:generate`
+while it writes an enum or query surface reference, fails on a file naming no resource schema and on one under the
+directory of an audience that is not configured.
 
 #### Specification Extensions
 

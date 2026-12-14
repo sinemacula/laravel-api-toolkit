@@ -39,7 +39,7 @@ final readonly class DocumentedWebhookCollector
     /** The message for a webhook sent since an unpublished version */
     private const string SINCE_MESSAGE = 'The webhook [%s] on [%s] is sent since [%s], which is not a published API version.';
 
-    /** The message for a webhook describing a data property no envelope declares */
+    /** The message for a webhook describing a payload property no envelope declares */
     private const string ENVELOPELESS_MESSAGE = 'The webhook [%s] on [%s] declares dataDescription, but api-toolkit.openapi.webhooks.envelope configures no envelope.';
 
     /**
@@ -183,7 +183,7 @@ final readonly class DocumentedWebhookCollector
     }
 
     /**
-     * Assert that a webhook describing the envelope's data property has an
+     * Assert that a webhook describing the envelope's payload property has an
      * envelope configured.
      *
      * @param  string  $class

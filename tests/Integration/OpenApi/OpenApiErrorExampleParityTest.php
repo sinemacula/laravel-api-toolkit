@@ -236,6 +236,7 @@ final class OpenApiErrorExampleParityTest extends TestCase
         assert($this->app !== null);
 
         config()->set('app.name', 'Acme');
+        config()->set('api-toolkit.openapi.error_codes', true);
 
         $this->app->maintenanceMode()->activate(['retry' => 60, 'refresh' => 15]);
 

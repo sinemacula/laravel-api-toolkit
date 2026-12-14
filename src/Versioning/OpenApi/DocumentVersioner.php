@@ -6,6 +6,7 @@ namespace SineMacula\ApiToolkit\Versioning\OpenApi;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\Container;
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\VersioningSettings;
 use SineMacula\ApiToolkit\Exceptions\ApiVersionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\RetiredApiVersionException;
@@ -26,8 +27,8 @@ use SineMacula\ApiToolkit\Versioning\VersionChange;
  *
  * The operations the version no longer serves and the webhooks it does not
  * send are left out and every newer change's document hook runs, newest first;
- * the negotiation and the published versions are documented afterwards, so no
- * hook reshapes them.
+ * the negotiation and, while api-toolkit.openapi.api_versions is on, the
+ * published versions are documented afterwards, so no hook reshapes them.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -152,9 +153,10 @@ final readonly class DocumentVersioner
     }
 
     /**
-     * Describe the version in the document's info, and list every published
-     * version with the notes of the changes it introduced that concern the
-     * audience.
+     * Describe the version in the document's info and, while
+     * api-toolkit.openapi.api_versions is on, its lifecycle, listing every
+     * published version with the notes of the changes it introduced that
+     * concern the audience.
      *
      * A change concerns the audience when it names no operation or resource, an
      * operation or webhook the audience documents, or a resource the document
@@ -171,6 +173,13 @@ final readonly class DocumentVersioner
         $info = is_array($document['info'] ?? null) ? $document['info'] : [];
 
         $info['version'] = $this->version->date;
+
+        if (!OpenApiExtensionSettings::shouldExportApiVersions()) {
+            unset($document['x-api-versions']);
+            $document['info'] = $info;
+
+            return $document;
+        }
 
         if ($this->version->deprecatedAt !== null) {
             $info['x-api-version-deprecated-at'] = $this->version->deprecatedAt;

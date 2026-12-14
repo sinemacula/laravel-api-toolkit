@@ -15,8 +15,8 @@ use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
  * class must be a registered resource or a DefinesSchema, and several form a
  * `oneOf`. The summary is always exported; the id only while operation ids are
  * on. Its responses replace the configured ones. The body description describes
- * the body, the data description the envelope's `data`, so it needs an
- * envelope. The toolkit only documents the webhook and never sends it.
+ * the body, the data description the envelope's payload property, so it needs
+ * an envelope. The toolkit only documents the webhook and never sends it.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -80,7 +80,7 @@ final readonly class Webhook
         /** The description of the request body. */
         public ?string $bodyDescription = null,
 
-        /** The description of the envelope's data property. */
+        /** The description of the envelope property the payload fills. */
         public ?string $dataDescription = null,
     ) {
         if (preg_match(self::NAME_PATTERN, $name) !== 1) {

@@ -192,9 +192,11 @@ return [
         'docs_path' => env('API_TOOLKIT_OPENAPI_DOCS_PATH', resource_path('api-docs')),
 
         // The reference guides `api-toolkit:docs:generate` writes into
-        // `docs_path`. A guide left out is no longer written, but its file is
-        // not deleted, so it still joins info.description until removed
-        'generated_guides' => ['error_catalogue', 'enum_reference', 'query_surface'],
+        // `docs_path`, none by default: list `error_catalogue`,
+        // `enum_reference` and/or `query_surface`. A guide left out is no
+        // longer written, but its file is not deleted, so it still joins
+        // info.description until removed
+        'generated_guides' => [],
 
         // The audience exported without --audience or --all; must be declared
         // in `audiences`
@@ -247,10 +249,21 @@ return [
 
         'default_tag_group' => 'Other',
 
+        // List the error codes the operations document, and those a request can
+        // get before reaching one, as the top-level x-error-codes
+        'error_codes' => false,
+
         // The tag group of each error-code enum's codes in x-error-codes, e.g.
         // [BillingErrorCode::class => 'Billing']; ErrorCode::class stands for
-        // the toolkit's own codes. Each must be a group in `tag_groups`
+        // the toolkit's own codes. Each must be a group in `tag_groups`; used
+        // only while `error_codes` is on
         'error_code_groups' => [],
+
+        // On a versioned export, add the version's lifecycle as
+        // info.x-api-version-deprecated-at and info.x-api-version-sunset-at,
+        // and list every published version as x-api-versions. Versioning itself
+        // is unaffected
+        'api_versions' => false,
 
         // Specification extensions added to a tag's object in the tags list,
         // keyed by tag name, e.g. ['Billing' => ['x-displayName' => 'Bills']].
@@ -307,8 +320,11 @@ return [
             'headers' => [],
 
             // A DefinesSchema class whose object schema every webhook body
-            // fills: its required `data` property takes the payload
+            // fills: its required payload property takes the payload
             'envelope' => null,
+
+            // The envelope's required property each webhook's payload fills
+            'payload_property' => 'data',
 
             // The envelope's required property pinned to each webhook's name,
             // e.g. 'type'; null pins none

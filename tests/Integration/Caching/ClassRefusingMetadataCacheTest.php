@@ -51,6 +51,7 @@ final class ClassRefusingMetadataCacheTest extends TestCase
         $this->outputPath = sys_get_temp_dir() . '/api-toolkit-openapi-' . uniqid('', true) . '.json';
 
         $this->getConfig()->set('api-toolkit.openapi.docs_path', $this->docsDir);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue', 'enum_reference', 'query_surface']);
         $this->getConfig()->set('api-toolkit.resources.resource_map', [
             User::class         => UserResource::class,
             Organization::class => OrganizationResource::class,

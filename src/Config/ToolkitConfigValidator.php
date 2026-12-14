@@ -150,7 +150,9 @@ final class ToolkitConfigValidator
             OpenApiSettings::tagGroups(...),
             OpenApiExtensionSettings::tagExtensions(...),
             OpenApiSettings::defaultTagGroup(...),
+            OpenApiExtensionSettings::shouldExportErrorCodes(...),
             OpenApiExtensionSettings::errorCodeGroups(...),
+            OpenApiExtensionSettings::shouldExportApiVersions(...),
             OpenApiSettings::securityDrivers(...),
             OpenApiSettings::excludedNamespaces(...),
             OpenApiSettings::exceptionNamespaces(...),
@@ -158,6 +160,7 @@ final class ToolkitConfigValidator
             OpenApiWebhookSettings::classes(...),
             OpenApiWebhookSettings::headers(...),
             OpenApiWebhookSettings::envelope(...),
+            OpenApiWebhookSettings::payloadProperty(...),
             OpenApiWebhookSettings::eventProperty(...),
             OpenApiWebhookSettings::responses(...),
         ];
