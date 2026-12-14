@@ -255,7 +255,7 @@ return [
 
         // The tag group of each error-code enum's codes in x-error-codes, e.g.
         // [BillingErrorCode::class => 'Billing']; ErrorCode::class stands for
-        // the toolkit's own codes. Each must be a group in `tag_groups`; read
+        // the toolkit's own codes. Each must be a group in `tag_groups`; used
         // only while `error_codes` is on
         'error_code_groups' => [],
 

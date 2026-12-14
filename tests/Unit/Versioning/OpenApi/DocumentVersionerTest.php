@@ -55,7 +55,7 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Publish a deprecated version, a version removing the legacy reports, one
-     * renaming the user's name, and a staged one, and document them.
+     * renaming the user's name, and a staged one, all listed in the document.
      *
      * @return void
      */
