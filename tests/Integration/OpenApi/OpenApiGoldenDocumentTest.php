@@ -101,11 +101,12 @@ final class OpenApiGoldenDocumentTest extends TestCase
             'internal' => ['info' => ['title' => 'Example Internal API'], 'servers' => [['url' => 'https://internal.example.com']]],
         ]);
         Config::set('api-toolkit.openapi.webhooks', [
-            'classes'        => [ArticlePublishedWebhook::class, WebhookPingedWebhook::class],
-            'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
-            'envelope'       => WebhookEnvelope::class,
-            'event_property' => 'type',
-            'responses'      => ['2XX' => 'The receiver accepted the request.'],
+            'classes'          => [ArticlePublishedWebhook::class, WebhookPingedWebhook::class],
+            'headers'          => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
+            'envelope'         => WebhookEnvelope::class,
+            'payload_property' => 'data',
+            'event_property'   => 'type',
+            'responses'        => ['2XX' => 'The receiver accepted the request.'],
         ]);
 
         $this->useDocsDirectory([

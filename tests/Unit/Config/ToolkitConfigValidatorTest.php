@@ -124,6 +124,27 @@ final class ToolkitConfigValidatorTest extends TestCase
     }
 
     /**
+     * Test that an invalid payload property is reported once, though the event
+     * property reads it too, and beside an invalid event property.
+     *
+     * @return void
+     */
+    public function testValidationReportsAnInvalidPayloadPropertyOnce(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.payload_property', '');
+        Config::set('api-toolkit.openapi.webhooks.event_property', 'type');
+
+        $this->assertValidationFails('The api-toolkit.openapi.webhooks.payload_property setting must be a non-empty string; [\'\'] given.');
+
+        Config::set('api-toolkit.openapi.webhooks.event_property', 5);
+
+        $this->assertValidationFails(
+            'The api-toolkit.openapi.webhooks.payload_property setting must be a non-empty string; [\'\'] given. '
+            . 'The api-toolkit.openapi.webhooks.event_property setting must be a string, or null; [5] given.',
+        );
+    }
+
+    /**
      * Test that an audience's malformed servers do not hide an undeclared
      * default audience.
      *
