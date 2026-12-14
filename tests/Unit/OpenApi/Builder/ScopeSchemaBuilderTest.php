@@ -7,11 +7,14 @@ namespace Tests\Unit\OpenApi\Builder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use SineMacula\ApiToolkit\OpenApi\Builder\ScopeSchemaBuilder;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
 use SineMacula\ApiToolkit\Schema\CompiledScopeDefinition;
+use Tests\Fixtures\OpenApi\HttpsUrl;
+use Tests\Fixtures\Resources\UserResource;
 
 /**
  * Tests for the named scope schema builder.
@@ -46,7 +49,7 @@ final class ScopeSchemaBuilderTest extends TestCase
                 'parameters'  => ['type' => 'object', 'properties' => ['km' => ['type' => 'integer']], 'required' => ['km'], 'additionalProperties' => false],
             ],
             'mine' => ['parameters' => ['type' => 'object', 'additionalProperties' => false], 'conditional' => true],
-        ], $this->builder()->build($schema));
+        ], $this->builder()->build($schema, UserResource::class));
     }
 
     /**
@@ -56,7 +59,47 @@ final class ScopeSchemaBuilderTest extends TestCase
      */
     public function testASchemaDeclaringNoScopeDescribesNone(): void
     {
-        self::assertSame([], $this->builder()->build(new CompiledSchema([])));
+        self::assertSame([], $this->builder()->build(new CompiledSchema([]), UserResource::class));
+    }
+
+    /**
+     * Test that a scope argument validated by a rule object describing its
+     * schema carries the keywords the rule describes.
+     *
+     * @return void
+     */
+    public function testArgumentCarriesTheSchemaItsRuleObjectDescribes(): void
+    {
+        $schema = new CompiledSchema([], scopes: [
+            'linking' => new CompiledScopeDefinition('linking', 'linking', ['url' => ['required', 'string', new HttpsUrl]], ['url']),
+        ]);
+
+        self::assertSame(
+            ['url' => ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://']],
+            $this->builder()->build($schema, UserResource::class)['linking']['parameters']['properties'],
+        );
+    }
+
+    /**
+     * Test that a rule object contradicting an argument's rules fails, naming
+     * the scope and its resource.
+     *
+     * @return void
+     */
+    public function testRuleObjectContradictingAnArgumentFailsNamingTheScope(): void
+    {
+        $schema = new CompiledSchema([], scopes: [
+            'linking' => new CompiledScopeDefinition('linking', 'linking', ['url' => ['email', new HttpsUrl]], ['url']),
+        ]);
+
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The schema of the rule [%s] on the field [url] of the scope [linking] of %s sets [format] to a value its rules already set otherwise.',
+            HttpsUrl::class,
+            UserResource::class,
+        ));
+
+        $this->builder()->build($schema, UserResource::class);
     }
 
     /**

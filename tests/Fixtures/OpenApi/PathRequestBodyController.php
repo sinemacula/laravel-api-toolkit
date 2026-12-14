@@ -14,10 +14,12 @@ use Tests\Fixtures\Models\User;
  * Carries one action per discovery branch: a directive-named source, a
  * type-hinted rules source, rules sources following a bound model or a scalar,
  * a directive winning over a competing type-hint, a source refusing some of its
- * fields, a binary upload source, a throwing FormRequest, a plainly readable
- * FormRequest, a FormRequest with injected or no rules(), a FormRequest that
- * also declares static rules, a FormRequest yielding a non-array, a
- * non-named-type parameter, and read-only actions that must never carry a body.
+ * fields, a binary upload source, sources describing their fields rightly,
+ * wrongly and through a contradicting rule object, a throwing FormRequest, a
+ * plainly readable FormRequest, a FormRequest with injected or no rules(), a
+ * FormRequest that also declares static rules, a FormRequest yielding a
+ * non-array, a non-named-type parameter, and read-only actions that must never
+ * carry a body.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -90,6 +92,30 @@ final class PathRequestBodyController
      */
     #[RequestSchema(UploadRequestInput::class)]
     public function upload(): void {}
+
+    /**
+     * Create a resource from a source describing its fields.
+     *
+     * @return void
+     */
+    #[RequestSchema(DescribedRequestInput::class)]
+    public function described(): void {}
+
+    /**
+     * Create a resource from a source describing a field it does not declare.
+     *
+     * @return void
+     */
+    #[RequestSchema(MisdescribedRequestInput::class)]
+    public function misdescribed(): void {}
+
+    /**
+     * Create a resource from a source whose rule object contradicts its rules.
+     *
+     * @return void
+     */
+    #[RequestSchema(ConflictingRuleRequestInput::class)]
+    public function conflicting(): void {}
 
     /**
      * Create a resource from a FormRequest whose rules() throws.
