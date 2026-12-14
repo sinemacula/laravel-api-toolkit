@@ -541,6 +541,7 @@ final class OpenApiAudienceExportTest extends TestCase
         mkdir($this->docsDir);
 
         $this->getConfig()->set('api-toolkit.openapi.docs_path', $this->docsDir);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue', 'enum_reference', 'query_surface']);
 
         $command = $this->artisan('api-toolkit:docs:generate');
 

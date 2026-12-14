@@ -80,6 +80,27 @@ final class OpenApiExtensionSettings
     }
 
     /**
+     * Determine whether the document lists its error codes as x-error-codes.
+     *
+     * @return bool
+     */
+    public static function shouldExportErrorCodes(): bool
+    {
+        return ToolkitConfig::readBoolean('openapi.error_codes');
+    }
+
+    /**
+     * Determine whether a versioned document describes the version's lifecycle
+     * and lists every published version as x-api-versions.
+     *
+     * @return bool
+     */
+    public static function shouldExportApiVersions(): bool
+    {
+        return ToolkitConfig::readBoolean('openapi.api_versions');
+    }
+
+    /**
      * Return the tag group of each error-code enum's codes, keyed by the enum.
      *
      * @return array<class-string<\SineMacula\ApiToolkit\Contracts\ErrorCodeInterface>, string>

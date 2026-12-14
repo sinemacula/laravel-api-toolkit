@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi;
 
 use Illuminate\Container\Container;
+use SineMacula\ApiToolkit\Config\OpenApiExtensionSettings;
 use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Config\OpenApiWebhookSettings;
 use SineMacula\ApiToolkit\Enums\OperationOrder;
@@ -260,7 +261,10 @@ final readonly class OpenApiAssembler
         }
 
         unset($document['x-error-codes']);
-        $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
+
+        if (OpenApiExtensionSettings::shouldExportErrorCodes()) {
+            $document += array_filter(['x-error-codes' => $this->errorCodes->for($document)]);
+        }
 
         $document['paths'] = self::orderPaths($document['paths']);
 

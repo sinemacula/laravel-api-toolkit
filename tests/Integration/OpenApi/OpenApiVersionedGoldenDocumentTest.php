@@ -147,11 +147,10 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
 
         Carbon::setTestNow(Carbon::parse($today, 'UTC'));
 
-        $command = $this->artisan('api-toolkit:export-openapi', ['--all-versions' => true, '--output' => $this->directory . '/openapi.json']);
+        Config::set('api-toolkit.openapi.error_codes', true);
+        Config::set('api-toolkit.openapi.api_versions', true);
 
-        assert($command instanceof PendingCommand);
-
-        $command->assertSuccessful()->run();
+        $this->exportEveryVersion();
 
         foreach (self::FILES as $file) {
 
@@ -169,6 +168,50 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
 
             self::assertStringEqualsFile(self::GOLDEN . '/' . $file, $contents, sprintf('The [%s] export differs from its golden file.', $file));
         }
+    }
+
+    /**
+     * Test that by default each version's export is valid OpenAPI, still
+     * negotiated and dated by its version, without the error code or version
+     * catalogues.
+     *
+     * @return void
+     */
+    public function testDefaultExportOmitsTheCatalogues(): void
+    {
+        $this->exportEveryVersion();
+
+        foreach (['2026-01-01', '2027-01-01'] as $version) {
+
+            $file     = sprintf('public.%s.json', $version);
+            $contents = file_get_contents($this->directory . '/openapi.' . $file);
+
+            self::assertIsString($contents);
+
+            $this->assertValidExport($file, $contents);
+
+            /** @var array{info: array<string, mixed>, paths: array<string, array<string, array{parameters: list<array<string, mixed>>}>>} $document */
+            $document = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+
+            self::assertArrayNotHasKey('x-error-codes', $document);
+            self::assertArrayNotHasKey('x-api-versions', $document);
+            self::assertSame(['title' => 'Example API', 'version' => $version], $document['info']);
+            self::assertContains('Api-Version', array_column($document['paths']['/contacts']['post']['parameters'], 'name'));
+        }
+    }
+
+    /**
+     * Export every version's document and the manifest.
+     *
+     * @return void
+     */
+    private function exportEveryVersion(): void
+    {
+        $command = $this->artisan('api-toolkit:export-openapi', ['--all-versions' => true, '--output' => $this->directory . '/openapi.json']);
+
+        assert($command instanceof PendingCommand);
+
+        $command->assertSuccessful()->run();
     }
 
     /**

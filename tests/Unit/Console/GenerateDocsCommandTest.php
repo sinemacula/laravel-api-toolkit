@@ -73,6 +73,7 @@ final class GenerateDocsCommandTest extends TestCase
         $this->surfaceFile = $this->surfacePath('public');
 
         $this->getConfig()->set('api-toolkit.openapi.docs_path', $this->docsDir);
+        $this->getConfig()->set('api-toolkit.openapi.generated_guides', ['error_catalogue', 'enum_reference', 'query_surface']);
         $this->registerResourceMap();
         $this->registerRoutes();
     }

@@ -811,6 +811,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testErrorCodesAreThoseTheOperationsDocumentAndTheGlobalOnes(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->registerUserRoutes();
 
         $document   = $this->assemble();
@@ -833,12 +835,34 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
+     * Test that by default neither an unversioned nor a versioned document
+     * lists error codes, even one a hook writes.
+     *
+     * @return void
+     */
+    public function testErrorCodesAreLeftOutByDefault(): void
+    {
+        $this->publishVersions(static function (VersionedDocument $document): void {
+            $document->replace(['x-error-codes' => [['code' => 1]], ...$document->toArray()]);
+        });
+
+        $this->registerUserRoutes();
+
+        $assembler = $this->makeAssembler();
+
+        self::assertArrayNotHasKey('x-error-codes', $assembler->assemble());
+        self::assertArrayNotHasKey('x-error-codes', $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01')));
+    }
+
+    /**
      * Test that a document without operations carries no error codes.
      *
      * @return void
      */
     public function testDocumentWithoutOperationsCarriesNoErrorCodes(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         self::assertArrayNotHasKey('x-error-codes', $this->assembleEmptyAudience());
     }
 
@@ -850,6 +874,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testErrorCodesLeaveOutThoseOnlyAnotherAudienceDocuments(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->config()->set('api-toolkit.openapi.audiences', ['public' => [], 'internal' => []]);
 
         $this->router()->get('users', [PathFixtureController::class, 'index']);
@@ -874,6 +900,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testVersionedErrorCodesFollowTheHooksAndNegotiation(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->operation('users.index', static function (array $operation): array {
                 unset($operation['responses'][422]);
@@ -908,6 +936,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testHookWrittenErrorCodesAreReplaced(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->replace(['x-error-codes' => [['code' => 1]], ...$document->toArray()]);
         });
@@ -929,6 +959,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testGlobalErrorCodesOutliveAHookRemovingEveryErrorResponse(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->operation('users.index', static fn (array $operation): array => [...$operation, 'responses' => [200 => ['description' => 'OK.']]]);
         });
@@ -949,6 +981,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testHookRemovingEveryPathLeavesNoErrorCode(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->publishVersions(static function (VersionedDocument $document): void {
             $document->replace([...$document->toArray(), 'paths' => []]);
         });
@@ -966,6 +1000,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testVersionedErrorCodesWithoutNegotiationHoldNoRefusal(): void
     {
+        $this->config()->set('api-toolkit.openapi.error_codes', true);
+
         $this->publishVersions(static function (): void {});
 
         $this->router()->get('users', [PathFixtureController::class, 'index'])->name('users.index');
@@ -985,6 +1021,8 @@ final class OpenApiAssemblerTest extends TestCase
      */
     public function testVersionedDocumentIsFittedToItsVersion(): void
     {
+        $this->config()->set('api-toolkit.openapi.api_versions', true);
+
         $hooked = null;
 
         $this->publishVersions(static function (VersionedDocument $document) use (&$hooked): void {
@@ -1010,6 +1048,8 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertTrue($older['paths']['/users']['get']['deprecated']);
         self::assertNull($newer['paths']['/users']['get']['deprecated'] ?? null);
         self::assertSame(['2026-01-01', '2027-01-01'], [$older['info']['version'], $newer['info']['version']]);
+        self::assertArrayHasKey('x-api-versions', $older);
+        self::assertArrayHasKey('x-api-versions', $newer);
         self::assertContains('Api-Version', array_column($versioned, 'name'));
         self::assertSame(['/users', '/reports/legacy'], array_keys((array) $current['paths']));
         self::assertArrayNotHasKey('x-api-versions', $current);
@@ -1068,7 +1108,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $untagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'x-api-versions', 'x-error-codes'], array_keys($untagged));
+        self::assertSame(['openapi', 'info', 'paths', 'components'], array_keys($untagged));
     }
 
     /**
@@ -1724,7 +1764,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame('Lists the users.', $document['paths']['/users']['get']['description']);
         self::assertSame('path-fixture.index', $document['paths']['/users']['get']['operationId']);
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-error-codes'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
     }
 
@@ -1742,7 +1782,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $document = $this->assemble();
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups', 'x-error-codes'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
         self::assertSame([['name' => 'User']], $document['tags']);
         self::assertSame([['name' => 'Accounts', 'description' => 'Sign-in and profiles.', 'tags' => ['User']]], $document['x-tagGroups']);
     }
@@ -1761,7 +1801,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $document = $this->assemble();
 
-        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-error-codes'], array_keys($document));
+        self::assertSame(['openapi', 'info', 'paths', 'components', 'tags'], array_keys($document));
         self::assertSame([['name' => 'User', 'x-displayName' => 'People', 'x-meta' => ['schema' => []]]], $document['tags']);
     }
 

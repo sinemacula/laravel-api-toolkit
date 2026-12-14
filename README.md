@@ -1673,14 +1673,16 @@ request body, parameters and responses included; `schema()` reshapes a resource'
 naming the version; a change updates them, or removes them with `removeExamples()` to have them generated, which also
 points the operation's declared error examples back at the shared ones. The hooks never see what is documented after
 them: on each negotiated operation, the `Api-Version` header fixed to the version, required unless a pin resolver or
-fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; `info.version` as the
-version, with `x-api-version-deprecated-at` and `x-api-version-sunset-at`; and `x-api-versions`, every published version
-newest first with its `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the
-audience: those naming nothing, or one of the audience's operations, endpoints or resources. Each note carries its
-`kind`, `title`, `description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note
-naming only a misspelt endpoint concerns no audience. `x-error-codes` is built from the document the hooks leave, with
-these refusals, replacing any a hook writes, so a response a hook removes takes its code with it; the codes a request
-can get before it reaches an operation stay while the document has paths.
+fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; and `info.version` as
+the version. With `api-toolkit.openapi.api_versions` set to `true`, they also never see `x-api-version-deprecated-at`
+and `x-api-version-sunset-at` in `info`, or `x-api-versions`, every published version newest first with its
+`deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the audience: those naming
+nothing, or one of the audience's operations, endpoints or resources. Each note carries its `kind`, `title`,
+`description`, `endpoints` and `migration` (`before` and `after`), an unset one `null` or `[]`; a note naming only a
+misspelt endpoint concerns no audience. With `api-toolkit.openapi.error_codes` on, `x-error-codes` is built from the
+document the hooks leave, with these refusals, so a response a hook removes takes its code with it; the codes a request
+can get before it reaches an operation stay while the document has paths. An `x-error-codes` or `x-api-versions` a hook
+writes is replaced, or removed while its setting is off.
 
 A change names a webhook by its name wherever it names an operation: `removesOperations()` leaves it out of that
 version's document and every newer one, `operation()` and `removeExamples()` reach it, and its note lists it as `POST
@@ -2105,10 +2107,9 @@ php artisan api-toolkit:docs:generate
 
 With versioning enabled the guides describe the version a bare export writes, the newest not retired.
 
-`api-toolkit.openapi.generated_guides` lists the guides written: `error_catalogue`, `enum_reference` and
-`query_surface`, all by default. A site rendering `x-error-codes`, the enum schemas and `x-query-surface` itself can
-leave them out. The command never deletes a file, so delete a guide's committed file once it is no longer written, or
-it still joins the description.
+`api-toolkit.openapi.generated_guides` lists the guides written: any of `error_catalogue`, `enum_reference` and
+`query_surface`. None is listed by default, and the command then reports that no guide is enabled. The command never
+deletes a file, so delete a guide's committed file once it is no longer written, or it still joins the description.
 
 #### Examples
 
@@ -2405,8 +2406,8 @@ is configured; a file for a group an audience's document does not show is accept
 
 #### Error Codes
 
-Every document lists the error codes its operations document as the top-level `x-error-codes` extension, each once and
-ordered by code:
+Set `api-toolkit.openapi.error_codes` to `true` to list the error codes a document's operations document as the
+top-level `x-error-codes` extension, each once and ordered by code:
 
 ```json
 [
@@ -2427,8 +2428,8 @@ ordered by code:
 ```
 
 `name` is the code's title, else `Error <code>`; `description` is its catalogue detail and `status` its HTTP status.
-`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group; `ErrorCode::class` stands for the
-toolkit's own codes:
+`api-toolkit.openapi.error_code_groups` maps an error-code enum to a tag group, read only while `error_codes` is on;
+`ErrorCode::class` stands for the toolkit's own codes:
 
 ```php
 'error_code_groups' => [

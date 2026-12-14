@@ -1398,6 +1398,7 @@ final class OpenApiQuerySurfaceContractTest extends TestCase
         }
 
         Config::set('api-toolkit.openapi.docs_path', $this->docsDir);
+        Config::set('api-toolkit.openapi.generated_guides', ['error_catalogue', 'enum_reference', 'query_surface']);
 
         $command = $this->artisan('api-toolkit:docs:generate');
 

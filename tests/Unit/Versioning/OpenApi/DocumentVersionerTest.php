@@ -55,7 +55,7 @@ final class DocumentVersionerTest extends TestCase
 
     /**
      * Publish a deprecated version, a version removing the legacy reports, one
-     * renaming the user's name, and a staged one.
+     * renaming the user's name, and a staged one, and document them.
      *
      * @return void
      */
@@ -64,6 +64,7 @@ final class DocumentVersionerTest extends TestCase
     {
         parent::setUp();
 
+        Config::set('api-toolkit.openapi.api_versions', true);
         Config::set('api-toolkit.versioning.versions', [
             ['date' => '2025-06-01', 'retired' => true],
             ['date' => '2026-01-01', 'deprecated_at' => '2027-01-01', 'sunset_at' => '2027-12-01', 'guide' => 'https://example.com/migrating'],
@@ -421,6 +422,29 @@ final class DocumentVersionerTest extends TestCase
 
         self::assertSame($document, $describe());
         self::assertSame(['version' => '2027-01-01'], $this->versioner('2027-01-01')->describe([], new DocumentedRoutes([], false), 'public')['info']);
+    }
+
+    /**
+     * Test that, with the published versions undocumented, the info names only
+     * the version, keeping the lifecycle keys the document already holds, and
+     * any versions a hook listed are removed.
+     *
+     * @return void
+     */
+    public function testDescribeLeavesTheCatalogueOutWhenApiVersionsIsOff(): void
+    {
+        Config::set('api-toolkit.openapi.api_versions', false);
+
+        $document = [
+            'info'           => ['title' => 'Example API', 'version' => '1.0.0', 'x-api-version-sunset-at' => '2030-01-01'],
+            'components'     => ['schemas' => []],
+            'x-api-versions' => [['version' => '2026-01-01']],
+        ];
+
+        self::assertSame(
+            ['info' => ['title' => 'Example API', 'version' => '2026-01-01', 'x-api-version-sunset-at' => '2030-01-01'], 'components' => ['schemas' => []]],
+            $this->versioner('2026-01-01')->describe($document, new DocumentedRoutes([], false), 'public'),
+        );
     }
 
     /**
