@@ -246,10 +246,8 @@ final readonly class RuleSchemas
             return [$leaf[$keyword]];
         }
 
-        /** @var list<array<array-key, mixed>> $subschemas */
-        $subschemas = [...(array) ($leaf['allOf'] ?? []), ...(array) ($leaf['anyOf'] ?? [])];
-
-        return array_column($subschemas, $keyword);
+        /** @var array{allOf?: list<array<array-key, mixed>>, anyOf?: list<array<array-key, mixed>>} $leaf */
+        return array_column([...$leaf['allOf'] ?? [], ...$leaf['anyOf'] ?? []], $keyword);
     }
 
     /**
