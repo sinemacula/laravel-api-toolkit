@@ -32,7 +32,7 @@ final class OpenApiWebhookSettings
     private const string HEADER = 'an array of an optional non-empty string description and an optional array schema';
 
     /** @var string What the event property accepts */
-    private const string EVENT_PROPERTY = 'a property other than data, which takes the payload, or null';
+    private const string EVENT_PROPERTY = 'a property other than %s, which takes the payload, or null';
 
     /** @var string A response key: a status, a status range or default */
     private const string RESPONSE_KEY = '/^(?:[1-5]XX|default)$/D';
@@ -101,6 +101,18 @@ final class OpenApiWebhookSettings
     }
 
     /**
+     * Return the envelope property each webhook's payload fills.
+     *
+     * @return string
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public static function payloadProperty(): string
+    {
+        return ToolkitConfig::readString('openapi.webhooks.payload_property');
+    }
+
+    /**
      * Return the envelope property pinned to each webhook's name, if any.
      *
      * @return string|null
@@ -110,9 +122,10 @@ final class OpenApiWebhookSettings
     public static function eventProperty(): ?string
     {
         $property = ToolkitConfig::readNullableString('openapi.webhooks.event_property');
+        $payload  = self::payloadProperty();
 
-        if ($property === 'data') {
-            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.webhooks.event_property'), self::EVENT_PROPERTY, $property);
+        if ($property === $payload) {
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.webhooks.event_property'), sprintf(self::EVENT_PROPERTY, $payload), $property);
         }
 
         return $property;

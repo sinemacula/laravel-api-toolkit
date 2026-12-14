@@ -25,6 +25,7 @@ use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\Webhooks\ConfigurableEnvelope;
 use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\PayloadEnvelope;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UndescribedWebhook;
@@ -252,6 +253,39 @@ final class WebhookBuilderTest extends TestCase
     }
 
     /**
+     * Test that each body fills the configured payload property beneath the
+     * envelope's documentation of it and the webhook's data description,
+     * leaving an ordinary data property as the envelope declares it.
+     *
+     * @return void
+     */
+    public function testEachBodyFillsTheConfiguredPayloadProperty(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.envelope', PayloadEnvelope::class);
+        Config::set('api-toolkit.openapi.webhooks.payload_property', 'payload');
+        Config::set('api-toolkit.openapi.webhooks.event_property', 'type');
+
+        $built = $this->builder()->build([self::webhook(WebhookPingedWebhook::class), self::inline(self::INVOICE)], [], 'public');
+
+        self::assertSame([
+            'description' => 'Sent when a webhook is pinged.',
+            'type'        => 'object',
+            'properties'  => [
+                'id'      => ['type' => 'string'],
+                'type'    => ['description' => 'The event the request reports.', 'const' => 'webhook.pinged'],
+                'data'    => ['type' => 'object', 'description' => 'Delivery metadata.'],
+                'payload' => ['title' => 'Payload', 'description' => 'A reference to the pinged webhook.', '$ref' => '#/components/schemas/SignedInShape'],
+            ],
+            'required'             => ['id', 'type', 'data', 'payload'],
+            'additionalProperties' => false,
+        ], $built['webhook.pinged']['post']['requestBody']['content']['application/json']['schema']);
+        self::assertSame(
+            ['title' => 'Payload', 'description' => 'The resource the event happened to.', 'type' => 'object', 'properties' => ['id' => ['type' => 'string']]],
+            $built['invoice.payment_failed']['post']['requestBody']['content']['application/json']['schema']['properties']['payload'],
+        );
+    }
+
+    /**
      * Test that an envelope without an event property only has its data filled.
      *
      * @return void
@@ -466,7 +500,7 @@ final class WebhookBuilderTest extends TestCase
      * Provide the envelope classes, or the schemas of an envelope, breaking
      * their contract.
      *
-     * @return iterable<string, array{array<string, mixed>|string, string|null, string}>
+     * @return iterable<string, array{0: array<string, mixed>|string, 1: string|null, 2: string, 3?: string}>
      */
     public static function brokenEnvelopes(): iterable
     {
@@ -488,6 +522,8 @@ final class WebhookBuilderTest extends TestCase
         yield 'required not a list' => [[...$filled, 'required' => 'data'], null, $undeclared];
         yield 'no event' => [WebhookEnvelope::class, 'event', 'must declare and require the event property'];
         yield 'optional event' => [[...$filled, 'properties' => ['data' => [], 'event' => []]], 'event', 'must declare and require the event property'];
+        yield 'no configured payload' => [$filled, null, 'must declare and require the payload property', 'payload'];
+        yield 'optional configured payload' => [[...$filled, 'properties' => ['data' => [], 'payload' => []]], null, 'must declare and require the payload property', 'payload'];
     }
 
     /**
@@ -497,10 +533,11 @@ final class WebhookBuilderTest extends TestCase
      * @param  array<string, mixed>|string  $envelope
      * @param  string|null  $event
      * @param  string  $rule
+     * @param  string  $payload
      * @return void
      */
     #[DataProvider('brokenEnvelopes')]
-    public function testEnvelopeBreakingItsContractIsRefused(array|string $envelope, ?string $event, string $rule): void
+    public function testEnvelopeBreakingItsContractIsRefused(array|string $envelope, ?string $event, string $rule, string $payload = 'data'): void
     {
         if (is_array($envelope)) {
             ConfigurableEnvelope::$schema = $envelope;
@@ -508,6 +545,7 @@ final class WebhookBuilderTest extends TestCase
         }
 
         Config::set('api-toolkit.openapi.webhooks.envelope', $envelope);
+        Config::set('api-toolkit.openapi.webhooks.payload_property', $payload);
         Config::set('api-toolkit.openapi.webhooks.event_property', $event);
 
         $this->expectException(WebhookDeclarationException::class);

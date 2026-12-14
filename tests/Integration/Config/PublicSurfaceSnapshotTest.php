@@ -121,6 +121,7 @@ final class PublicSurfaceSnapshotTest extends TestCase
         'api-toolkit.openapi.webhooks.envelope',
         'api-toolkit.openapi.webhooks.event_property',
         'api-toolkit.openapi.webhooks.headers',
+        'api-toolkit.openapi.webhooks.payload_property',
         'api-toolkit.openapi.webhooks.responses',
         'api-toolkit.parser.alias',
         'api-toolkit.parser.defaults.limit',

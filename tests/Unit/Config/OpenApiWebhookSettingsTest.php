@@ -37,7 +37,8 @@ final class OpenApiWebhookSettingsTest extends TestCase
 
     /**
      * Test that no webhook, header, envelope or event property is configured by
-     * default, and a receiver's acceptance is its one response.
+     * default, the payload fills data, and a receiver's acceptance is its one
+     * response.
      *
      * @return void
      */
@@ -46,6 +47,7 @@ final class OpenApiWebhookSettingsTest extends TestCase
         self::assertSame([], OpenApiWebhookSettings::classes());
         self::assertSame([], OpenApiWebhookSettings::headers());
         self::assertNull(OpenApiWebhookSettings::envelope());
+        self::assertSame('data', OpenApiWebhookSettings::payloadProperty());
         self::assertNull(OpenApiWebhookSettings::eventProperty());
         self::assertSame(['2XX' => 'The receiver accepted the request.'], OpenApiWebhookSettings::responses());
     }
@@ -161,11 +163,11 @@ final class OpenApiWebhookSettingsTest extends TestCase
     }
 
     /**
-     * Test that the event property may not be data, which the payload fills.
+     * Test that the event property may not be the property the payload fills.
      *
      * @return void
      */
-    public function testRefusesDataAsTheEventProperty(): void
+    public function testRefusesThePayloadPropertyAsTheEventProperty(): void
     {
         Config::set('api-toolkit.openapi.webhooks.event_property', 'data');
 
@@ -173,6 +175,28 @@ final class OpenApiWebhookSettingsTest extends TestCase
             OpenApiWebhookSettings::eventProperty(...),
             'The api-toolkit.openapi.webhooks.event_property setting must be a property other than data, which takes the payload, or null; [\'data\'] given.',
         );
+
+        Config::set('api-toolkit.openapi.webhooks.payload_property', 'payload');
+        Config::set('api-toolkit.openapi.webhooks.event_property', 'payload');
+
+        $this->assertRefused(
+            OpenApiWebhookSettings::eventProperty(...),
+            'The api-toolkit.openapi.webhooks.event_property setting must be a property other than payload, which takes the payload, or null; [\'payload\'] given.',
+        );
+    }
+
+    /**
+     * Test that data may be the event property once the payload fills another
+     * property.
+     *
+     * @return void
+     */
+    public function testAcceptsDataAsTheEventPropertyWhenThePayloadFillsAnother(): void
+    {
+        Config::set('api-toolkit.openapi.webhooks.payload_property', 'payload');
+        Config::set('api-toolkit.openapi.webhooks.event_property', 'data');
+
+        self::assertSame('data', OpenApiWebhookSettings::eventProperty());
     }
 
     /**
