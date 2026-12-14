@@ -1564,7 +1564,10 @@ final class OpenApiAssemblerTest extends TestCase
         $updated = $document['webhooks']['user.updated']['post'];
 
         self::assertSame('Sent when a user changes.', $updated['description']);
-        self::assertSame(['$ref' => '#/components/schemas/User'], $updated['requestBody']['content']['application/json']['schema']['properties']['data']);
+        self::assertSame(
+            ['description' => 'The resource the event happened to.', '$ref' => '#/components/schemas/User'],
+            $updated['requestBody']['content']['application/json']['schema']['properties']['data'],
+        );
         self::assertSame([['name' => 'User'], ['name' => 'Sessions']], $document['tags']);
         self::assertSame(
             ['CursorPaginationLinks', 'CursorPaginationMeta', 'MfaChallenge', 'Organization', 'PaginationLinks', 'PaginationMeta', 'SignedInShape', 'User', 'UserStatus'],

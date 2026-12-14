@@ -39,6 +39,9 @@ final readonly class DocumentedWebhookCollector
     /** The message for a webhook sent since an unpublished version */
     private const string SINCE_MESSAGE = 'The webhook [%s] on [%s] is sent since [%s], which is not a published API version.';
 
+    /** The message for a webhook describing a data property no envelope declares */
+    private const string ENVELOPELESS_MESSAGE = 'The webhook [%s] on [%s] declares dataDescription, but api-toolkit.openapi.webhooks.envelope configures no envelope.';
+
     /**
      * Constructor.
      *
@@ -88,6 +91,7 @@ final readonly class DocumentedWebhookCollector
 
             $this->assertUnclaimed($class, $webhook->name, $owners, $routeNames);
             $this->assertPublished($class, $webhook);
+            $this->assertEnveloped($class, $webhook);
 
             $owners[$webhook->name] = $class;
 
@@ -176,6 +180,25 @@ final readonly class DocumentedWebhookCollector
         }
 
         throw new WebhookDeclarationException(sprintf(self::SINCE_MESSAGE, $webhook->name, $class, $webhook->since));
+    }
+
+    /**
+     * Assert that a webhook describing the envelope's data property has an
+     * envelope configured.
+     *
+     * @param  string  $class
+     * @param  \SineMacula\ApiToolkit\OpenApi\Attributes\Webhook  $webhook
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
+     */
+    private function assertEnveloped(string $class, Webhook $webhook): void
+    {
+        if ($webhook->dataDescription === null || OpenApiWebhookSettings::envelope() !== null) {
+            return;
+        }
+
+        throw new WebhookDeclarationException(sprintf(self::ENVELOPELESS_MESSAGE, $webhook->name, $class));
     }
 
     /**

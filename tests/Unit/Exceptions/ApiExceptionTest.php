@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Tests\Unit\Exceptions;
 
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Lang;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -13,6 +14,7 @@ use SineMacula\ApiToolkit\Enums\ErrorCode;
 use SineMacula\ApiToolkit\Exceptions\ApiException;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\HttpException;
+use SineMacula\ApiToolkit\Exceptions\MaintenanceModeException;
 use SineMacula\Http\Enums\HttpStatus;
 use Tests\Fixtures\Enums\AppErrorCode;
 
@@ -222,6 +224,119 @@ final class ApiExceptionTest extends TestCase
         $exception = (new \ReflectionClass(BadRequestException::class))->newInstanceWithoutConstructor();
 
         self::assertSame(self::BAD_REQUEST_DETAIL, $exception->getCustomDetail());
+    }
+
+    /**
+     * Provide application names with the replacements each yields.
+     *
+     * @return iterable<string, array{mixed, array{app: string}}>
+     */
+    public static function detailReplacementsProvider(): iterable
+    {
+        yield 'string name' => ['Acme', ['app' => 'Acme']];
+        yield 'missing name' => [null, ['app' => 'The application']];
+        yield 'non-string name' => [['Acme'], ['app' => 'The application']];
+    }
+
+    /**
+     * Test that the detail replacements name the application, or fall back to a
+     * generic subject when the name is not a string.
+     *
+     * @param  mixed  $name
+     * @param  array{app: string}  $replacements
+     * @return void
+     */
+    #[DataProvider('detailReplacementsProvider')]
+    public function testGetDetailReplacementsNamesTheApplication(mixed $name, array $replacements): void
+    {
+        Config::set('app.name', $name);
+
+        self::assertSame($replacements, ApiException::getDetailReplacements());
+    }
+
+    /**
+     * Test that the shipped maintenance detail holds the :app placeholder.
+     *
+     * @return void
+     */
+    public function testShippedMaintenanceDetailCarriesTheApplicationPlaceholder(): void
+    {
+        self::assertSame(
+            ':app is currently in maintenance mode, please try again a little later',
+            Lang::get('api-toolkit::exceptions.' . ErrorCode::MAINTENANCE_MODE->getCode() . '.detail'),
+        );
+    }
+
+    /**
+     * Provide application names with the maintenance detail each renders.
+     *
+     * @return iterable<string, array{string|null, string}>
+     */
+    public static function maintenanceDetailProvider(): iterable
+    {
+        yield 'string name' => ['Acme', 'Acme is currently in maintenance mode, please try again a little later'];
+        yield 'missing name' => [null, 'The application is currently in maintenance mode, please try again a little later'];
+    }
+
+    /**
+     * Test that a catalogue detail names the application in the detail and the
+     * message.
+     *
+     * @param  string|null  $name
+     * @param  string  $detail
+     * @return void
+     */
+    #[DataProvider('maintenanceDetailProvider')]
+    public function testCatalogueDetailNamesTheApplication(?string $name, string $detail): void
+    {
+        Config::set('app.name', $name);
+
+        $exception = new MaintenanceModeException;
+
+        self::assertSame($detail, $exception->getCustomDetail());
+        self::assertSame($detail, $exception->getMessage());
+    }
+
+    /**
+     * Test that an overridden detail can name the application.
+     *
+     * @return void
+     */
+    public function testDetailOverrideNamesTheApplication(): void
+    {
+        Config::set('app.name', 'Acme');
+        Lang::addLines(['exceptions.' . ErrorCode::BAD_REQUEST->getCode() . '.detail' => ':app could not read the request'], 'en', 'api-toolkit');
+
+        self::assertSame('Acme could not read the request', (new BadRequestException)->getCustomDetail());
+    }
+
+    /**
+     * Test that a detail names the application as configured when it is read,
+     * not when the translations were loaded.
+     *
+     * @return void
+     */
+    public function testDetailNamesTheApplicationAsConfiguredWhenRead(): void
+    {
+        Config::set('app.name', 'Acme');
+
+        self::assertSame('Acme is currently in maintenance mode, please try again a little later', (new MaintenanceModeException)->getCustomDetail());
+
+        Config::set('app.name', 'Beta');
+
+        self::assertSame('Beta is currently in maintenance mode, please try again a little later', (new MaintenanceModeException)->getCustomDetail());
+    }
+
+    /**
+     * Test that a detail the exception is raised with keeps its placeholder.
+     *
+     * @return void
+     */
+    public function testRaisedDetailKeepsItsPlaceholder(): void
+    {
+        Config::set('app.name', 'Acme');
+
+        self::assertSame(':app is busy', (new BadRequestException(detail: ':app is busy'))->getCustomDetail());
     }
 
     /**

@@ -30,6 +30,7 @@ use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\UserPostController;
 use Tests\Fixtures\OpenApi\Webhooks\ArticlePublishedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
+use Tests\Fixtures\OpenApi\Webhooks\WebhookPingedWebhook;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TaggedArticleResource;
@@ -100,7 +101,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
             'internal' => ['info' => ['title' => 'Example Internal API'], 'servers' => [['url' => 'https://internal.example.com']]],
         ]);
         Config::set('api-toolkit.openapi.webhooks', [
-            'classes'        => [ArticlePublishedWebhook::class],
+            'classes'        => [ArticlePublishedWebhook::class, WebhookPingedWebhook::class],
             'headers'        => ['Webhook-Signature' => ['description' => 'The HMAC-SHA256 of the body.']],
             'envelope'       => WebhookEnvelope::class,
             'event_property' => 'type',

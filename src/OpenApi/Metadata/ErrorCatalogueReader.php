@@ -295,7 +295,7 @@ final class ErrorCatalogueReader
     private function resolveDetail(int $code): string
     {
         $key         = sprintf('api-toolkit::exceptions.%d.detail', $code);
-        $translation = Lang::get($key);
+        $translation = Lang::get($key, ApiException::getDetailReplacements());
 
         return is_string($translation) ? $translation : '';
     }
