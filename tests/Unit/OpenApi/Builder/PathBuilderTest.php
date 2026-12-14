@@ -1510,7 +1510,7 @@ final class PathBuilderTest extends TestCase
                 'content'  => [
                     'application/json' => [
                         'schema' => (new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder))
-                            ->translate(ArticleRequestInput::rules()),
+                            ->translate(ArticleRequestInput::rules(), ArticleRequestInput::class),
                     ],
                 ],
             ],

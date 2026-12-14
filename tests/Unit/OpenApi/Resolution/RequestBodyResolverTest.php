@@ -5,10 +5,13 @@ declare(strict_types = 1);
 namespace Tests\Unit\OpenApi\Resolution;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RequestBodyResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
+use Tests\Fixtures\OpenApi\ConflictingRuleRequestInput;
+use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\Fixtures\OpenApi\ParityRequestBodyController;
 use Tests\Fixtures\OpenApi\PathBodylessRequestController;
 use Tests\Fixtures\OpenApi\PathBodyPresenceController;
@@ -375,7 +378,7 @@ final class RequestBodyResolverTest extends TestCase
     public function testPropertylessSchemaResolvesToNull(): void
     {
         $schema = (new RulesToSchemaTranslator(new RuleNormaliser, new FieldSchemaBuilder))
-            ->translate(TopLevelListRequestInput::rules());
+            ->translate(TopLevelListRequestInput::rules(), TopLevelListRequestInput::class);
 
         self::assertSame(['type' => 'array', 'items' => ['type' => 'string']], $schema);
         self::assertNull($this->resolver()->resolve(PathBodylessRequestController::class, 'listPayload'));
@@ -406,6 +409,58 @@ final class RequestBodyResolverTest extends TestCase
         self::assertNotNull($rename);
         self::assertSame(['ABC'], $signUp['content']['application/json']['schema']['properties']['code']['examples']);
         self::assertSame(['Ada Lovelace'], $rename['content']['application/json']['schema']['properties']['name']['examples']);
+    }
+
+    /**
+     * Test that the descriptions a source gives its fields, and the schema its
+     * rule object describes, reach the body.
+     *
+     * @return void
+     */
+    public function testSourceFieldDescriptionsAndRuleSchemasReachTheBody(): void
+    {
+        self::assertSame([
+            'required' => true,
+            'content'  => [
+                'application/json' => [
+                    'schema' => [
+                        'type'       => 'object',
+                        'properties' => [
+                            'endpoint' => ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://', 'description' => 'The URL deliveries are posted to.'],
+                            'active'   => ['type' => 'boolean', 'description' => 'Whether deliveries are sent.'],
+                            'headers'  => [
+                                'type'  => 'array',
+                                'items' => [
+                                    'type'       => 'object',
+                                    'properties' => ['name' => ['type' => 'string', 'description' => 'The name of the header.']],
+                                    'required'   => ['name'],
+                                ],
+                                'description' => 'The headers each delivery carries.',
+                            ],
+                        ],
+                        'required' => ['endpoint'],
+                    ],
+                ],
+            ],
+        ], $this->resolver()->resolve(PathRequestBodyController::class, 'described'));
+    }
+
+    /**
+     * Test that a rule object contradicting its field's rules fails, naming the
+     * rules source.
+     *
+     * @return void
+     */
+    public function testRuleObjectContradictingItsFieldFailsNamingTheSource(): void
+    {
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The schema of the rule [%s] on the field [contact] of %s sets [format] to a value its rules already set otherwise.',
+            HttpsUrl::class,
+            ConflictingRuleRequestInput::class,
+        ));
+
+        $this->resolver()->resolve(PathRequestBodyController::class, 'conflicting');
     }
 
     /**
