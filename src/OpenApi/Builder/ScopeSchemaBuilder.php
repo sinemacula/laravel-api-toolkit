@@ -33,7 +33,7 @@ final readonly class ScopeSchemaBuilder
      * name.
      *
      * @param  \SineMacula\ApiToolkit\Schema\CompiledSchema  $compiled
-     * @param  string  $resource
+     * @param  class-string  $resource
      * @return array<string, array<string, mixed>>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
@@ -47,7 +47,7 @@ final readonly class ScopeSchemaBuilder
      * Describe one named scope, closing its arguments to undeclared ones.
      *
      * @param  \SineMacula\ApiToolkit\Schema\CompiledScopeDefinition  $scope
-     * @param  string  $resource
+     * @param  class-string  $resource
      * @return array<string, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException

@@ -173,7 +173,7 @@ final readonly class RuleSchemas
             throw $fail(self::TYPE_MESSAGE, $keyword);
         }
 
-        $merged = $this->combine($keyword, $leaf[$keyword] ?? null, $value);
+        $merged = $this->combine($keyword, $leaf, $value);
 
         if ($merged === null) {
             throw $fail(self::CONFLICT_MESSAGE, $keyword);
@@ -209,24 +209,47 @@ final readonly class RuleSchemas
     }
 
     /**
-     * Combine the value the rules give a keyword with the one a rule describes,
-     * null when they contradict each other.
+     * Combine the values the rules give a keyword with the one a rule
+     * describes, null when they contradict each other.
      *
      * @param  string  $keyword
-     * @param  mixed  $current
+     * @param  array<string, mixed>  $leaf
      * @param  mixed  $value
      * @return mixed
      */
-    private function combine(string $keyword, mixed $current, mixed $value): mixed
+    private function combine(string $keyword, array $leaf, mixed $value): mixed
     {
+        $current = $leaf[$keyword] ?? null;
+        $given   = $this->given($keyword, $leaf);
+
         return match (true) {
-            $current === null                            => $value,
+            $given === []                                => $value,
             in_array($keyword, self::LOWER_BOUNDS, true) => max($current, $value),
             in_array($keyword, self::UPPER_BOUNDS, true) => min($current, $value),
             $keyword === 'uniqueItems'                   => $current === true || $value === true,
-            $current === $value                          => $current,
+            in_array($value, $given, true)               => $value,
             default                                      => null,
         };
+    }
+
+    /**
+     * Read the value the rules give a keyword on the field, else the values the
+     * subschemas they split it into give it.
+     *
+     * @param  string  $keyword
+     * @param  array<string, mixed>  $leaf
+     * @return list<mixed>
+     */
+    private function given(string $keyword, array $leaf): array
+    {
+        if (isset($leaf[$keyword])) {
+            return [$leaf[$keyword]];
+        }
+
+        /** @var list<array<array-key, mixed>> $subschemas */
+        $subschemas = [...(array) ($leaf['allOf'] ?? []), ...(array) ($leaf['anyOf'] ?? [])];
+
+        return array_column($subschemas, $keyword);
     }
 
     /**

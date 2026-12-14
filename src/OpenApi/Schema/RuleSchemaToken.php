@@ -27,6 +27,9 @@ final readonly class RuleSchemaToken
      */
     public function token(string $rule, array $schema): string
     {
+        // A value JSON cannot encode is carried as null, which no keyword takes
+        $schema = array_map(static fn (mixed $value): mixed => json_encode($value) === false ? null : $value, $schema);
+
         return self::NAME . ':' . json_encode(['rule' => $rule, 'schema' => $schema], JSON_PRESERVE_ZERO_FRACTION | JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 

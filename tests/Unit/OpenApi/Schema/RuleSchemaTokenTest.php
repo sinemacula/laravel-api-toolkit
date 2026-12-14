@@ -53,18 +53,33 @@ final class RuleSchemaTokenTest extends TestCase
     }
 
     /**
-     * Test that a value JSON cannot encode is carried as null rather than
-     * losing the token.
+     * Provide values JSON cannot encode.
      *
+     * @return iterable<string, array{mixed}>
+     */
+    public static function unencodableProvider(): iterable
+    {
+        yield 'invalid UTF-8' => ["\xff"];
+        yield 'infinity' => [INF];
+        yield 'not a number' => [NAN];
+        yield 'list holding infinity' => [[1, -INF]];
+    }
+
+    /**
+     * Test that a value JSON cannot encode is carried as null rather than
+     * losing the token or reading back as another value.
+     *
+     * @param  mixed  $value
      * @return void
      */
-    public function testUnencodableValueIsCarriedAsNull(): void
+    #[DataProvider('unencodableProvider')]
+    public function testUnencodableValueIsCarriedAsNull(mixed $value): void
     {
         $token = new RuleSchemaToken;
 
         self::assertSame(
-            ['rule' => HttpsUrl::class, 'schema' => ['format' => null]],
-            $token->read(substr($token->token(HttpsUrl::class, ['format' => "\xff"]), strlen(RuleSchemaToken::NAME) + 1)),
+            ['rule' => HttpsUrl::class, 'schema' => ['minLength' => 1, 'maximum' => null]],
+            $token->read(substr($token->token(HttpsUrl::class, ['minLength' => 1, 'maximum' => $value]), strlen(RuleSchemaToken::NAME) + 1)),
         );
     }
 

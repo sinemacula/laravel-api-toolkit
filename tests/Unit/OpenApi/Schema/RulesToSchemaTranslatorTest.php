@@ -1138,6 +1138,22 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
+     * Test that an index child the array rule names documents its property,
+     * while one it does not name is left out.
+     *
+     * @return void
+     */
+    public function testIndexChildTheArrayRuleNamesDocumentsItsProperty(): void
+    {
+        self::assertSame([
+            'type'                 => ['object', 'array'],
+            'properties'           => [0 => ['type' => 'string'], 'name' => []],
+            'additionalProperties' => false,
+            'maxItems'             => 1,
+        ], $this->translator()->translate(['tags' => 'array:0,name', 'tags.0' => 'string', 'tags.1' => 'integer'], self::class)['properties']['tags']);
+    }
+
+    /**
      * Test that an index child of a non-array documents a named property.
      *
      * @return void
@@ -1837,6 +1853,33 @@ final class RulesToSchemaTranslatorTest extends TestCase
         self::assertSame(
             ['type' => ['object', 'array'], 'minItems' => 2, 'minProperties' => 2],
             $this->translator()->translate(['tags' => ['array', $this->describing(['minItems' => 2])]], self::class)['properties']['tags'],
+        );
+    }
+
+    /**
+     * Test that a rule object's schema on an index the array rule names lands
+     * on its property.
+     *
+     * @return void
+     */
+    public function testRuleSchemaOnAnIndexTheArrayRuleNamesLandsOnItsProperty(): void
+    {
+        $schema = $this->translator()->translate(['tags' => 'array:0,name', 'tags.0' => ['string', $this->describing(['minLength' => 3])]], self::class);
+
+        self::assertSame(['type' => 'string', 'minLength' => 3], $schema['properties']['tags']['properties'][0]);
+    }
+
+    /**
+     * Test that a rule object's unique items leave an array its children make
+     * an object.
+     *
+     * @return void
+     */
+    public function testRuleSchemaUniqueItemsLeaveAnArrayMadeAnObject(): void
+    {
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['name' => []], 'required' => ['name']],
+            $this->translator()->translate(['meta' => ['array', $this->describing(['uniqueItems' => true])], 'meta.name' => 'required'], self::class)['properties']['meta'],
         );
     }
 

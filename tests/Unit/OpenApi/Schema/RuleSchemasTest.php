@@ -279,6 +279,51 @@ final class RuleSchemasTest extends TestCase
     }
 
     /**
+     * Provide fields whose rules split a single-valued keyword into subschemas.
+     *
+     * @return iterable<string, array{array<string, mixed>, string, string}>
+     */
+    public static function subschemaProvider(): iterable
+    {
+        yield 'patterns all must match' => [['type' => 'string', 'allOf' => [['pattern' => '^a'], ['pattern' => 'b$']]], 'pattern', 'b$'];
+        yield 'formats one must match' => [['type' => 'string', 'anyOf' => [['format' => 'ipv4'], ['format' => 'ipv6']]], 'format', 'ipv4'];
+    }
+
+    /**
+     * Test that a single-valued keyword the rules set in a subschema is
+     * accepted alike, and fails set otherwise.
+     *
+     * @param  array<string, mixed>  $leaf
+     * @param  string  $keyword
+     * @param  string  $alike
+     * @return void
+     */
+    #[DataProvider('subschemaProvider')]
+    public function testSingleValuedKeywordTheRulesSetInASubschemaFailsOtherwise(array $leaf, string $keyword, string $alike): void
+    {
+        self::assertSame([...$leaf, $keyword => $alike], $this->merge($leaf, [$keyword => $alike]));
+
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf(self::PREFIX . ' sets [%s] to a value its rules already set otherwise.', $keyword));
+
+        $this->merge($leaf, [$keyword => 'other']);
+    }
+
+    /**
+     * Test that a keyword the rules set on the field is compared against that
+     * value alone, not the subschemas beside it.
+     *
+     * @return void
+     */
+    public function testKeywordTheRulesSetOnTheFieldOutranksItsSubschemas(): void
+    {
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(self::PREFIX . ' sets [format] to a value its rules already set otherwise.');
+
+        $this->merge(['type' => 'string', 'format' => 'ipv6', 'anyOf' => [['format' => 'ipv4'], ['format' => 'ipv6']]], ['format' => 'ipv4']);
+    }
+
+    /**
      * Test that the schemas of several rule objects merge in turn.
      *
      * @return void

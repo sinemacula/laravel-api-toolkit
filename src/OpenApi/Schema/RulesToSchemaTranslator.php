@@ -117,7 +117,7 @@ final readonly class RulesToSchemaTranslator
         $isArray = in_array('array', (array) ($schema['type'] ?? []), true);
 
         if ($isArray) {
-            $grouped = $this->withoutIndices($grouped);
+            $grouped = $this->withoutIndices($grouped, $this->allowedKeys($tokens) ?? []);
         }
 
         $enclosed = in_array(true, $demands, true);
@@ -266,17 +266,19 @@ final readonly class RulesToSchemaTranslator
     }
 
     /**
-     * Drop the children an array field keys by a list index.
+     * Drop the children an array field keys by a list index its `array:` rule
+     * does not name.
      *
      * They constrain one element, so keeping them would document a list as an
      * object.
      *
      * @param  array<array-key, array<array-key, list<string>>>  $grouped
+     * @param  list<string>  $keys
      * @return array<array-key, array<array-key, list<string>>>
      */
-    private function withoutIndices(array $grouped): array
+    private function withoutIndices(array $grouped, array $keys): array
     {
-        return array_filter($grouped, is_string(...), ARRAY_FILTER_USE_KEY);
+        return array_filter($grouped, static fn (int|string $key): bool => is_string($key) || in_array((string) $key, $keys, true), ARRAY_FILTER_USE_KEY);
     }
 
     /**
@@ -383,7 +385,7 @@ final readonly class RulesToSchemaTranslator
         $object = $this->withPropertyCounts($keys === null ? $object : $this->restrictKeys($object, $keys));
 
         if ($enclosed) {
-            unset($object['items'], $object['minItems'], $object['maxItems']);
+            unset($object['items'], $object['minItems'], $object['maxItems'], $object['uniqueItems']);
 
             $object['type'] = 'object';
 

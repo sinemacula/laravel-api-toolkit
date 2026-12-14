@@ -1979,9 +1979,9 @@ field's validation errors. The field's type and values still come from its rules
 `pattern`, `minLength`, `maxLength`, `contentMediaType`, `contentEncoding`, `minimum`, `maximum`, `exclusiveMinimum`,
 `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`, `minProperties` and `maxProperties`. A bound
 the rules already set keeps the tighter value, as the validator enforces both. The export fails on a description key
-naming no field or a prohibited one, a blank description, any other keyword, a value its keyword cannot take, a `binary`
-format included, a keyword no type of the field takes, a `format`, `pattern`, `multipleOf` or content keyword the rules
-set otherwise, and a rule object on an enum field or on a field the schema leaves out:
+naming no field or a prohibited one, a blank description, any other keyword, a value its keyword cannot take (a `binary`
+format included), a keyword no type of the field takes, a `format`, `pattern`, `multipleOf` or content keyword the rules
+set otherwise, and a rule object on a field whose values an enum component lists or on a field the schema leaves out:
 
 ```php
 use Illuminate\Contracts\Validation\ValidationRule;
