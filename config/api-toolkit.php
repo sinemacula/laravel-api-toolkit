@@ -320,8 +320,11 @@ return [
             'headers' => [],
 
             // A DefinesSchema class whose object schema every webhook body
-            // fills: its required `data` property takes the payload
+            // fills: its required payload property takes the payload
             'envelope' => null,
+
+            // The envelope's required property each webhook's payload fills
+            'payload_property' => 'data',
 
             // The envelope's required property pinned to each webhook's name,
             // e.g. 'type'; null pins none

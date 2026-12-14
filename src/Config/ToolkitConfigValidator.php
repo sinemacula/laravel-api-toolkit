@@ -160,6 +160,7 @@ final class ToolkitConfigValidator
             OpenApiWebhookSettings::classes(...),
             OpenApiWebhookSettings::headers(...),
             OpenApiWebhookSettings::envelope(...),
+            OpenApiWebhookSettings::payloadProperty(...),
             OpenApiWebhookSettings::eventProperty(...),
             OpenApiWebhookSettings::responses(...),
         ];

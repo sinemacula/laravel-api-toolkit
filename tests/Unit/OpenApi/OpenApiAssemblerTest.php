@@ -102,6 +102,7 @@ use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\StatusNamedShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
 use Tests\Fixtures\OpenApi\Webhooks\EndpointTestedWebhook;
+use Tests\Fixtures\OpenApi\Webhooks\PayloadEnvelope;
 use Tests\Fixtures\OpenApi\Webhooks\PaymentFailedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\SessionStartedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
@@ -1614,6 +1615,30 @@ final class OpenApiAssemblerTest extends TestCase
             array_keys((array) $document['components']['schemas']),
         );
         self::assertSame(['name' => 'Webhook-Id', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']], $document['components']['parameters']['Webhook-Id']);
+        self::assertValidDocument($document);
+    }
+
+    /**
+     * Test that webhooks fill the configured payload property in a valid
+     * document, leaving the envelope's data property as it declares it.
+     *
+     * @return void
+     */
+    public function testWebhooksFillTheConfiguredPayloadProperty(): void
+    {
+        $this->config()->set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class]);
+        $this->config()->set('api-toolkit.openapi.webhooks.envelope', PayloadEnvelope::class);
+        $this->config()->set('api-toolkit.openapi.webhooks.payload_property', 'payload');
+        $this->config()->set('api-toolkit.openapi.webhooks.event_property', 'type');
+
+        $document = $this->assemble();
+
+        self::assertIsArray($document['webhooks']);
+
+        $properties = $document['webhooks']['user.updated']['post']['requestBody']['content']['application/json']['schema']['properties'];
+
+        self::assertSame(['title' => 'Payload', 'description' => 'The resource the event happened to.', '$ref' => '#/components/schemas/User'], $properties['payload']);
+        self::assertSame(['type' => 'object', 'description' => 'Delivery metadata.'], $properties['data']);
         self::assertValidDocument($document);
     }
 

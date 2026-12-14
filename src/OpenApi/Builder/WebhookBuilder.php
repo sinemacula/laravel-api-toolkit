@@ -19,11 +19,12 @@ use SineMacula\ApiToolkit\OpenApi\Schema\SchemaReference;
  * header parameters every webhook request carries.
  *
  * Each body is the webhook's payload, or the configured envelope with its
- * `data` property replaced by the payload and its event property pinned to the
- * webhook's name. The envelope's `title` and `description` of `data` are kept,
- * and the webhook's own descriptions of its body and `data` win. A webhook
- * describes a request the receiver gets, so it lists only its own or the
- * configured responses, and no security or servers.
+ * payload property (`data` unless configured) replaced by the payload and its
+ * event property pinned to the webhook's name. The envelope's `title` and
+ * `description` of that property are kept, and the webhook's own descriptions
+ * of its body and that property win. A webhook describes a request the receiver
+ * gets, so it lists only its own or the configured responses, and no security
+ * or servers.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -36,11 +37,8 @@ final readonly class WebhookBuilder
     /** The media type every webhook body is sent under */
     private const string MEDIA_TYPE = SuccessResponseBuilder::MEDIA_TYPE;
 
-    /** The envelope property the payload fills */
-    private const string DATA_PROPERTY = 'data';
-
-    /** The keywords of the envelope's data placeholder a filled body keeps */
-    private const array DATA_DOCUMENTATION = ['title' => true, 'description' => true];
+    /** The keywords of the envelope's payload placeholder a filled body keeps */
+    private const array PLACEHOLDER_DOCUMENTATION = ['title' => true, 'description' => true];
 
     /** The top-level keywords an envelope must not declare, since no filled body could honour them */
     private const array CLOSED_KEYWORDS = ['allOf', 'anyOf', 'oneOf', 'not', 'if', '$ref', 'examples', 'example'];
@@ -223,15 +221,16 @@ final readonly class WebhookBuilder
         }
 
         /** @var array<string, array<string, mixed>> $properties */
-        $properties = $envelope['properties'];
-        $event      = OpenApiWebhookSettings::eventProperty();
-        $data       = $properties[self::DATA_PROPERTY];
+        $properties      = $envelope['properties'];
+        $payloadProperty = OpenApiWebhookSettings::payloadProperty();
+        $event           = OpenApiWebhookSettings::eventProperty();
+        $placeholder     = $properties[$payloadProperty];
 
         if ($webhook->webhook->dataDescription !== null) {
-            $data['description'] = $webhook->webhook->dataDescription;
+            $placeholder['description'] = $webhook->webhook->dataDescription;
         }
 
-        $properties[self::DATA_PROPERTY] = $data + $payload;
+        $properties[$payloadProperty] = $placeholder + $payload;
 
         if ($event !== null) {
             $properties[$event] += ['const' => $webhook->webhook->name];
@@ -286,10 +285,11 @@ final readonly class WebhookBuilder
         }
 
         /** @var array<string, mixed> $properties */
-        $properties = $schema['properties'];
-        $event      = OpenApiWebhookSettings::eventProperty();
+        $properties      = $schema['properties'];
+        $payloadProperty = OpenApiWebhookSettings::payloadProperty();
+        $event           = OpenApiWebhookSettings::eventProperty();
 
-        $properties[self::DATA_PROPERTY] = is_array($properties[self::DATA_PROPERTY]) ? array_intersect_key($properties[self::DATA_PROPERTY], self::DATA_DOCUMENTATION) : [];
+        $properties[$payloadProperty] = is_array($properties[$payloadProperty]) ? array_intersect_key($properties[$payloadProperty], self::PLACEHOLDER_DOCUMENTATION) : [];
 
         if ($event !== null) {
             $properties[$event] = is_array($properties[$event]) ? array_intersect_key($properties[$event], ['description' => true]) : [];
@@ -312,7 +312,7 @@ final readonly class WebhookBuilder
         $required   = is_array($schema['required'] ?? null) ? $schema['required'] : [];
         $closed     = array_values(array_intersect(self::CLOSED_KEYWORDS, array_keys($schema)));
         $undeclared = array_values(array_filter(
-            [self::DATA_PROPERTY, OpenApiWebhookSettings::eventProperty()],
+            [OpenApiWebhookSettings::payloadProperty(), OpenApiWebhookSettings::eventProperty()],
             static fn (?string $property): bool => $property !== null && (!self::declares($schema, $property) || !in_array($property, $required, true)),
         ));
 

@@ -492,6 +492,16 @@ final class SettingCases
             self::refused('openapi.webhooks.envelope', 'a string, or null', 'array'),
         ];
 
+        yield 'webhook payload property' => [
+            OpenApiWebhookSettings::class,
+            'openapi.webhooks.payload_property',
+            OpenApiWebhookSettings::payloadProperty(...),
+            'payload',
+            'payload',
+            '',
+            self::refused('openapi.webhooks.payload_property', 'a non-empty string', '\'\''),
+        ];
+
         yield 'webhook event property' => [
             OpenApiWebhookSettings::class,
             'openapi.webhooks.event_property',
