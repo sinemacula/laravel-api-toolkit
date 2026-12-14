@@ -16,7 +16,9 @@ use Illuminate\Validation\Rules\Url;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesRuleSchema;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
+use SineMacula\ApiToolkit\OpenApi\Schema\RuleSchemaToken;
 use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
@@ -28,6 +30,7 @@ use Tests\Fixtures\Enums\Punctuation;
 use Tests\Fixtures\Enums\SerialisedStatus;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
+use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\TestCase;
 
 /**
@@ -636,6 +639,44 @@ final class RuleNormaliserTest extends TestCase
         $tokens = (new RuleNormaliser)->normalise(['string', new \stdClass]);
 
         self::assertSame(['string'], $tokens);
+    }
+
+    /**
+     * Test that a rule object describing its schema yields a token carrying it,
+     * alone or among the field's other rules.
+     *
+     * @return void
+     */
+    public function testRuleObjectDescribingItsSchemaYieldsItsToken(): void
+    {
+        $token = (new RuleSchemaToken)->token(HttpsUrl::class, (new HttpsUrl)->ruleSchema());
+
+        self::assertSame([$token], (new RuleNormaliser)->normalise(new HttpsUrl));
+        self::assertSame(['required', $token, 'string'], (new RuleNormaliser)->normalise(['required', new HttpsUrl, 'string']));
+    }
+
+    /**
+     * Test that a framework rule object's subclass describing its schema keeps
+     * the tokens of the rule it extends.
+     *
+     * @return void
+     */
+    public function testSubclassedFrameworkRuleDescribingItsSchemaKeepsItsTokens(): void
+    {
+        $rule = new class (8) extends Password implements DefinesRuleSchema {
+            /**
+             * Return the JSON Schema keywords the rule enforces.
+             *
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public function ruleSchema(): array
+            {
+                return ['maxLength' => 64];
+            }
+        };
+
+        self::assertSame(['string', 'min:8', (new RuleSchemaToken)->token($rule::class, ['maxLength' => 64])], (new RuleNormaliser)->normalise($rule));
     }
 
     /**

@@ -1977,6 +1977,59 @@ A request field's presence rules shape its object's schema:
 An `array` field is documented as an object or a list, as the validator accepts both, unless a `list` rule or a
 `field.*` rule makes it a list.
 
+A rules source implementing `DefinesFieldDescriptions` describes its fields: `fieldDescriptions()` returns descriptions
+keyed by rules key, as `fieldExamples()` keys examples, and each is exported as the field's `description`. A rule object
+implementing `DefinesRuleSchema` documents what it enforces: the keywords its `ruleSchema()` returns are added to every
+request field and scope argument it validates, so a custom rule documents its format without a second rule changing the
+field's validation errors. The field's type and values still come from its rules, so the schema may set only `format`,
+`pattern`, `minLength`, `maxLength`, `contentMediaType`, `contentEncoding`, `minimum`, `maximum`, `exclusiveMinimum`,
+`exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems`, `uniqueItems`, `minProperties` and `maxProperties`. A bound
+the rules already set keeps the tighter value, as the validator enforces both. The export fails on a description key
+naming no field or a prohibited one, a blank description, any other keyword, a value its keyword cannot take (a `binary`
+format included), a keyword no type of the field takes, a `format`, `pattern`, `multipleOf` or content keyword the rules
+set otherwise, and a rule object on a field whose values an enum component lists or on a field the schema leaves out:
+
+```php
+use Illuminate\Contracts\Validation\ValidationRule;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesFieldDescriptions;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesRuleSchema;
+use SineMacula\ApiToolkit\Services\Contracts\DefinesInputSchema;
+
+final class HttpsUrl implements DefinesRuleSchema, ValidationRule
+{
+    public function validate(string $attribute, mixed $value, \Closure $fail): void
+    {
+        if (!is_string($value) || parse_url($value, PHP_URL_SCHEME) !== 'https') {
+            $fail('The :attribute must be an HTTPS URL.');
+        }
+    }
+
+    public function ruleSchema(): array
+    {
+        return ['format' => 'uri', 'pattern' => '^https://'];
+    }
+}
+
+final class RegisterEndpoint implements DefinesFieldDescriptions, DefinesInputSchema
+{
+    public static function rules(): array
+    {
+        return [
+            'endpoint' => ['required', 'string', new HttpsUrl],
+            'active'   => ['boolean'],
+        ];
+    }
+
+    public static function fieldDescriptions(): array
+    {
+        return [
+            'endpoint' => 'The URL deliveries are posted to.',
+            'active'   => 'Whether deliveries are sent.',
+        ];
+    }
+}
+```
+
 A route outside the resource pipeline documents its success body with `#[ResponseSchema]` on the action. Name a
 registered resource to reference its component, or a class implementing `DefinesSchema` to export the JSON Schema its
 `schema()` returns as a component named after the class, or after its `#[SchemaName]`. The class is defined once and
@@ -2139,6 +2192,7 @@ better. The structure around it stays generated:
 - `->openapi()->example()` on a resource field, exported under `examples`.
 - `fieldExamples()` on a rules source implementing `DefinesFieldExamples`, keyed by rules key. A value at a container
   key, such as `items`, is used as that whole subtree. A key naming no field, or a prohibited one, fails the export.
+  `fieldDescriptions()` gives the field its description.
 - An `examples` keyword anywhere in a `DefinesSchema`'s `schema()`.
 
 ```php

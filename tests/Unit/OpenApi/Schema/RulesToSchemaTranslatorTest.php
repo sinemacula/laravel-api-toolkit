@@ -12,6 +12,8 @@ use Opis\JsonSchema\Helper;
 use Opis\JsonSchema\Validator as SchemaValidator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesRuleSchema;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
@@ -25,6 +27,7 @@ use Tests\Fixtures\Enums\SerialisedStatus;
 use Tests\Fixtures\Enums\UserLevel;
 use Tests\Fixtures\Enums\UserStatus;
 use Tests\Fixtures\OpenApi\ArticleRequestInput;
+use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\TestCase;
 
 /**
@@ -45,7 +48,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testRepresentativeRulesTranslateToFullObjectSchema(): void
     {
-        $schema = $this->translator()->translate(ArticleRequestInput::rules());
+        $schema = $this->translator()->translate(ArticleRequestInput::rules(), self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -76,7 +79,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testNarrowedPureEnumFieldListsOnlyTheNamesItAccepts(): void
     {
-        $schema = $this->translator()->translate(['platform' => [(new PureEnum(Platform::class))->except(Platform::WEB)]]);
+        $schema = $this->translator()->translate(['platform' => [(new PureEnum(Platform::class))->except(Platform::WEB)]], self::class);
 
         self::assertSame(['$ref' => '#/components/schemas/Platform', 'enum' => ['mobile_app', 'desktop']], $schema['properties']['platform']);
     }
@@ -109,7 +112,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('narrowedEnumRules')]
     public function testNarrowedEnumFieldListsExactlyTheValuesTheValidatorAccepts(Enum $rule, string $enum): void
     {
-        $schema = $this->translator()->translate(['f' => [$rule]])['properties']['f'];
+        $schema = $this->translator()->translate(['f' => [$rule]], self::class)['properties']['f'];
 
         $accepted = array_values(array_filter(
             array_column($enum::cases(), 'value'),
@@ -129,7 +132,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     public function testNarrowedIntBackedEnumOnAStringFieldListsStrings(): void
     {
         $rules  = ['level' => ['string', Rule::enum(UserLevel::class)->only(UserLevel::SILVER)]];
-        $schema = $this->translator()->translate($rules)['properties']['level'];
+        $schema = $this->translator()->translate($rules, self::class)['properties']['level'];
 
         self::assertTrue(Validator::make(['level' => '2'], $rules)->passes());
         self::assertFalse(Validator::make(['level' => 2], $rules)->passes());
@@ -148,7 +151,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'level'    => [$rule],
             'optional' => ['nullable', $rule],
             'platform' => [(new PureEnum(Platform::class))->except(Platform::cases())],
-        ])['properties'];
+        ], self::class)['properties'];
 
         foreach (UserLevel::cases() as $case) {
             self::assertFalse(Validator::make(['level' => $case->value], ['level' => [$rule]])->passes());
@@ -170,7 +173,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
         $schema = $this->translator()->translate([
             'rank'   => ['nullable', Rule::enum(UserLevel::class)->only([UserLevel::SILVER, UserLevel::GOLD])],
             'reason' => ['required_if:rank,2', 'string'],
-        ]);
+        ], self::class);
 
         self::assertSame(['properties' => ['rank' => ['const' => 2]], 'required' => ['rank']], $schema['if']);
         self::assertSame(['required' => ['reason']], $schema['then']);
@@ -185,7 +188,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     public function testConfirmationOfANarrowedIntBackedEnumIsAnInteger(): void
     {
         $rules  = ['rank' => ['confirmed', Rule::enum(UserLevel::class)->only([UserLevel::SILVER, UserLevel::GOLD])]];
-        $schema = $this->translator()->translate($rules);
+        $schema = $this->translator()->translate($rules, self::class);
 
         self::assertSame(['type' => 'integer', 'x-confirms' => 'rank'], $schema['properties']['rank_confirmation']);
         self::assertTrue(Validator::make(['rank' => 2, 'rank_confirmation' => 2], $rules)->passes());
@@ -203,8 +206,8 @@ final class RulesToSchemaTranslatorTest extends TestCase
         $translator = $this->translator();
 
         self::assertSame(
-            $translator->translate(['f' => 'required|string']),
-            $translator->translate(['f' => ['required', 'string']]),
+            $translator->translate(['f' => 'required|string'], self::class),
+            $translator->translate(['f' => ['required', 'string']], self::class),
         );
     }
 
@@ -215,7 +218,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testRegexArrayElementWithAlternationKeepsItsPattern(): void
     {
-        $schema = $this->translator()->translate(['f' => ['required', 'string', 'regex:/^(a|b)$/']]);
+        $schema = $this->translator()->translate(['f' => ['required', 'string', 'regex:/^(a|b)$/']], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -232,10 +235,10 @@ final class RulesToSchemaTranslatorTest extends TestCase
     public function testInObjectAndValueListStringAgree(): void
     {
         $translator = $this->translator();
-        $schema     = $translator->translate(['f' => [Rule::in(['a', 'b'])]]);
+        $schema     = $translator->translate(['f' => [Rule::in(['a', 'b'])]], self::class);
 
         self::assertSame(['type' => 'object', 'properties' => ['f' => ['enum' => ['a', 'b']]]], $schema);
-        self::assertSame($translator->translate(['f' => 'in:a,b']), $schema);
+        self::assertSame($translator->translate(['f' => 'in:a,b'], self::class), $schema);
     }
 
     /**
@@ -249,8 +252,8 @@ final class RulesToSchemaTranslatorTest extends TestCase
         $values     = ['a,b', 'say "hi"'];
         $expected   = ['type' => 'object', 'properties' => ['f' => ['type' => 'string', 'enum' => $values]]];
 
-        self::assertSame($expected, $translator->translate(['f' => ['string', Rule::in($values)]]));
-        self::assertSame($expected, $translator->translate(['f' => ['string', 'in:"a,b","say ""hi"""']]));
+        self::assertSame($expected, $translator->translate(['f' => ['string', Rule::in($values)]], self::class));
+        self::assertSame($expected, $translator->translate(['f' => ['string', 'in:"a,b","say ""hi"""']], self::class));
     }
 
     /**
@@ -260,7 +263,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testInObjectFromStringBackedEnumCasesExportsTheirValues(): void
     {
-        $schema = $this->translator()->translate(['f' => ['string', Rule::in(array_column(UserStatus::cases(), 'value'))]]);
+        $schema = $this->translator()->translate(['f' => ['string', Rule::in(array_column(UserStatus::cases(), 'value'))]], self::class);
 
         self::assertSame(['type' => 'string', 'enum' => ['active', 'inactive', 'banned']], $schema['properties']['f']);
     }
@@ -272,7 +275,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testInObjectFromIntBackedEnumCasesExportsIntegers(): void
     {
-        $schema = $this->translator()->translate(['f' => ['integer', Rule::in(array_column(UserLevel::cases(), 'value'))]]);
+        $schema = $this->translator()->translate(['f' => ['integer', Rule::in(array_column(UserLevel::cases(), 'value'))]], self::class);
 
         self::assertSame(['type' => 'integer', 'enum' => [1, 2, 3]], $schema['properties']['f']);
     }
@@ -287,7 +290,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
         $schema = $this->translator()->translate([
             'tags'   => ['array', Rule::in(['a', 'b'])],
             'tags.*' => ['string', Rule::in(['b', 'c'])],
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'  => 'array',
@@ -302,7 +305,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testNumericInObjectOnArrayFieldAdmitsTypedItems(): void
     {
-        $schema = $this->translator()->translate(['ids' => ['array', Rule::in([1, 2])], 'ids.*' => 'integer']);
+        $schema = $this->translator()->translate(['ids' => ['array', Rule::in([1, 2])], 'ids.*' => 'integer'], self::class);
 
         self::assertSame([
             'type'  => 'array',
@@ -317,7 +320,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testNotInObjectExcludesItsValues(): void
     {
-        $schema = $this->translator()->translate(['f' => ['string', Rule::notIn(['a'])]]);
+        $schema = $this->translator()->translate(['f' => ['string', Rule::notIn(['a'])]], self::class);
 
         self::assertSame(['type' => 'string', 'not' => ['enum' => ['a']]], $schema['properties']['f']);
     }
@@ -335,7 +338,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'upload' => [File::types(['pdf'])->max(2048)],
             'a'      => 'string',
             'b'      => [Rule::requiredWith('a'), 'string'],
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -387,7 +390,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('distinctItemsProvider')]
     public function testDistinctScalarItemsAreUnique(array $rules, bool $unique): void
     {
-        $tags = $this->translator()->translate($rules)['properties']['tags'];
+        $tags = $this->translator()->translate($rules, self::class)['properties']['tags'];
 
         self::assertIsArray($tags);
         self::assertSame($unique, $tags['uniqueItems'] ?? false);
@@ -400,7 +403,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testDistinctRuleOnADeeperPathIsNotUnique(): void
     {
-        $schema = $this->translator()->translate(['items' => 'array', 'items.*.id' => 'integer|distinct']);
+        $schema = $this->translator()->translate(['items' => 'array', 'items.*.id' => 'integer|distinct'], self::class);
 
         self::assertSame([
             'type'  => 'array',
@@ -507,7 +510,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('ruleFidelityBodies')]
     public function testRuleKeywordsAcceptWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
-        $schema = $this->translator()->translate($rules);
+        $schema = $this->translator()->translate($rules, self::class);
 
         foreach ($bodies as $body) {
             self::assertSame(
@@ -525,7 +528,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testDottedKeysBuildNestedObject(): void
     {
-        $schema = $this->translator()->translate(['address.city' => 'required|string']);
+        $schema = $this->translator()->translate(['address.city' => 'required|string'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -547,7 +550,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testStarKeyBuildsArrayItems(): void
     {
-        $schema = $this->translator()->translate(['tags' => ['array'], 'tags.*' => 'integer']);
+        $schema = $this->translator()->translate(['tags' => ['array'], 'tags.*' => 'integer'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -568,7 +571,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'items'       => ['array'],
             'items.*.sku' => 'required|string',
             'items.*.qty' => 'integer',
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -595,7 +598,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testRequiredConfirmedFieldRequiresItsSibling(): void
     {
-        $schema = $this->translator()->translate(['password' => ['required', 'string', 'confirmed']]);
+        $schema = $this->translator()->translate(['password' => ['required', 'string', 'confirmed']], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -614,7 +617,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testOptionalConfirmedFieldRequiresItsSiblingWhenSent(): void
     {
-        $schema = $this->translator()->translate(['password' => ['sometimes', 'required', 'string', 'confirmed']]);
+        $schema = $this->translator()->translate(['password' => ['sometimes', 'required', 'string', 'confirmed']], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -636,7 +639,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
         $schema = $this->translator()->translate([
             'password'        => ['required', 'string', 'confirmed:repeat_password'],
             'repeat_password' => ['string', 'max:64'],
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -655,7 +658,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testConfirmedTypelessFieldGainsStringSibling(): void
     {
-        $schema = $this->translator()->translate(['status' => ['in:active,inactive', 'confirmed']]);
+        $schema = $this->translator()->translate(['status' => ['in:active,inactive', 'confirmed']], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -674,7 +677,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testConfirmedTypedFieldMirrorsBaseType(): void
     {
-        $schema = $this->translator()->translate(['count' => ['integer', 'confirmed']]);
+        $schema = $this->translator()->translate(['count' => ['integer', 'confirmed']], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -693,7 +696,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testUnknownRuleIsSkippedKeepingField(): void
     {
-        $schema = $this->translator()->translate(['f' => 'string|foobar']);
+        $schema = $this->translator()->translate(['f' => 'string|foobar'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -708,7 +711,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testDeeperNestingIsWovenBestEffort(): void
     {
-        $schema = $this->translator()->translate(['a.b.c' => 'string']);
+        $schema = $this->translator()->translate(['a.b.c' => 'string'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -742,7 +745,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'tags.*'      => 'prohibited',
             'kind'        => 'required|string|prohibited_if:name,x',
             'notes'       => 'string|prohibited_unless:name,y',
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -769,7 +772,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testProhibitedRootTranslatesToAnEmptySchema(): void
     {
-        self::assertSame([], $this->translator()->translate(['' => 'prohibited', 'name' => 'string']));
+        self::assertSame([], $this->translator()->translate(['' => 'prohibited', 'name' => 'string'], self::class));
     }
 
     /**
@@ -779,7 +782,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testUnconstrainedStarSiblingKeepsTheOwnItemConstraint(): void
     {
-        $schema = $this->translator()->translate(['tags' => ['array', Rule::in(['a', 'b'])], 'tags.*' => 'sometimes']);
+        $schema = $this->translator()->translate(['tags' => ['array', Rule::in(['a', 'b'])], 'tags.*' => 'sometimes'], self::class);
 
         self::assertSame(['type' => 'array', 'items' => ['enum' => ['a', 'b']]], $schema['properties']['tags']);
     }
@@ -791,7 +794,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testUntranslatableFieldsKeepAnEmptySchema(): void
     {
-        $schema = $this->translator()->translate(['flag' => 'timezone', 'list' => 'array', 'list.*' => 'nullable']);
+        $schema = $this->translator()->translate(['flag' => 'timezone', 'list' => 'array', 'list.*' => 'nullable'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -813,7 +816,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'credential' => ['sometimes', 'required', 'string'],
             'member_id'  => ['required_with:credential', 'required_without:group_id', 'nullable', 'uuid'],
             'group_id'   => ['nullable', 'uuid'],
-        ]);
+        ], self::class);
 
         self::assertSame(['credential' => ['member_id']], $schema['dependentRequired']);
         self::assertSame([['required' => ['member_id']], ['required' => ['group_id']]], $schema['anyOf']);
@@ -1047,7 +1050,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('presenceRules')]
     public function testPresenceRulesAcceptWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
-        $schema = $this->translator()->translate($rules);
+        $schema = $this->translator()->translate($rules, self::class);
 
         foreach ($bodies as $body) {
             self::assertSame(
@@ -1074,7 +1077,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'items.*.b'     => 'string',
             'slots.1.a'     => 'required_with:slots.1.b',
             'slots.1.b'     => 'string',
-        ])['properties'];
+        ], self::class)['properties'];
 
         self::assertSame(['password', 'repeat'], $schema['user']['required']);
         self::assertSame(['type' => 'string', 'x-confirms' => 'password'], $schema['user']['properties']['repeat']);
@@ -1097,7 +1100,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
             'user.a'    => ['required_with:b', 'required_without:user.missing'],
             'user.p'    => ['string', 'confirmed:repeat'],
             'items.*.a' => 'required_with:b',
-        ]);
+        ], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -1119,7 +1122,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testNumericTopLevelKeyIsAnObjectProperty(): void
     {
-        $schema = $this->translator()->translate(['0' => ['required', 'string'], '1' => 'integer']);
+        $schema = $this->translator()->translate(['0' => ['required', 'string'], '1' => 'integer'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -1166,7 +1169,23 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('indexedArrayProvider')]
     public function testIndexChildOfAnArrayFieldIsLeftOut(array $rules, array $expected): void
     {
-        self::assertSame($expected, $this->translator()->translate($rules)['properties']['tags']);
+        self::assertSame($expected, $this->translator()->translate($rules, self::class)['properties']['tags']);
+    }
+
+    /**
+     * Test that an index child the array rule names documents its property,
+     * while one it does not name is left out.
+     *
+     * @return void
+     */
+    public function testIndexChildTheArrayRuleNamesDocumentsItsProperty(): void
+    {
+        self::assertSame([
+            'type'                 => ['object', 'array'],
+            'properties'           => [0 => ['type' => 'string'], 'name' => []],
+            'additionalProperties' => false,
+            'maxItems'             => 1,
+        ], $this->translator()->translate(['tags' => 'array:0,name', 'tags.0' => 'string', 'tags.1' => 'integer'], self::class)['properties']['tags']);
     }
 
     /**
@@ -1176,7 +1195,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     public function testIndexChildOfAnUntypedFieldIsAnObjectProperty(): void
     {
-        $schema = $this->translator()->translate(['meta' => 'required', 'meta.0' => ['required', 'string'], 'meta.1' => 'integer']);
+        $schema = $this->translator()->translate(['meta' => 'required', 'meta.0' => ['required', 'string'], 'meta.1' => 'integer'], self::class);
 
         self::assertSame([
             'type'       => 'object',
@@ -1228,7 +1247,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('unkeyedArrayProvider')]
     public function testUnkeyedArrayFieldDocumentsAnObjectOrAList(array $rules, array $expected): void
     {
-        self::assertSame($expected, $this->translator()->translate($rules)['properties']['tags']);
+        self::assertSame($expected, $this->translator()->translate($rules, self::class)['properties']['tags']);
     }
 
     /**
@@ -1333,7 +1352,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('keyedArrayProvider')]
     public function testKeyedArrayFieldDocumentsItsObjectAndListForms(array $rules, array $expected): void
     {
-        self::assertSame($expected, $this->translator()->translate($rules)['properties']['tags']);
+        self::assertSame($expected, $this->translator()->translate($rules, self::class)['properties']['tags']);
     }
 
     /**
@@ -1418,7 +1437,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('unkeyedArrayBodies')]
     public function testKeyedArrayFieldAcceptsWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
-        $schema = $this->translator()->translate($rules);
+        $schema = $this->translator()->translate($rules, self::class);
 
         foreach ($bodies as $body) {
             self::assertSame(
@@ -1544,7 +1563,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('requiredPresenceProvider')]
     public function testRequiredPresenceShapesTheFieldSchema(array $rules, string $field, array $expected): void
     {
-        self::assertSame($expected, $this->translator()->translate($rules)['properties'][$field]);
+        self::assertSame($expected, $this->translator()->translate($rules, self::class)['properties'][$field]);
     }
 
     /**
@@ -1597,7 +1616,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('requiredParentProvider')]
     public function testParentIsRequiredWhenItsFieldsRefuseItMissing(array $rules, array $required): void
     {
-        self::assertSame($required, $this->translator()->translate($rules)['required'] ?? []);
+        self::assertSame($required, $this->translator()->translate($rules, self::class)['required'] ?? []);
     }
 
     /**
@@ -1803,7 +1822,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
     #[DataProvider('requiredPresenceBodies')]
     public function testRequiredPresenceAcceptsWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
-        $schema = $this->translator()->translate($rules);
+        $schema = $this->translator()->translate($rules, self::class);
 
         foreach ($bodies as $body) {
             self::assertSame(
@@ -1812,6 +1831,160 @@ final class RulesToSchemaTranslatorTest extends TestCase
                 sprintf('The schema and the validator disagree on %s.', $body),
             );
         }
+    }
+
+    /**
+     * Test that a rule object's schema lands on its field, which stays
+     * nullable.
+     *
+     * @return void
+     */
+    public function testRuleSchemaLandsOnANullableField(): void
+    {
+        self::assertSame(
+            ['type' => ['string', 'null'], 'format' => 'uri', 'pattern' => '^https://'],
+            $this->translator()->translate(['url' => ['nullable', 'string', new HttpsUrl]], self::class)['properties']['url'],
+        );
+    }
+
+    /**
+     * Test that a rule object's minimum property count on a required object
+     * outlasts the one shaping the object writes, which still applies alone.
+     *
+     * @return void
+     */
+    public function testRuleSchemaPropertyCountOutlastsTheObjectsOwn(): void
+    {
+        $translator = $this->translator();
+
+        $described = $translator->translate(['meta' => ['required', $this->describing(['minProperties' => 5])], 'meta.a' => 'string'], self::class);
+        $plain     = $translator->translate(['meta' => ['required'], 'meta.a' => 'string'], self::class);
+
+        self::assertSame(5, $described['properties']['meta']['minProperties']);
+        self::assertSame(1, $plain['properties']['meta']['minProperties']);
+    }
+
+    /**
+     * Test that a rule object's schema on a list's items lands in the conjunct
+     * holding them beside the list's own item constraint.
+     *
+     * @return void
+     */
+    public function testRuleSchemaOnItemsLandsInTheirConjunct(): void
+    {
+        $schema = $this->translator()->translate(['items' => ['array', 'in:a,b'], 'items.*' => ['string', $this->describing(['minLength' => 1])]], self::class);
+
+        self::assertSame(['allOf' => [['enum' => ['a', 'b']], ['type' => 'string', 'minLength' => 1]]], $schema['properties']['items']['items']);
+    }
+
+    /**
+     * Test that a rule object's item count on an array field bounds its object
+     * form too.
+     *
+     * @return void
+     */
+    public function testRuleSchemaItemCountBoundsTheObjectForm(): void
+    {
+        self::assertSame(
+            ['type' => ['object', 'array'], 'minItems' => 2, 'minProperties' => 2],
+            $this->translator()->translate(['tags' => ['array', $this->describing(['minItems' => 2])]], self::class)['properties']['tags'],
+        );
+    }
+
+    /**
+     * Test that a rule object's schema on an index the array rule names lands
+     * on its property.
+     *
+     * @return void
+     */
+    public function testRuleSchemaOnAnIndexTheArrayRuleNamesLandsOnItsProperty(): void
+    {
+        $schema = $this->translator()->translate(['tags' => 'array:0,name', 'tags.0' => ['string', $this->describing(['minLength' => 3])]], self::class);
+
+        self::assertSame(['type' => 'string', 'minLength' => 3], $schema['properties']['tags']['properties'][0]);
+    }
+
+    /**
+     * Test that a rule object's unique items leave an array its children make
+     * an object.
+     *
+     * @return void
+     */
+    public function testRuleSchemaUniqueItemsLeaveAnArrayMadeAnObject(): void
+    {
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['name' => []], 'required' => ['name']],
+            $this->translator()->translate(['meta' => ['array', $this->describing(['uniqueItems' => true])], 'meta.name' => 'required'], self::class)['properties']['meta'],
+        );
+    }
+
+    /**
+     * Provide rules whose rule object describes a field the schema prohibits or
+     * never documents, with the field and the failure each reports.
+     *
+     * @return iterable<string, array{array<string, mixed>, string, string}>
+     */
+    public static function misplacedRuleSchemaProvider(): iterable
+    {
+        $prohibited = 'describes a field its rules prohibit.';
+        $unplaced   = 'describes no field its rules document.';
+
+        yield 'prohibited field' => [['url' => ['prohibited', new HttpsUrl]], 'url', $prohibited];
+        yield 'prohibited items beside an item constraint' => [['urls' => ['array', 'in:a'], 'urls.*' => ['prohibited', new HttpsUrl]], 'urls.*', $prohibited];
+        yield 'index of a list' => [['urls' => ['array', 'list'], 'urls.0' => [new HttpsUrl]], 'urls.0', $unplaced];
+        yield 'beneath a prohibited field' => [['link' => 'prohibited', 'link.url' => [new HttpsUrl]], 'link.url', $unplaced];
+        yield 'key outside an array rule' => [['link' => 'array:name', 'link.url' => ['string', new HttpsUrl]], 'link.url', $unplaced];
+    }
+
+    /**
+     * Test that a rule object describing a field the schema prohibits or never
+     * documents fails, naming the rule, the field and the rules' owner.
+     *
+     * @param  array<string, mixed>  $rules
+     * @param  string  $field
+     * @param  string  $failure
+     * @return void
+     */
+    #[DataProvider('misplacedRuleSchemaProvider')]
+    public function testMisplacedRuleSchemaFails(array $rules, string $field, string $failure): void
+    {
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf('The schema of the rule [%s] on the field [%s] of %s %s', HttpsUrl::class, $field, self::class, $failure));
+
+        $this->translator()->translate($rules, self::class);
+    }
+
+    /**
+     * Build a rule object describing the given schema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return \SineMacula\ApiToolkit\OpenApi\Contracts\DefinesRuleSchema
+     */
+    private function describing(array $schema): DefinesRuleSchema
+    {
+        return new readonly class ($schema) implements DefinesRuleSchema {
+            /**
+             * Constructor.
+             *
+             * @param  array<string, mixed>  $schema
+             */
+            public function __construct(
+
+                /** The schema the rule describes. */
+                private array $schema,
+            ) {}
+
+            /**
+             * Return the JSON Schema keywords the rule enforces.
+             *
+             * @return array<string, mixed>
+             */
+            #[\Override]
+            public function ruleSchema(): array
+            {
+                return $this->schema;
+            }
+        };
     }
 
     /**

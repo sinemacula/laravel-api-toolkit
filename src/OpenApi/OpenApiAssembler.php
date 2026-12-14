@@ -171,6 +171,7 @@ final readonly class OpenApiAssembler
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
@@ -198,6 +199,7 @@ final readonly class OpenApiAssembler
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ExampleDeclarationException
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OperationIdCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
@@ -360,6 +362,7 @@ final readonly class OpenApiAssembler
      * @param  bool  $webhooks
      * @return array<string, mixed>
      *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\WebhookDeclarationException
@@ -474,6 +477,7 @@ final readonly class OpenApiAssembler
      * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes  $routes
      * @return array<string, array<string, mixed>>
      *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\OrphanedDocumentationException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaReferenceException
      */
