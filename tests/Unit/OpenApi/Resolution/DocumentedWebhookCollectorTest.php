@@ -202,7 +202,7 @@ final class DocumentedWebhookCollectorTest extends TestCase
 
     /**
      * Test that a webhook describing its data property is refused without an
-     * envelope, and collected with one.
+     * envelope, and collected with one beside a webhook that describes none.
      *
      * @return void
      */
@@ -211,8 +211,9 @@ final class DocumentedWebhookCollectorTest extends TestCase
         $this->assertRefused([WebhookPingedWebhook::class], self::ENVELOPELESS_MESSAGE);
 
         Config::set('api-toolkit.openapi.webhooks.envelope', WebhookEnvelope::class);
+        Config::set('api-toolkit.openapi.webhooks.classes', [UserUpdatedWebhook::class, WebhookPingedWebhook::class]);
 
-        self::assertSame(['webhook.pinged'], self::names($this->collect(['public'])['public']));
+        self::assertSame(['user.updated', 'webhook.pinged'], self::names($this->collect(['public'])['public']));
     }
 
     /**

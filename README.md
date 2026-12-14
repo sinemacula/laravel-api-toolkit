@@ -2279,10 +2279,10 @@ range `1XX` to `5XX` or `default`, each with a non-empty description; an empty m
 breaks them. Either is all a webhook lists: no security, servers or error responses are added.
 
 `envelope` names a `DefinesSchema` whose object schema every body shares: its `data` property takes the payload, keeping
-the envelope's `title` and `description` for it, beside the `$ref` of a class payload, whose shared schema is never
-changed, or over an inline payload's own; nothing else of the placeholder is kept. The property `event_property` names,
-if any and other than `data`, is pinned to the webhook's name with `const`, keeping its `description`. Both must be
-declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`, `if`, `$ref`, `examples` or
+the envelope's `title` and `description` for it, beside a class payload's `$ref` or `oneOf`, whose shared schemas are
+never changed, or over an inline payload's own; nothing else of the placeholder is kept. The property `event_property`
+names, if any and other than `data`, is pinned to the webhook's name with `const`, keeping its `description`. Both must
+be declared and required, and the schema must not declare `allOf`, `anyOf`, `oneOf`, `not`, `if`, `$ref`, `examples` or
 `example` at its top level; `additionalProperties: false` is allowed. The export fails on an envelope breaking these
 rules, on a listed class that does not exist or declares no `#[Webhook]`, on a payload class that is neither a
 registered resource nor a `DefinesSchema`, and on a webhook giving a `dataDescription` without an envelope.
