@@ -88,6 +88,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         Route::post('sign-in', [ParityRequestBodyController::class, 'signIn']);
         Route::post('subscribe', [ParityRequestBodyController::class, 'subscribe']);
         Route::post('defaults', [ParityRequestBodyController::class, 'defaults']);
+        Route::post('endpoints', [ParityRequestBodyController::class, 'endpoint']);
         Route::put('users/{user}', [ParityProfileController::class, 'update']);
         Route::post('users/{user}/avatar', [ParityProfileController::class, 'avatar']);
         Route::apiResource('articles', ArticleController::class)->middleware([ParseApiQuery::class, 'auth', SubstituteBindings::class]);
@@ -168,6 +169,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         yield 'request schema directive' => ['POST', '/attribute', []];
         yield 'conditional presence' => ['POST', '/sign-in', ['method' => 'passkey']];
         yield 'conditional presence rule objects' => ['POST', '/subscribe', ['newsletter' => true, 'country' => 'GB', 'name' => null]];
+        yield 'rule object describing its schema' => ['POST', '/endpoints', ['endpoint' => 'http://example.com']];
         yield 'form request preparing its input against the route' => ['PUT', '/users/{user}', []];
         yield 'resource store payload' => ['POST', '/articles', []];
         yield 'resource replace payload' => ['PUT', '/articles/{article}', ['status' => 'archived']];

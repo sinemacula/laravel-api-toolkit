@@ -23,6 +23,7 @@ final readonly class RulesToSchemaTranslator
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\PresenceConstraintBuilder  $presence
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldPresence  $fields
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\DistinctItems  $distinct
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\RuleSchemas  $ruleSchemas
      */
     public function __construct(
 
@@ -40,15 +41,21 @@ final readonly class RulesToSchemaTranslator
 
         /** The reader of whether a list's item rules make its items unique. */
         private DistinctItems $distinct = new DistinctItems,
+
+        /** The merger of the schemas a field's rule objects describe. */
+        private RuleSchemas $ruleSchemas = new RuleSchemas,
     ) {}
 
     /**
      * Translate a Laravel rules array into a JSON-Schema object fragment.
      *
      * @param  array<array-key, mixed>  $rules
+     * @param  string  $owner
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    public function translate(array $rules): array
+    public function translate(array $rules, string $owner): array
     {
         $normalised = [];
 
@@ -56,9 +63,12 @@ final readonly class RulesToSchemaTranslator
             $normalised[(string) $field] = $this->normaliser->normalise($definition);
         }
 
-        $schema = $this->buildNode($this->withInheritedExclusion($normalised), '')['schema'];
+        $schema = $this->buildNode($this->withInheritedExclusion($normalised), '', $owner)['schema'];
+        $schema = $schema === false ? [] : $schema;
 
-        return $schema === false ? [] : $schema;
+        $this->ruleSchemas->assertPlaced($schema, $normalised, $owner);
+
+        return $schema;
     }
 
     /**
@@ -66,19 +76,23 @@ final readonly class RulesToSchemaTranslator
      *
      * @param  array<array-key, list<string>>  $map
      * @param  string  $path
+     * @param  string  $owner
      * @return array{schema: array<string, mixed>|false, required: bool}
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function buildNode(array $map, string $path): array
+    private function buildNode(array $map, string $path, string $owner): array
     {
         $tokens = $map[''] ?? [];
         $field  = $this->builder->build($tokens);
+        $leaf   = $this->ruleSchemas->merge($field['schema'], $tokens, $path, $owner);
 
-        if ($field['schema'] === false) {
+        if ($leaf === false) {
             return $field;
         }
 
         $demands = $this->demandingChildren($map, $path);
-        $schema  = $this->shapeNode($field['schema'], $this->groupChildren($map), $path, $tokens, $demands);
+        $schema  = $this->shapeNode($leaf, $this->groupChildren($map), $path, $tokens, $demands, $owner);
 
         return $demands === []
             ? ['schema' => $schema, 'required' => $field['required']]
@@ -93,9 +107,12 @@ final readonly class RulesToSchemaTranslator
      * @param  string  $path
      * @param  list<string>  $tokens
      * @param  array<array-key, bool>  $demands
+     * @param  string  $owner
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function shapeNode(array $schema, array $grouped, string $path, array $tokens, array $demands): array
+    private function shapeNode(array $schema, array $grouped, string $path, array $tokens, array $demands, string $owner): array
     {
         $isArray = in_array('array', (array) ($schema['type'] ?? []), true);
 
@@ -106,10 +123,10 @@ final readonly class RulesToSchemaTranslator
         $enclosed = in_array(true, $demands, true);
 
         return match (true) {
-            isset($grouped['*'])            => $this->arrayNode($schema, $grouped['*'], $path),
+            isset($grouped['*'])            => $this->arrayNode($schema, $grouped['*'], $path, $owner),
             in_array('list', $tokens, true) => $schema,
-            $isArray                        => $this->keyedArrayNode($schema, $grouped, $path, $tokens, $enclosed),
-            $grouped !== []                 => $this->objectNode($schema, $grouped, $path, $tokens, $enclosed),
+            $isArray                        => $this->keyedArrayNode($schema, $grouped, $path, $tokens, $enclosed, $owner),
+            $grouped !== []                 => $this->objectNode($schema, $grouped, $path, $tokens, $enclosed, $owner),
             default                         => $schema,
         };
     }
@@ -299,9 +316,12 @@ final readonly class RulesToSchemaTranslator
      * @param  string  $path
      * @param  list<string>  $tokens
      * @param  bool  $enclosed
+     * @param  string  $owner
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function objectNode(array $schema, array $grouped, string $path, array $tokens, bool $enclosed): array
+    private function objectNode(array $schema, array $grouped, string $path, array $tokens, bool $enclosed, string $owner): array
     {
         $properties = [];
         $required   = [];
@@ -309,7 +329,7 @@ final readonly class RulesToSchemaTranslator
 
         foreach ($grouped as $segment => $childMap) {
             $name  = (string) $segment;
-            $child = $this->buildNode($childMap, $this->childPath($path, $name));
+            $child = $this->buildNode($childMap, $this->childPath($path, $name), $owner);
 
             $properties[$name] = $child['schema'];
             $children[$name]   = $childMap[''] ?? [];
@@ -327,7 +347,7 @@ final readonly class RulesToSchemaTranslator
         if ($required !== []) {
             $schema['required'] = $required;
         } elseif (!$enclosed && $this->fields->rejectsEmpty($tokens)) {
-            $schema['minProperties'] = 1;
+            $schema['minProperties'] = max($schema['minProperties'] ?? 0, 1);
         }
 
         return $this->presence->build($schema, $path, $children);
@@ -342,9 +362,12 @@ final readonly class RulesToSchemaTranslator
      * @param  string  $path
      * @param  list<string>  $tokens
      * @param  bool  $enclosed
+     * @param  string  $owner
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function keyedArrayNode(array $schema, array $grouped, string $path, array $tokens, bool $enclosed): array
+    private function keyedArrayNode(array $schema, array $grouped, string $path, array $tokens, bool $enclosed, string $owner): array
     {
         $keys = $this->allowedKeys($tokens);
 
@@ -356,7 +379,7 @@ final readonly class RulesToSchemaTranslator
             return isset($schema['items']) ? [...$object, 'additionalProperties' => $schema['items']] : $object;
         }
 
-        $object = $this->objectNode($schema, $grouped + array_fill_keys($keys ?? [], []), $path, $tokens, $enclosed);
+        $object = $this->objectNode($schema, $grouped + array_fill_keys($keys ?? [], []), $path, $tokens, $enclosed, $owner);
         $object = $this->withPropertyCounts($keys === null ? $object : $this->restrictKeys($object, $keys));
 
         if ($enclosed) {
@@ -463,12 +486,15 @@ final readonly class RulesToSchemaTranslator
      * @param  array<string, mixed>  $schema
      * @param  array<array-key, list<string>>  $starMap
      * @param  string  $path
+     * @param  string  $owner
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function arrayNode(array $schema, array $starMap, string $path): array
+    private function arrayNode(array $schema, array $starMap, string $path, string $owner): array
     {
         $own   = $schema['items'] ?? null;
-        $items = $this->buildNode($starMap, $this->childPath($path, '*'))['schema'];
+        $items = $this->buildNode($starMap, $this->childPath($path, '*'), $owner)['schema'];
 
         $schema['type']  = 'array';
         $schema['items'] = match (true) {

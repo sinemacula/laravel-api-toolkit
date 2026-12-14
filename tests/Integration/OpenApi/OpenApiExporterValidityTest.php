@@ -19,6 +19,7 @@ use SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\Docs\DocManualAssembler;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ErrorCatalogueMismatchException;
+use SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\OpenApi\ExportResult;
@@ -39,7 +40,10 @@ use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\ColumnlessIntrospectionProvider;
+use Tests\Fixtures\OpenApi\ConflictingRuleRequestInput;
+use Tests\Fixtures\OpenApi\HttpsUrl;
 use Tests\Fixtures\OpenApi\KeyedArrayRequestInput;
+use Tests\Fixtures\OpenApi\MisdescribedRequestInput;
 use Tests\Fixtures\OpenApi\NumericKeyRequestInput;
 use Tests\Fixtures\OpenApi\PathArticleController;
 use Tests\Fixtures\OpenApi\PathBindingController;
@@ -1531,6 +1535,67 @@ final class OpenApiExporterValidityTest extends TestCase
             $this->validateDocument($document)->isValid(),
             'A document with numeric rule keys must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
         );
+    }
+
+    /**
+     * Test that field descriptions and a rule object's schema reach the
+     * exported request body, which stays valid.
+     *
+     * @return void
+     */
+    public function testDescribedRequestFieldsAndRuleSchemasEmitValidRequestBody(): void
+    {
+        $this->router()->post('endpoints', [PathRequestBodyController::class, 'described']);
+
+        $document = $this->export()->document;
+        $schema   = $document['paths']['/endpoints']['post']['requestBody']['content']['application/json']['schema'];
+
+        self::assertSame(
+            '{"endpoint":{"type":"string","format":"uri","pattern":"^https:\/\/","description":"The URL deliveries are posted to."},'
+            . '"active":{"type":"boolean","description":"Whether deliveries are sent."},'
+            . '"headers":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","description":"The name of the header."}},"required":["name"]},'
+            . '"description":"The headers each delivery carries."}}',
+            json_encode($schema['properties'], JSON_THROW_ON_ERROR),
+        );
+        self::assertTrue($this->validateRequestBody($document, '/endpoints', '{"endpoint":"https://example.com"}')->isValid());
+        self::assertFalse($this->validateRequestBody($document, '/endpoints', '{"endpoint":"http://example.com"}')->isValid());
+
+        $this->assertValidDocument($document);
+    }
+
+    /**
+     * Test that a description naming no field its rules declare fails the
+     * export.
+     *
+     * @return void
+     */
+    public function testDescriptionNamingNoDeclaredFieldFailsTheExport(): void
+    {
+        $this->router()->post('endpoints', [PathRequestBodyController::class, 'misdescribed']);
+
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf('The field description [secret] on %s names no field its rules declare.', MisdescribedRequestInput::class));
+
+        $this->export();
+    }
+
+    /**
+     * Test that a rule object contradicting its field's rules fails the export.
+     *
+     * @return void
+     */
+    public function testRuleObjectContradictingItsFieldFailsTheExport(): void
+    {
+        $this->router()->post('contacts', [PathRequestBodyController::class, 'conflicting']);
+
+        $this->expectException(FieldDocumentationException::class);
+        $this->expectExceptionMessage(sprintf(
+            'The schema of the rule [%s] on the field [contact] of %s sets [format] to a value its rules already set otherwise.',
+            HttpsUrl::class,
+            ConflictingRuleRequestInput::class,
+        ));
+
+        $this->export();
     }
 
     /**

@@ -19,8 +19,9 @@ use SineMacula\ApiToolkit\Support\PureEnumName;
  * is the flow-parity oracle. The plain input and the directive validate the
  * request themselves, as an application must. A sign-in action validates a
  * plain input whose fields depend on the value of another, and a subscribe
- * action one whose presence rules are rule objects. A defaults action echoes
- * the values a payload holds for the fields it was sent without.
+ * action one whose presence rules are rule objects, and an endpoint action one
+ * whose rule object describes its schema. A defaults action echoes the values a
+ * payload holds for the fields it was sent without.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -89,6 +90,19 @@ final class ParityRequestBodyController
      * @return void
      */
     public function subscribe(SubscriptionRequestInput $input, Request $request): void
+    {
+        $request->validate($input::rules());
+    }
+
+    /**
+     * Register an endpoint from a type-hinted plain input whose rule object
+     * describes its schema.
+     *
+     * @param  \Tests\Fixtures\OpenApi\DescribedRequestInput  $input
+     * @param  \Illuminate\Http\Request  $request
+     * @return void
+     */
+    public function endpoint(DescribedRequestInput $input, Request $request): void
     {
         $request->validate($input::rules());
     }

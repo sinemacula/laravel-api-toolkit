@@ -46,6 +46,7 @@ use Illuminate\Validation\Rules\RequiredWithoutAll;
 use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\Rules\Url;
 use Illuminate\Validation\Rules\Uuid;
+use SineMacula\ApiToolkit\OpenApi\Contracts\DefinesRuleSchema;
 use SineMacula\ApiToolkit\Validation\Rules\PureEnum;
 use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
 
@@ -55,7 +56,8 @@ use SineMacula\ApiToolkit\Versioning\Rules\RequiredFromVersion;
  * A framework rule object is expanded as the validator reads it, matched on its
  * exact class so no other rule's code runs; any other object is dropped. A
  * conditional rule object applies its rule by a literal boolean only, as its
- * closure is never run.
+ * closure is never run. A rule object describing its schema adds a token
+ * carrying it to whatever else it expands into.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -161,6 +163,19 @@ final readonly class RuleNormaliser
      * @return list<string>
      */
     private function expandObject(object $rule): array
+    {
+        $tokens = $this->frameworkTokens($rule);
+
+        return $rule instanceof DefinesRuleSchema ? [...$tokens, (new RuleSchemaToken)->token($rule::class, $rule->ruleSchema())] : $tokens;
+    }
+
+    /**
+     * Expand a framework rule object into the tokens the validator reads it as.
+     *
+     * @param  object  $rule
+     * @return list<string>
+     */
+    private function frameworkTokens(object $rule): array
     {
         $class = $rule::class;
 
