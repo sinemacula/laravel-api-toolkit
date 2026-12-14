@@ -90,6 +90,8 @@ final readonly class ResourceSchemaBuilder
      * Build the full components.schemas map, keyed by PascalCase schema name.
      *
      * @return array<string, array<string, mixed>>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
     public function build(): array
     {
@@ -138,6 +140,8 @@ final readonly class ResourceSchemaBuilder
      * @param  class-string  $modelClass
      * @param  array<string, true>  $built
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
     private function buildResourceSchema(string $resourceClass, string $modelClass, array $built): array
     {
@@ -167,7 +171,7 @@ final readonly class ResourceSchemaBuilder
         }
 
         if (!is_a($resourceClass, ApiResourceInterface::class, true)) {
-            return $this->wrapObjectSchema($properties, [], $compiled);
+            return $this->wrapObjectSchema($properties, [], $compiled, $resourceClass);
         }
 
         $fixed    = $resourceClass::getFixedFields();
@@ -177,7 +181,7 @@ final readonly class ResourceSchemaBuilder
         $properties = [self::TYPE_PROPERTY => $this->buildTypeProperty($resourceClass)] + $properties;
 
         return [
-            ...$this->wrapObjectSchema($properties, [self::TYPE_PROPERTY, ...$required], $compiled),
+            ...$this->wrapObjectSchema($properties, [self::TYPE_PROPERTY, ...$required], $compiled, $resourceClass),
             self::DEFAULT_FIELDS_KEY => array_values(array_unique($defaults)),
         ];
     }
@@ -399,9 +403,12 @@ final readonly class ResourceSchemaBuilder
      * @param  array<string, array<string, mixed>>  $properties
      * @param  array<int, string>  $required
      * @param  \SineMacula\ApiToolkit\Schema\CompiledSchema  $compiled
+     * @param  class-string  $resourceClass
      * @return array<string, mixed>
+     *
+     * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function wrapObjectSchema(array $properties, array $required, CompiledSchema $compiled): array
+    private function wrapObjectSchema(array $properties, array $required, CompiledSchema $compiled, string $resourceClass): array
     {
         $relations = $compiled->getTraversableRelations();
 
@@ -419,7 +426,7 @@ final readonly class ResourceSchemaBuilder
         }
 
         if ($compiled->getScopes() !== []) {
-            $schema[self::SCOPES_KEY] = $this->scopes->build($compiled);
+            $schema[self::SCOPES_KEY] = $this->scopes->build($compiled, $resourceClass);
         }
 
         return $schema;
