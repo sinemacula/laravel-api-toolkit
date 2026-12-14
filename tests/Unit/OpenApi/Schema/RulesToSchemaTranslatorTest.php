@@ -168,11 +168,11 @@ final class RulesToSchemaTranslatorTest extends TestCase
     public function testValueConditionOnANullableNarrowedEnumMatchesItsListedValues(): void
     {
         $schema = $this->translator()->translate([
-            'standing' => ['nullable', Rule::enum(UserStatus::class)->only([UserStatus::ACTIVE, UserStatus::BANNED])],
-            'reason'   => ['required_if:standing,banned', 'string'],
+            'rank'   => ['nullable', Rule::enum(UserLevel::class)->only([UserLevel::SILVER, UserLevel::GOLD])],
+            'reason' => ['required_if:rank,2', 'string'],
         ]);
 
-        self::assertSame(['properties' => ['standing' => ['const' => 'banned']], 'required' => ['standing']], $schema['if']);
+        self::assertSame(['properties' => ['rank' => ['const' => 2]], 'required' => ['rank']], $schema['if']);
         self::assertSame(['required' => ['reason']], $schema['then']);
     }
 

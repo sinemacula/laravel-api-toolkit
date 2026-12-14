@@ -101,10 +101,10 @@ final readonly class FieldSchemaBuilder
      */
     private function schema(array $tokens): array
     {
-        $enumClass = $this->argument($tokens, 'enum-class');
+        $wholeEnum = $this->enumClass($tokens, false);
 
-        if ($enumClass !== null && $enumClass !== '' && $this->listedValues($tokens) === null) {
-            return $this->enumReferenceSchema($enumClass, $tokens);
+        if ($wholeEnum !== null && $wholeEnum !== '') {
+            return $this->enumReferenceSchema($wholeEnum, $tokens);
         }
 
         $type   = $this->resolveType($tokens);
@@ -124,7 +124,7 @@ final readonly class FieldSchemaBuilder
             $schema = [...$schema, ...$this->ranges->build($tokens, $type)];
         }
 
-        $reference = $this->narrowedEnumReferenceSchema($schema, $enumClass, $tokens);
+        $reference = $this->narrowedEnumReferenceSchema($schema, $this->enumClass($tokens, true), $tokens);
 
         if ($reference !== null) {
             return $reference;
@@ -184,6 +184,27 @@ final readonly class FieldSchemaBuilder
     }
 
     /**
+     * Read the class of the first whole or narrowed enum rule, a narrowed one's
+     * token followed by the values it accepts.
+     *
+     * @param  list<string>  $tokens
+     * @param  bool  $narrowed
+     * @return string|null
+     */
+    private function enumClass(array $tokens, bool $narrowed): ?string
+    {
+        foreach ($tokens as $index => $token) {
+            $parts = explode(':', $token, 2);
+
+            if ($parts[0] === 'enum-class' && str_starts_with($tokens[$index + 1] ?? '', EnumValuesToken::NAME . ':') === $narrowed) {
+                return $parts[1] ?? null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Resolve the scalar JSON-Schema type from the first matching type token.
      *
      * @param  list<string>  $tokens
@@ -233,7 +254,7 @@ final readonly class FieldSchemaBuilder
      */
     private function applyEnum(array &$schema, array $tokens, ?string $type): void
     {
-        $exact = $this->listedValues($tokens);
+        $exact = $this->exactValues->values($this->argument($tokens, EnumValuesToken::NAME) ?? '');
 
         if ($exact !== null) {
             $schema['enum'] = $type === 'string' ? array_map(strval(...), $exact) : $exact;
@@ -254,17 +275,6 @@ final readonly class FieldSchemaBuilder
         }
 
         $schema['enum'] = $this->inValues->forField($values, $type);
-    }
-
-    /**
-     * Read the values an `enum-values:` token lists.
-     *
-     * @param  list<string>  $tokens
-     * @return list<int|string>|null
-     */
-    private function listedValues(array $tokens): ?array
-    {
-        return $this->exactValues->values($this->argument($tokens, EnumValuesToken::NAME) ?? '');
     }
 
     /**

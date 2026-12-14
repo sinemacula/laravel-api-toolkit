@@ -269,6 +269,8 @@ final class FieldSchemaBuilderTest extends TestCase
             'malformed values'   => [['string', $status, 'enum-values:{"x":1}'], $ref],
             'string int-backed'  => [['string', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => ['2']]],
             'string whole int'   => [['string', $level], ['$ref' => '#/components/schemas/UserLevel']],
+            'whole then other'   => [['string', $status, 'integer', $level, 'enum-values:[2]'], $ref],
+            'other then whole'   => [['integer', $level, 'enum-values:[2]', $status], $ref],
             'not an enum'        => [['string', 'enum-class:Tests\Fixtures\Models\User', 'enum-values:["a"]'], ['type' => 'string', 'enum' => ['a']]],
             'file int-backed'    => [['file', 'integer', $level, 'enum-values:[2]'], ['type' => 'string', 'enum' => [2], 'format' => 'binary']],
             'nullable file int'  => [['nullable', 'file', 'integer', $level, 'enum-values:[2]'], ['type' => ['string', 'null'], 'enum' => [2, null], 'format' => 'binary']],
