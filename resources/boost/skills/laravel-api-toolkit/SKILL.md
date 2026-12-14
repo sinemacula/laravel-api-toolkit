@@ -213,7 +213,8 @@ Choose the narrowest row that is true of the column. README "Schema-Driven ApiRe
   ApiResource".
 - After adding, moving or rebinding a resource while a compiled map exists, run
   `php artisan api-toolkit:resources:clear` or `php artisan optimize`. README "Schema-Driven ApiResource".
-- After changing a documented route, run `php artisan api-toolkit:export-openapi` and
-  `php artisan api-toolkit:docs:generate`. README "Schema Introspection and OpenAPI Export".
+- After changing a documented route, run `php artisan api-toolkit:export-openapi`, and
+  `php artisan api-toolkit:docs:generate` when `api-toolkit.openapi.generated_guides` lists a guide. README "Schema
+  Introspection and OpenAPI Export".
 - On deploy, run `php artisan optimize` and reload PHP, Octane and queue workers. After a schema change made outside a
   migration, run `php artisan api-toolkit:invalidate-metadata`. README "Metadata Invalidation".

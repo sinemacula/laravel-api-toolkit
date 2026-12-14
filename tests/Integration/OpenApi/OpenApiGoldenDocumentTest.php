@@ -93,6 +93,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
         Config::set('auth.guards.api', ['driver' => 'jwt']);
         Config::set('api-toolkit.resources.resource_map', self::RESOURCE_MAP);
         Config::set('api-toolkit.openapi.operation_ids', true);
+        Config::set('api-toolkit.openapi.error_codes', true);
         Config::set('api-toolkit.openapi.info', ['title' => 'Example API', 'version' => '1.0.0']);
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'description' => 'Production']]);
         Config::set('api-toolkit.openapi.tag_groups', ['Content' => ['TaggedArticle', 'Post'], 'Taxonomy' => ['Tag']]);

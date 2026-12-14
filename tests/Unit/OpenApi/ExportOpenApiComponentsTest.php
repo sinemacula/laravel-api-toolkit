@@ -411,6 +411,7 @@ final class ExportOpenApiComponentsTest extends TestCase
     public function testExportWithoutAVersionIsOfTheNewestUnretiredOne(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-06-01', 'UTC'));
+        Config::set('api-toolkit.openapi.api_versions', true);
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01']]);
 
         self::assertArrayNotHasKey('x-api-versions', $this->export()->document);
@@ -422,6 +423,7 @@ final class ExportOpenApiComponentsTest extends TestCase
         $document = $this->export()->document;
 
         self::assertSame('2027-01-01', $document['info']['version']);
+        self::assertArrayHasKey('x-api-versions', $document);
         self::assertSame(['name', 'phone'], $document['paths']['/contacts']['post']['requestBody']['content']['application/json']['schema']['required']);
 
         Carbon::setTestNow(Carbon::parse('2027-06-01', 'UTC'));
@@ -437,6 +439,7 @@ final class ExportOpenApiComponentsTest extends TestCase
      */
     public function testExportWithoutAVersionIsUnversionedWhileEveryVersionIsRetired(): void
     {
+        Config::set('api-toolkit.openapi.api_versions', true);
         Config::set('api-toolkit.versioning.enabled', true);
         Config::set('api-toolkit.versioning.versions', [['date' => '2026-01-01', 'retired' => true]]);
 
