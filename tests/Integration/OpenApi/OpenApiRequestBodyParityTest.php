@@ -171,9 +171,9 @@ final class OpenApiRequestBodyParityTest extends TestCase
         yield 'request schema directive' => ['POST', '/attribute', []];
         yield 'conditional presence' => ['POST', '/sign-in', ['method' => 'passkey']];
         yield 'conditional presence rule objects' => ['POST', '/subscribe', ['newsletter' => true, 'country' => 'GB', 'name' => null]];
-        yield 'rule object describing its schema' => ['POST', '/endpoints', ['endpoint' => 'http://example.com']];
         yield 'narrowed enum' => ['POST', '/narrowed', ['status' => 'banned']];
         yield 'retyped enum' => ['POST', '/retyped', ['level' => 2]];
+        yield 'rule object describing its schema' => ['POST', '/endpoints', ['endpoint' => 'http://example.com']];
         yield 'form request preparing its input against the route' => ['PUT', '/users/{user}', []];
         yield 'resource store payload' => ['POST', '/articles', []];
         yield 'resource replace payload' => ['PUT', '/articles/{article}', ['status' => 'archived']];
