@@ -28,7 +28,7 @@ use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
  */
 final readonly class DocumentedRouteCollector
 {
-    /** The HTTP verbs documented as OpenAPI 3.1 operations */
+    /** The HTTP verbs documented as OpenAPI operations */
     private const array DOCUMENTED_VERBS = ['GET', 'PUT', 'POST', 'DELETE', 'PATCH', 'TRACE'];
 
     /** The REST actions documented from the resource contract */

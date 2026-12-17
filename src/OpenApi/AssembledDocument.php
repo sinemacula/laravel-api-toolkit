@@ -21,7 +21,7 @@ final readonly class AssembledDocument
      */
     public function __construct(
 
-        /** The assembled OpenAPI 3.1 document */
+        /** The assembled OpenAPI 3.2 document */
         public array $document,
 
         /** The qualified key column of each operation's resource model, by path and verb */

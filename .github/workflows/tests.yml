@@ -214,7 +214,7 @@ jobs:
                     php artisan api-toolkit:config:validate
                     php artisan api-toolkit:validate-schemas
                     php artisan api-toolkit:export-openapi --output=openapi.json
-                    jq -e '.openapi == "3.1.0" and .paths["/users/{user}"].get.responses["200"].content["application/json"].schema.properties.data["$ref"] == "#/components/schemas/User"' openapi.json
+                    jq -e '.openapi == "3.2.0" and .paths["/users/{user}"].get.responses["200"].content["application/json"].schema.properties.data["$ref"] == "#/components/schemas/User"' openapi.json
                     php artisan api-toolkit:docs:generate
                     php artisan api-toolkit:invalidate-metadata
 

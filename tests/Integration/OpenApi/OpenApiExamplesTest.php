@@ -133,7 +133,7 @@ final class OpenApiExamplesTest extends TestCase
     /**
      * Test that every example matches its schema, every JSON request body and
      * success body carries one unless multipart or wholly undocumented, and the
-     * document stays valid OpenAPI 3.1.
+     * document stays valid OpenAPI 3.2.
      *
      * @return void
      */

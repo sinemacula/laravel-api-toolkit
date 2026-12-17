@@ -6,14 +6,12 @@ namespace Tests\Concerns;
 
 use Opis\JsonSchema\CompliantValidator;
 use Opis\JsonSchema\Errors\ErrorFormatter;
-use Opis\JsonSchema\Formats\UriFormats;
 use Opis\JsonSchema\Helper;
-use Opis\JsonSchema\Resolvers\FormatResolver;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\ValidationResult;
 
 /**
- * Validates exported documents against the vendored OpenAPI 3.1 meta-schemas,
+ * Validates exported documents against the vendored OpenAPI 3.2 meta-schemas,
  * which also hold every embedded Schema Object to the OpenAPI dialect.
  *
  * Validation runs in the spec-compliant mode, so no schema default is written
@@ -24,8 +22,8 @@ use Opis\JsonSchema\ValidationResult;
  */
 trait ValidatesOpenApiDocuments
 {
-    /** @var string The identifier of the OpenAPI 3.1 meta-schema that also validates every embedded schema. */
-    private const string OPENAPI_META_SCHEMA_ID = 'https://spec.openapis.org/oas/3.1/schema-base/2022-10-07';
+    /** @var string The identifier of the OpenAPI 3.2 meta-schema that also validates every embedded schema. */
+    private const string OPENAPI_META_SCHEMA_ID = 'https://spec.openapis.org/oas/3.2/schema-base/2025-09-17';
 
     /** @var string The identifier under which an exported document is registered as a schema. */
     private const string EXPORTED_DOCUMENT_ID = 'https://api.example.com/openapi.json';
@@ -40,14 +38,14 @@ trait ValidatesOpenApiDocuments
         'json-schema-2020-12-meta-meta-data.json',
         'json-schema-2020-12-meta-format-annotation.json',
         'json-schema-2020-12-meta-content.json',
-        'openapi-3.1-dialect-base.json',
-        'openapi-3.1-meta-base.json',
-        'openapi-3.1-schema.json',
-        'openapi-3.1-schema-base.json',
+        'openapi-3.2-dialect.json',
+        'openapi-3.2-meta.json',
+        'openapi-3.2-schema.json',
+        'openapi-3.2-schema-base.json',
     ];
 
     /**
-     * Validate a document against the OpenAPI 3.1 meta-schema.
+     * Validate a document against the OpenAPI 3.2 meta-schema.
      *
      * @param  array<string, mixed>  $document
      * @return \Opis\JsonSchema\ValidationResult
@@ -58,7 +56,7 @@ trait ValidatesOpenApiDocuments
     }
 
     /**
-     * Validate a raw JSON document against the OpenAPI 3.1 meta-schema.
+     * Validate a raw JSON document against the OpenAPI 3.2 meta-schema.
      *
      * Decoding to objects keeps an empty `paths` object distinct from an empty
      * array.
@@ -94,7 +92,8 @@ trait ValidatesOpenApiDocuments
     }
 
     /**
-     * Assert that a document validates against the OpenAPI 3.1 meta-schema.
+     * Assert that a document validates against the OpenAPI 3.2 meta-schema and
+     * its tag hierarchy holds.
      *
      * @param  array<string, mixed>  $document
      * @return void
@@ -103,7 +102,39 @@ trait ValidatesOpenApiDocuments
     {
         $result = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'The document is not valid OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'The document is not valid OpenAPI 3.2: ' . $this->formatErrors($result));
+
+        $this->assertTagHierarchy($document);
+    }
+
+    /**
+     * Assert the Tag Object rules the meta-schema cannot express: unique names,
+     * and parents that each name a tag without forming a cycle.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return void
+     */
+    private function assertTagHierarchy(array $document): void
+    {
+        /** @var list<array{name: string, parent?: string}> $tags */
+        $tags    = $document['tags'] ?? [];
+        $names   = array_column($tags, 'name');
+        $parents = array_column($tags, 'parent', 'name');
+
+        self::assertSame(array_values(array_unique($names)), $names, 'Each tag name must be unique.');
+
+        foreach ($parents as $name => $parent) {
+
+            $ancestors = [(string) $name];
+
+            for ($next = $parent; $next !== null; $next = $parents[$next] ?? null) {
+
+                self::assertContains($next, $names, sprintf('The parent [%s] names no tag.', $next));
+                self::assertNotContains($next, $ancestors, sprintf('The parents of [%s] form a cycle.', $name));
+
+                $ancestors[] = $next;
+            }
+        }
     }
 
     /**
@@ -148,19 +179,14 @@ trait ValidatesOpenApiDocuments
     /**
      * Build a validator with every vendored meta-schema registered and adapted.
      *
-     * A uri-reference is checked after substituting server variable templates
-     * with a name, or a digit so a templated port holds.
-     *
      * @return \Opis\JsonSchema\CompliantValidator
      */
     private function openApiValidator(): CompliantValidator
     {
         $validator = new CompliantValidator;
         $resolver  = $validator->resolver();
-        $formats   = $validator->parser()->getFormatResolver();
 
         assert($resolver instanceof SchemaResolver);
-        assert($formats instanceof FormatResolver);
 
         foreach (self::OPENAPI_META_SCHEMA_FIXTURES as $fixture) {
 
@@ -170,16 +196,6 @@ trait ValidatesOpenApiDocuments
 
             $resolver->registerRaw(json_encode($schema, JSON_THROW_ON_ERROR), $schema['$id']);
         }
-
-        $formats->registerCallable('string', 'uri-reference', static function (string $value): bool {
-            foreach (['variable', '0'] as $substitute) {
-                if (UriFormats::uriReference((string) preg_replace('/\{[^{}]+\}/', $substitute, $value))) {
-                    return true;
-                }
-            }
-
-            return false;
-        });
 
         return $validator;
     }

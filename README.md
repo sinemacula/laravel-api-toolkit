@@ -10,7 +10,7 @@
 </div>
 
 Building blocks for JSON APIs in Laravel: a request query parser, schema-driven resources with an allowlisted query
-surface, repositories, a JSON exception handler, a service layer and an OpenAPI 3.1 exporter.
+surface, repositories, a JSON exception handler, a service layer and an OpenAPI 3.2 exporter.
 
 ## Installation
 
@@ -1713,7 +1713,7 @@ use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 public function __construct(private SchemaIntrospectionProvider $introspector) {}
 ```
 
-An OpenAPI 3.1 document is generated from the resource map, the application's routes and the registered operators:
+An OpenAPI 3.2 document is generated from the resource map, the application's routes and the registered operators:
 
 ```bash
 php artisan api-toolkit:export-openapi
@@ -2434,7 +2434,7 @@ is allowed. The map tags operations but does not by itself export the top-level 
 The document carries a top-level `tags` list once `api-toolkit.openapi.tags` names a tag, a tag group or tag extension
 is configured, or a `tags/` directory, shared or an audience's, holds a file. It lists the tags the audience's
 operations use: those named in `api-toolkit.openapi.tags` first, in that order, then the rest in natural,
-case-insensitive order:
+case-insensitive order. [Tag groups](#tag-groups) add a tag per group and reorder the list group by group:
 
 ```php
 'tags' => ['User', 'Article'],
@@ -2447,8 +2447,8 @@ audience uses fails the export, as does a tag file that matches no tag, under th
 
 #### Tag Groups
 
-`api-toolkit.openapi.tag_groups` groups tags under a heading, exported as the `x-tagGroups` extension that many
-documentation renderers read:
+`api-toolkit.openapi.tag_groups` groups tags under a heading, exported both as the tag hierarchy OpenAPI 3.2 defines
+and as the `x-tagGroups` extension that many documentation renderers read:
 
 ```php
 'tag_groups' => [
@@ -2457,12 +2457,34 @@ documentation renderers read:
 ],
 ```
 
-Groups and their tags keep the configured order. Each audience's document carries only the tags its operations use, and
-leaves out a group left empty. As these renderers hide a tag in no group, the tags no group lists form a trailing group
-named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the tag list's order.
+Groups and their tags keep the configured order in `x-tagGroups`. Each audience's document groups only the tags its
+operations use, and leaves out a group left empty. As these renderers hide a tag in no group, the tags no group lists
+form a trailing group named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the tag list's order.
 
-A tag listed in two groups, or a group named like the default group, is refused at boot and on export. A grouped tag
-that no audience uses fails the export.
+In the top-level `tags` list, each group comes before its tags, groups and their tags in the same order as
+`x-tagGroups`. A group listing a tag of its own name is that tag, which keeps its description; any other group is
+added as a tag of `kind` `nav` carrying the group's description. Every other tag names its group as `parent`:
+
+```json
+[
+    {"name": "Billing", "kind": "nav"},
+    {"name": "Orders", "parent": "Billing"},
+    {"name": "Invoices", "parent": "Billing"},
+    {"name": "Refunds", "parent": "Billing"},
+    {"name": "Catalogue", "kind": "nav"},
+    {"name": "Products", "parent": "Catalogue"},
+    {"name": "Categories", "parent": "Catalogue"}
+]
+```
+
+A versioned document nests the tags that remain once the version's changes apply, so a group keeps its tag while any of
+its tags survive, and becomes a `nav` tag if the tag of its own name is the one that goes. A tag a version's change adds
+to the list, which no group lists, follows the groups unchanged.
+
+As a group shares the tag namespace, a tag listed in two groups, a tag named like a group other than its own, a group
+named like the default group, and a default group named like a grouped tag are refused at boot and on export. A grouped
+tag that no audience uses, or a group named like a tag some audience uses outside it, fails the export, even when the
+two would never share a document.
 
 A group's description is read from `<docs_path>/tag-groups/<Group>.md`, with the same per-audience override, filename
 escaping and empty-file blanking as tag files; the trailing group reads the file named after `default_tag_group`. A file

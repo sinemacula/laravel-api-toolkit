@@ -41,7 +41,7 @@ use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
 
 /**
- * Assembles a per-audience OpenAPI 3.1 document.
+ * Assembles a per-audience OpenAPI 3.2 document.
  *
  * Schemas are pruned to those the audience's paths and webhooks reach, so an
  * internal resource never leaks into another audience.
@@ -52,7 +52,7 @@ use SineMacula\ApiToolkit\Versioning\OpenApi\DocumentVersioner;
 final readonly class OpenApiAssembler
 {
     /** The emitted OpenAPI specification version */
-    private const string OPENAPI_VERSION = '3.1.0';
+    private const string OPENAPI_VERSION = '3.2.0';
 
     /** @var \SineMacula\ApiToolkit\OpenApi\Builder\EnvelopeBuilder */
     private EnvelopeBuilder $envelopeBuilder;
@@ -163,7 +163,7 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Assemble the OpenAPI 3.1 document for the given audience, fitted to the
+     * Assemble the OpenAPI 3.2 document for the given audience, fitted to the
      * given API version, if any.
      *
      * @param  string|null  $audience
@@ -186,7 +186,7 @@ final readonly class OpenApiAssembler
     }
 
     /**
-     * Build the OpenAPI 3.1 document for the given audience, fitted to the
+     * Build the OpenAPI 3.2 document for the given audience, fitted to the
      * given API version, if any, with the key column of each operation's
      * resource model.
      *
@@ -262,7 +262,7 @@ final readonly class OpenApiAssembler
             $document = $versioner->describe($this->pruneSchemas(self::pruneTags($document)), $routes, $audience);
         }
 
-        $document          = $this->withErrorCodes($document);
+        $document          = $this->withErrorCodes(self::nestTags($document));
         $document['paths'] = self::orderPaths($document['paths']);
 
         $this->exampleFiles->assert($routes);
@@ -546,6 +546,30 @@ final readonly class OpenApiAssembler
         $document['x-tagGroups'] = array_values(array_filter($groups, static fn (array $group): bool => $group['tags'] !== []));
 
         return array_filter($document, static fn (mixed $value, int|string $key): bool => $value !== [] || !in_array($key, ['tags', 'x-tagGroups'], true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * Nest the document's tags under its tag groups, once pruning has settled
+     * which groups and tags remain.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @return array<array-key, mixed>
+     */
+    private static function nestTags(array $document): array
+    {
+        if (!isset($document['x-tagGroups'])) {
+            return $document;
+        }
+
+        /** @var list<array{name: string}> $tags */
+        $tags = $document['tags'] ?? [];
+
+        /** @var list<array{name: string, description?: string, tags: list<string>}> $groups */
+        $groups = $document['x-tagGroups'];
+
+        $document['tags'] = TagGroupList::nest($tags, $groups);
+
+        return $document;
     }
 
     /**

@@ -15,7 +15,8 @@ use Tests\Concerns\WritesDocsDirectories;
 use Tests\TestCase;
 
 /**
- * Tests for the x-tagGroups extension.
+ * Tests for the x-tagGroups extension and the tag hierarchy it gives the tags
+ * list.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -104,6 +105,14 @@ final class TagGroupListTest extends TestCase
         yield 'a group named like the default' => [
             ['Other' => ['Order']],
             'The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
+        ];
+        yield 'a tag named like another group' => [
+            ['Billing' => ['Order'], 'Order' => ['User']],
+            'The api-toolkit.openapi.tag_groups.Billing.0 setting must be a tag not named like another group; [\'Order\'] given.',
+        ];
+        yield 'a grouped tag named like the default' => [
+            ['Billing' => ['Order', 'Other']],
+            'The api-toolkit.openapi.default_tag_group setting must be a name no tag in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
         ];
     }
 
@@ -486,6 +495,136 @@ final class TagGroupListTest extends TestCase
         self::assertSame(
             [['name' => 'Billing', 'tags' => ['Order']]],
             (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order'], 'internal' => ['Role'], 'partner' => []])),
+        );
+    }
+
+    /**
+     * Test that a group named like a tag some audience uses outside it fails
+     * the export, even where the two never share a document.
+     *
+     * @return void
+     */
+    public function testGroupNamedLikeAnUngroupedTagFailsTheExport(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Order' => ['Refund']]);
+
+        $this->expectException(TagConfigurationException::class);
+        $this->expectExceptionMessageMatches('/^' . preg_quote(
+            'Unable to export the OpenAPI tag groups: api-toolkit.openapi.tag_groups.Order takes the name of a tag it does not list.',
+            '/',
+        ) . '$/');
+
+        (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Refund'], 'internal' => ['Order']]));
+    }
+
+    /**
+     * Test that a group may share the name of a tag it lists, numeric or not,
+     * and the default group that of an ungrouped tag.
+     *
+     * @return void
+     */
+    public function testGroupNamedLikeATagItListsPassesTheCheck(): void
+    {
+        config()->set('api-toolkit.openapi.tag_groups', ['Order' => ['Order', 'Refund'], '2024' => ['2024']]);
+        config()->set('api-toolkit.openapi.default_tag_group', 'User');
+
+        self::assertSame(
+            [['name' => 'Order', 'tags' => ['Order', 'Refund']], ['name' => '2024', 'tags' => ['2024']], ['name' => 'User', 'tags' => ['User']]],
+            (new TagGroupList)->for('public', self::taggedRoutes(['public' => ['Order', 'Refund', '2024', 'User']])),
+        );
+    }
+
+    /**
+     * Test that each group leads its tags as a navigation tag carrying its
+     * description, groups and their tags in x-tagGroups order, each tag keeping
+     * its own fields under its group.
+     *
+     * @return void
+     */
+    public function testNestPutsEachTagUnderANavigationTagForItsGroup(): void
+    {
+        $tags = [
+            ['name' => 'Widget', 'description' => 'Widgets.'],
+            ['name' => 'Refund'],
+            ['name' => 'Order', 'x-displayName' => 'Orders'],
+        ];
+
+        $groups = [
+            ['name' => 'Billing', 'description' => 'Payments.', 'tags' => ['Order', 'Refund']],
+            ['name' => 'Other', 'tags' => ['Widget']],
+        ];
+
+        self::assertSame(
+            [
+                ['name' => 'Billing', 'kind' => 'nav', 'description' => 'Payments.'],
+                ['name' => 'Order', 'parent' => 'Billing', 'x-displayName' => 'Orders'],
+                ['name' => 'Refund', 'parent' => 'Billing'],
+                ['name' => 'Other', 'kind' => 'nav'],
+                ['name' => 'Widget', 'parent' => 'Other', 'description' => 'Widgets.'],
+            ],
+            TagGroupList::nest($tags, $groups),
+        );
+    }
+
+    /**
+     * Test that a group listing a tag of its name is that tag, unchanged and
+     * ahead of the others, its own description left to x-tagGroups.
+     *
+     * @return void
+     */
+    public function testNestMakesATagNamedLikeItsGroupTheParent(): void
+    {
+        $tags = [
+            ['name' => 'Refund'],
+            ['name' => 'Order', 'description' => 'Orders.', 'x-displayName' => 'Orders'],
+            ['name' => '2024'],
+        ];
+
+        $groups = [
+            ['name' => 'Order', 'description' => 'Payments.', 'tags' => ['Order', 'Refund']],
+            ['name' => '2024', 'tags' => ['2024']],
+        ];
+
+        self::assertSame(
+            [
+                ['name' => 'Order', 'description' => 'Orders.', 'x-displayName' => 'Orders'],
+                ['name' => 'Refund', 'parent' => 'Order'],
+                ['name' => '2024'],
+            ],
+            TagGroupList::nest($tags, $groups),
+        );
+    }
+
+    /**
+     * Test that a tag no group lists, as a version's change may add, follows
+     * the groups unchanged.
+     *
+     * @return void
+     */
+    public function testNestKeepsATagNoGroupListsAfterTheGroups(): void
+    {
+        $tags   = [['name' => 'Legacy', 'description' => 'Old reports.'], ['name' => 'Order']];
+        $groups = [['name' => 'Billing', 'tags' => ['Order']]];
+
+        self::assertSame(
+            [['name' => 'Billing', 'kind' => 'nav'], ['name' => 'Order', 'parent' => 'Billing'], ['name' => 'Legacy', 'description' => 'Old reports.']],
+            TagGroupList::nest($tags, $groups),
+        );
+    }
+
+    /**
+     * Test that a grouped tag missing from the tags list, as a version's change
+     * may remove, is left out rather than nested.
+     *
+     * @return void
+     */
+    public function testNestLeavesOutAGroupedTagMissingFromTheList(): void
+    {
+        $groups = [['name' => 'Billing', 'tags' => ['Order', 'Refund']]];
+
+        self::assertSame(
+            [['name' => 'Billing', 'kind' => 'nav'], ['name' => 'Refund', 'parent' => 'Billing']],
+            TagGroupList::nest([['name' => 'Refund']], $groups),
         );
     }
 

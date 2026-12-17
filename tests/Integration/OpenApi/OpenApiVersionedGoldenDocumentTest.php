@@ -91,6 +91,7 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
             ['date' => '2027-01-01', 'changes' => [DowngradeUserFullName::class, RemoveLegacyReports::class, StopUserRenamedWebhook::class]],
         ]);
         Config::set('api-toolkit.openapi.webhooks.classes', [UserRenamedWebhook::class]);
+        Config::set('api-toolkit.openapi.tag_groups', ['Reporting' => ['reports'], 'Accounts' => ['FilterableUser', 'Contact']]);
 
         Route::middleware('api')->group(static function (): void {
             Route::apiResource('users', PathFixtureController::class)->only(['index', 'show', 'store']);
@@ -215,8 +216,8 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
     }
 
     /**
-     * Assert that an exported document is valid OpenAPI 3.1 whose references
-     * all resolve.
+     * Assert that an exported document is valid OpenAPI 3.2 whose references
+     * all resolve and whose tag hierarchy holds.
      *
      * @param  string  $file
      * @param  string  $contents
@@ -226,11 +227,12 @@ final class OpenApiVersionedGoldenDocumentTest extends TestCase
     {
         $result = $this->validateJson($contents);
 
-        self::assertTrue($result->isValid(), sprintf('The [%s] export is not valid OpenAPI 3.1: %s', $file, $this->formatErrors($result)));
+        self::assertTrue($result->isValid(), sprintf('The [%s] export is not valid OpenAPI 3.2: %s', $file, $this->formatErrors($result)));
 
         /** @var array<string, mixed> $decoded */
         $decoded = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertReferencesResolve($decoded);
+        $this->assertTagHierarchy($decoded);
     }
 }

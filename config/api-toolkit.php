@@ -241,10 +241,11 @@ return [
         // e.g. ['App\Billing' => 'Billing']; the longest matching prefix wins
         'tag_namespaces' => [],
 
-        // Tags grouped under a heading as x-tagGroups, keyed by group name,
-        // e.g. ['Billing' => ['Orders', 'Invoices']]. Each tag sits in one
-        // group and must be one some audience uses; tags no group lists form a
-        // trailing group named by `default_tag_group`
+        // Tags grouped under a heading, keyed by group name, e.g.
+        // ['Billing' => ['Orders', 'Invoices']], exported as x-tagGroups and as
+        // each tag's parent in the tags list. Each tag sits in one group and
+        // must be one some audience uses; tags no group lists form a trailing
+        // group named by `default_tag_group`
         'tag_groups' => [],
 
         'default_tag_group' => 'Other',

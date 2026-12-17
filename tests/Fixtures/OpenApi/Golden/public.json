@@ -1,5 +1,5 @@
 {
-    "openapi": "3.1.0",
+    "openapi": "3.2.0",
     "info": {
         "title": "Example API",
         "version": "1.0.0",
@@ -4616,20 +4616,39 @@
     },
     "tags": [
         {
-            "name": "Organization"
+            "name": "Content",
+            "kind": "nav",
+            "description": "What readers publish."
         },
         {
-            "name": "Post"
+            "name": "Post",
+            "parent": "Content"
+        },
+        {
+            "name": "Tag",
+            "kind": "nav",
+            "description": "Labels and what carries them."
         },
         {
             "name": "TaggedArticle",
+            "parent": "Tag",
             "description": "Articles and the tags they carry."
         },
         {
-            "name": "User"
+            "name": "Other",
+            "kind": "nav"
         },
         {
-            "name": "Webhooks"
+            "name": "Organization",
+            "parent": "Other"
+        },
+        {
+            "name": "User",
+            "parent": "Other"
+        },
+        {
+            "name": "Webhooks",
+            "parent": "Other"
         }
     ],
     "x-tagGroups": [
@@ -4637,8 +4656,14 @@
             "name": "Content",
             "description": "What readers publish.",
             "tags": [
-                "TaggedArticle",
                 "Post"
+            ]
+        },
+        {
+            "name": "Tag",
+            "description": "Labels and what carries them.",
+            "tags": [
+                "TaggedArticle"
             ]
         },
         {

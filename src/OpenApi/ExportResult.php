@@ -24,7 +24,7 @@ final readonly class ExportResult
      */
     public function __construct(
 
-        /** The assembled OpenAPI 3.1 components document */
+        /** The assembled OpenAPI 3.2 components document */
         public array $document,
 
         /** The number of operations emitted across every path item and webhook */

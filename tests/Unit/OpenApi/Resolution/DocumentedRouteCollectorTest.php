@@ -483,8 +483,8 @@ final class DocumentedRouteCollectorTest extends TestCase
     }
 
     /**
-     * Test that a catch-all route documents only the verbs OpenAPI 3.1 defines
-     * an operation for.
+     * Test that a catch-all route documents only the verbs OpenAPI defines an
+     * operation for.
      *
      * @return void
      */

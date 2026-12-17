@@ -14,7 +14,7 @@ use SineMacula\ApiToolkit\OpenApi\ExportResult;
 use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 
 /**
- * Artisan command to export the toolkit's OpenAPI 3.1 document.
+ * Artisan command to export the toolkit's OpenAPI 3.2 document.
  *
  * Every audience is exported before anything is written, so one empty audience
  * fails the whole run unless --allow-empty is passed, and a document that
@@ -44,7 +44,7 @@ final class ExportOpenApiCommand extends Command
         EOD;
 
     /** @var string The console command description */
-    protected $description = 'Export the toolkit metadata as an OpenAPI 3.1 document';
+    protected $description = 'Export the toolkit metadata as an OpenAPI 3.2 document';
 
     /**
      * Execute the console command.
