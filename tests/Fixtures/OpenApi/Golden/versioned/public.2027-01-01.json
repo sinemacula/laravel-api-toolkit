@@ -2227,11 +2227,11 @@
             "kind": "nav"
         },
         {
-            "name": "Contact",
+            "name": "FilterableUser",
             "parent": "Accounts"
         },
         {
-            "name": "FilterableUser",
+            "name": "Contact",
             "parent": "Accounts"
         },
         {

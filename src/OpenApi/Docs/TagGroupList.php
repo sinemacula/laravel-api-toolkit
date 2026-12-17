@@ -96,9 +96,9 @@ final readonly class TagGroupList
     /**
      * Nest the tags list under the groups: a group listing a tag of its name is
      * that tag, any other is a navigation tag carrying the group's description,
-     * and every other tag names its group as parent. Groups keep their order
-     * and their tags the order of the tags list; a tag no group lists, as a
-     * version's change may add, follows unchanged.
+     * and every other tag names its group as parent. Groups and their tags keep
+     * the order of x-tagGroups; a tag no group lists, as a version's change may
+     * add, follows unchanged.
      *
      * @param  list<array{name: string}>  $tags
      * @param  list<array{name: string, description?: string, tags: list<string>}>  $groups
@@ -107,18 +107,23 @@ final readonly class TagGroupList
     public static function nest(array $tags, array $groups): array
     {
         $nested  = [];
+        $byName  = array_column($tags, null, 'name');
         $grouped = array_merge(...array_column($groups, 'tags'));
 
         foreach ($groups as $group) {
 
-            $name    = $group['name'];
-            $members = array_filter($tags, static fn (array $tag): bool => in_array($tag['name'], $group['tags'], true));
-            $own     = array_filter($members, static fn (array $tag): bool => $tag['name'] === $name);
+            $name = $group['name'];
 
-            $nested[] = reset($own) ?: ['name' => $name, 'kind' => self::NAVIGATION_KIND, ...array_intersect_key($group, ['description' => true])];
+            $nested[] = in_array($name, $group['tags'], true) && isset($byName[$name])
+                ? $byName[$name]
+                : ['name' => $name, 'kind' => self::NAVIGATION_KIND, ...array_intersect_key($group, ['description' => true])];
 
-            foreach (array_diff_key($members, $own) as $tag) {
-                $nested[] = ['name' => $tag['name'], 'parent' => $name] + $tag;
+            foreach (array_diff($group['tags'], [$name]) as $tag) {
+                if (!isset($byName[$tag])) {
+                    continue;
+                }
+
+                $nested[] = ['name' => $tag, 'parent' => $name] + $byName[$tag];
             }
         }
 

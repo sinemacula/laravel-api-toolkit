@@ -1861,8 +1861,8 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that the tags nest under the tag groups, groups in their configured
-     * order and each group's tags in the tag list's, with x-tagGroups kept.
+     * Test that the tags nest under the tag groups in the configured order of
+     * groups and their tags, with x-tagGroups kept.
      *
      * @return void
      */
@@ -1882,8 +1882,8 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertSame(
             [
                 ['name' => 'Accounts', 'kind' => 'nav', 'description' => 'Sign-in and profiles.'],
-                ['name' => 'User', 'parent' => 'Accounts'],
                 ['name' => 'Reports', 'parent' => 'Accounts'],
+                ['name' => 'User', 'parent' => 'Accounts'],
                 ['name' => 'Other', 'kind' => 'nav'],
                 ['name' => 'Widgets', 'parent' => 'Other'],
             ],

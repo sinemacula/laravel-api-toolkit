@@ -536,8 +536,8 @@ final class TagGroupListTest extends TestCase
 
     /**
      * Test that each group leads its tags as a navigation tag carrying its
-     * description, in the groups' order, and each tag keeps the tag list's
-     * order and its own fields under its group.
+     * description, groups and their tags in x-tagGroups order, each tag keeping
+     * its own fields under its group.
      *
      * @return void
      */
@@ -557,8 +557,8 @@ final class TagGroupListTest extends TestCase
         self::assertSame(
             [
                 ['name' => 'Billing', 'kind' => 'nav', 'description' => 'Payments.'],
-                ['name' => 'Refund', 'parent' => 'Billing'],
                 ['name' => 'Order', 'parent' => 'Billing', 'x-displayName' => 'Orders'],
+                ['name' => 'Refund', 'parent' => 'Billing'],
                 ['name' => 'Other', 'kind' => 'nav'],
                 ['name' => 'Widget', 'parent' => 'Other', 'description' => 'Widgets.'],
             ],
@@ -609,6 +609,22 @@ final class TagGroupListTest extends TestCase
         self::assertSame(
             [['name' => 'Billing', 'kind' => 'nav'], ['name' => 'Order', 'parent' => 'Billing'], ['name' => 'Legacy', 'description' => 'Old reports.']],
             TagGroupList::nest($tags, $groups),
+        );
+    }
+
+    /**
+     * Test that a grouped tag missing from the tags list, as a version's change
+     * may remove, is left out rather than nested.
+     *
+     * @return void
+     */
+    public function testNestLeavesOutAGroupedTagMissingFromTheList(): void
+    {
+        $groups = [['name' => 'Billing', 'tags' => ['Order', 'Refund']]];
+
+        self::assertSame(
+            [['name' => 'Billing', 'kind' => 'nav'], ['name' => 'Refund', 'parent' => 'Billing']],
+            TagGroupList::nest([['name' => 'Refund']], $groups),
         );
     }
 

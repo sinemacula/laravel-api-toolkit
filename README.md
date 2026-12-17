@@ -2461,19 +2461,19 @@ Groups and their tags keep the configured order in `x-tagGroups`. Each audience'
 operations use, and leaves out a group left empty. As these renderers hide a tag in no group, the tags no group lists
 form a trailing group named by `api-toolkit.openapi.default_tag_group` (`Other` by default), in the tag list's order.
 
-In the top-level `tags` list, each group comes before its tags, groups in the order above and each group's tags in the
-tag list's order. A group listing a tag of its own name is that tag, which keeps its description; any other group is
+In the top-level `tags` list, each group comes before its tags, groups and their tags in the same order as
+`x-tagGroups`. A group listing a tag of its own name is that tag, which keeps its description; any other group is
 added as a tag of `kind` `nav` carrying the group's description. Every other tag names its group as `parent`:
 
 ```json
 [
     {"name": "Billing", "kind": "nav"},
-    {"name": "Invoices", "parent": "Billing"},
     {"name": "Orders", "parent": "Billing"},
+    {"name": "Invoices", "parent": "Billing"},
     {"name": "Refunds", "parent": "Billing"},
     {"name": "Catalogue", "kind": "nav"},
-    {"name": "Categories", "parent": "Catalogue"},
-    {"name": "Products", "parent": "Catalogue"}
+    {"name": "Products", "parent": "Catalogue"},
+    {"name": "Categories", "parent": "Catalogue"}
 ]
 ```
 
