@@ -132,7 +132,7 @@ final class ExportOpenApiComponentsTest extends TestCase
         $result = $this->export();
 
         self::assertIsString($result->document['openapi']);
-        self::assertStringStartsWith('3.1', $result->document['openapi']);
+        self::assertStringStartsWith('3.2', $result->document['openapi']);
         self::assertArrayHasKey('components', $result->document);
     }
 

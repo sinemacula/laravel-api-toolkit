@@ -1,5 +1,5 @@
 {
-    "openapi": "3.1.0",
+    "openapi": "3.2.0",
     "info": {
         "title": "Example API",
         "version": "2026-01-01",
@@ -2552,6 +2552,57 @@
             }
         }
     },
+    "tags": [
+        {
+            "name": "Reporting",
+            "kind": "nav"
+        },
+        {
+            "name": "reports",
+            "parent": "Reporting"
+        },
+        {
+            "name": "Accounts",
+            "kind": "nav"
+        },
+        {
+            "name": "Contact",
+            "parent": "Accounts"
+        },
+        {
+            "name": "FilterableUser",
+            "parent": "Accounts"
+        },
+        {
+            "name": "Other",
+            "kind": "nav"
+        },
+        {
+            "name": "up",
+            "parent": "Other"
+        }
+    ],
+    "x-tagGroups": [
+        {
+            "name": "Reporting",
+            "tags": [
+                "reports"
+            ]
+        },
+        {
+            "name": "Accounts",
+            "tags": [
+                "FilterableUser",
+                "Contact"
+            ]
+        },
+        {
+            "name": "Other",
+            "tags": [
+                "up"
+            ]
+        }
+    ],
     "x-api-versions": [
         {
             "version": "2027-01-01",

@@ -81,7 +81,7 @@ use Tests\TestCase;
 /**
  * End-to-end validity test for the OpenAPI exporter.
  *
- * The emitted document must validate against the official OpenAPI 3.1
+ * The emitted document must validate against the official OpenAPI 3.2
  * meta-schema.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
@@ -167,7 +167,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document carrying the docs manual must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document carrying the docs manual must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -177,7 +177,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithOperationDocumentationValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithOperationDocumentationValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
         $this->router()->get('widgets/{widget}', [PathOperationController::class, 'show']);
@@ -199,7 +199,7 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertSame("Replaces the user.\n\nSends a **full** representation.", $user['patch']['description']);
         self::assertSame('Show a widget', $document['paths']['/widgets/{widget}']['get']['summary']);
         self::assertSame([['name' => 'User', 'description' => 'Accounts and sign-in.'], ['name' => 'PathOperation']], $document['tags']);
-        self::assertTrue($result->isValid(), 'A document carrying operation documentation must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying operation documentation must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
     }
 
     /**
@@ -207,7 +207,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithExtensionsValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithExtensionsValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
 
@@ -219,15 +219,15 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertSame(['url' => '/logo.png', 'altText' => 'Acme'], $document['info']['x-logo']);
         self::assertSame('[{"name":"User","x-displayName":"People","x-meta":{}}]', json_encode($document['tags']));
-        self::assertTrue($result->isValid(), 'A document carrying extensions must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying extensions must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
     }
 
     /**
-     * Test that the emitted document validates as OpenAPI 3.1.
+     * Test that the emitted document validates as OpenAPI 3.2.
      *
      * @return void
      */
-    public function testEmittedDocumentValidatesAsOpenApiThreeOne(): void
+    public function testEmittedDocumentValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
 
@@ -237,7 +237,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $result->isValid(),
-            'Emitted document is not valid OpenAPI 3.1: ' . $this->formatErrors($result),
+            'Emitted document is not valid OpenAPI 3.2: ' . $this->formatErrors($result),
         );
     }
 
@@ -246,7 +246,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithServersValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithServersValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
 
@@ -275,7 +275,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
             self::assertIsArray($document['servers']);
             self::assertCount($count, $document['servers']);
-            self::assertTrue($result->isValid(), 'A document carrying servers must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+            self::assertTrue($result->isValid(), 'A document carrying servers must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         }
     }
 
@@ -285,7 +285,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithAnInfoSummaryValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithAnInfoSummaryValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
 
@@ -302,7 +302,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
             self::assertIsArray($document['info']);
             self::assertSame($summary, $document['info']['summary']);
-            self::assertTrue($result->isValid(), 'A document carrying a summary must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+            self::assertTrue($result->isValid(), 'A document carrying a summary must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         }
     }
 
@@ -312,7 +312,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithDomainRoutesValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithDomainRoutesValidatesAsOpenApiThreeTwo(): void
     {
         $this->registerUserRoutes();
 
@@ -359,7 +359,7 @@ final class OpenApiExporterValidityTest extends TestCase
             ['https://a.example.com/v1', 'http://a.example.com:{port}', 'https://b.example.com/v1', 'http://b.example.com:{port}'],
             array_column($reports, 'url'),
         );
-        self::assertTrue($result->isValid(), 'A document with domain routes must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document with domain routes must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
     }
 
     /**
@@ -368,7 +368,7 @@ final class OpenApiExporterValidityTest extends TestCase
      *
      * @return void
      */
-    public function testDocumentWithOptionalRouteParametersValidatesAsOpenApiThreeOne(): void
+    public function testDocumentWithOptionalRouteParametersValidatesAsOpenApiThreeTwo(): void
     {
         $this->getConfig()->set('api-toolkit.openapi.operation_ids', true);
 
@@ -391,22 +391,22 @@ final class OpenApiExporterValidityTest extends TestCase
             self::assertSame($names[1], array_column((array) ($item['get']['parameters'] ?? []), 'name'), (string) $template);
         }
 
-        self::assertTrue($result->isValid(), 'A document with optional route parameters must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document with optional route parameters must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
     }
 
     /**
-     * Test that the document declares a 3.1.x version and populated components.
+     * Test that the document declares a 3.2.x version and populated components.
      *
      * @return void
      */
-    public function testDocumentDeclaresThreeOneAndPopulatesComponents(): void
+    public function testDocumentDeclaresThreeTwoAndPopulatesComponents(): void
     {
         $this->registerUserRoutes();
 
         $document = $this->export()->document;
 
         self::assertIsString($document['openapi']);
-        self::assertStringStartsWith('3.1', $document['openapi']);
+        self::assertStringStartsWith('3.2', $document['openapi']);
 
         $components = $document['components'];
 
@@ -437,7 +437,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with an empty paths object must validate as OpenAPI 3.1.',
+            'A document with an empty paths object must validate as OpenAPI 3.2.',
         );
     }
 
@@ -477,7 +477,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $document = $this->export()->document;
         $result   = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'Emitted document is not valid OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'Emitted document is not valid OpenAPI 3.2: ' . $this->formatErrors($result));
 
         $this->assertReferencesResolve($document);
 
@@ -526,7 +526,7 @@ final class OpenApiExporterValidityTest extends TestCase
         $document = $this->export()->document;
         $result   = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'Emitted document is not valid OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'Emitted document is not valid OpenAPI 3.2: ' . $this->formatErrors($result));
 
         /** @var array<string, array<string, array<string, mixed>>> $paths */
         $paths  = $document['paths'];
@@ -596,11 +596,11 @@ final class OpenApiExporterValidityTest extends TestCase
     }
 
     /**
-     * Test that every path parameter derivation validates as OpenAPI 3.1.
+     * Test that every path parameter derivation validates as OpenAPI 3.2.
      *
      * @return void
      */
-    public function testTypedPathParametersValidateAsOpenApiThreeOne(): void
+    public function testTypedPathParametersValidateAsOpenApiThreeTwo(): void
     {
         $this->registerPathParameterRoutes();
 
@@ -611,7 +611,7 @@ final class OpenApiExporterValidityTest extends TestCase
         self::assertSame(['type' => 'integer'], $document['paths']['/users/{user}']['get']['parameters'][0]['schema']);
         self::assertSame(['$ref' => '#/components/schemas/UserStatus'], $document['paths']['/statuses/{status}']['get']['parameters'][0]['schema']);
         self::assertSame(['type' => 'string'], $document['paths']['/posts/{blog_post}']['get']['parameters'][0]['schema']);
-        self::assertTrue($result->isValid(), 'Typed path parameters must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'Typed path parameters must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
 
         $this->assertReferencesResolve($document);
     }
@@ -874,7 +874,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'Emitted document with envelope components is not valid OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'Emitted document with envelope components is not valid OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -940,7 +940,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($after)->isValid(),
-            'Regenerated document is not valid OpenAPI 3.1.',
+            'Regenerated document is not valid OpenAPI 3.2.',
         );
     }
 
@@ -970,7 +970,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
             self::assertTrue(
                 $this->validateJson($contents)->isValid(),
-                'Document written by the command is not valid OpenAPI 3.1.',
+                'Document written by the command is not valid OpenAPI 3.2.',
             );
 
         } finally {
@@ -1022,7 +1022,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with path operations must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with path operations must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1118,12 +1118,13 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with an undocumented operation must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with an undocumented operation must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
     /**
-     * Test that catch-all and QUERY routes export only OpenAPI 3.1 operations.
+     * Test that catch-all and QUERY routes export only the verbs the toolkit
+     * documents.
      *
      * @return void
      */
@@ -1160,7 +1161,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document referencing a declared response resource must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document referencing a declared response resource must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1186,7 +1187,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document declaring a response union must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document declaring a response union must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1209,7 +1210,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document declaring a response shape must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document declaring a response shape must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
         $this->assertReferencesResolve($document);
     }
@@ -1268,7 +1269,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document declaring a discriminated union must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document declaring a discriminated union must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
         $this->assertReferencesResolve($document);
     }
@@ -1318,7 +1319,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with a requestBody must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with a requestBody must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1373,7 +1374,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with prohibited and unconstrained fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with prohibited and unconstrained fields must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1406,7 +1407,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with presence constraints must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with presence constraints must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1430,7 +1431,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with enum components must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with enum components must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1464,7 +1465,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with narrowed enum fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with narrowed enum fields must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1501,7 +1502,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with retyped enum fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with retyped enum fields must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1547,7 +1548,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with keyed array fields must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with keyed array fields must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1583,7 +1584,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with numeric rule keys must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with numeric rule keys must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1825,7 +1826,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document with security requirements must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document with security requirements must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -1922,7 +1923,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         $result = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'A document carrying middleware errors must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying middleware errors must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         $this->assertReferencesResolve($document);
     }
 
@@ -1991,7 +1992,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         $result = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'A document carrying declared headers must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying declared headers must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         $this->assertReferencesResolve($document);
     }
 
@@ -2037,7 +2038,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         $result = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'A document carrying declared statuses must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying declared statuses must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         $this->assertReferencesResolve($document);
     }
 
@@ -2066,7 +2067,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         $result = $this->validateDocument($document);
 
-        self::assertTrue($result->isValid(), 'A document carrying declared descriptions must validate as OpenAPI 3.1: ' . $this->formatErrors($result));
+        self::assertTrue($result->isValid(), 'A document carrying declared descriptions must validate as OpenAPI 3.2: ' . $this->formatErrors($result));
         $this->assertReferencesResolve($document);
     }
 
@@ -2196,7 +2197,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document exported without column introspection must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document exported without column introspection must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
     }
 
@@ -2273,7 +2274,7 @@ final class OpenApiExporterValidityTest extends TestCase
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),
-            'A document declaring a referencing shape must validate as OpenAPI 3.1: ' . $this->formatErrors($this->validateDocument($document)),
+            'A document declaring a referencing shape must validate as OpenAPI 3.2: ' . $this->formatErrors($this->validateDocument($document)),
         );
         $this->assertReferencesResolve($document);
     }

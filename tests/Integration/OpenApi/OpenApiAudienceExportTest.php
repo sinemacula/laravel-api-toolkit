@@ -45,7 +45,7 @@ use Tests\TestCase;
 /**
  * End-to-end audience-selection test for the OpenAPI exporter.
  *
- * Every produced document is also asserted valid OpenAPI 3.1.
+ * Every produced document is also asserted valid OpenAPI 3.2.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

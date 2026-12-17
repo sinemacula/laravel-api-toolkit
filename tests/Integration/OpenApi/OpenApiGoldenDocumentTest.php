@@ -96,7 +96,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
         Config::set('api-toolkit.openapi.error_codes', true);
         Config::set('api-toolkit.openapi.info', ['title' => 'Example API', 'version' => '1.0.0']);
         Config::set('api-toolkit.openapi.servers', [['url' => 'https://api.example.com', 'description' => 'Production']]);
-        Config::set('api-toolkit.openapi.tag_groups', ['Content' => ['TaggedArticle', 'Post'], 'Taxonomy' => ['Tag']]);
+        Config::set('api-toolkit.openapi.tag_groups', ['Content' => ['Post'], 'Tag' => ['Tag', 'TaggedArticle']]);
         Config::set('api-toolkit.openapi.audiences', [
             'public'   => [],
             'internal' => ['info' => ['title' => 'Example Internal API'], 'servers' => [['url' => 'https://internal.example.com']]],
@@ -115,6 +115,7 @@ final class OpenApiGoldenDocumentTest extends TestCase
             'operations/articles.store.md'             => "Creates an article by the caller.\n",
             'tags/TaggedArticle.md'                    => "Articles and the tags they carry.\n",
             'tag-groups/Content.md'                    => "What readers publish.\n",
+            'tag-groups/Tag.md'                        => "Labels and what carries them.\n",
             'webhooks/article.published.md'            => "Sent once an article is visible to readers.\n",
             'examples/webhooks/article-published.json' => '{"id": "evt_1", "type": "article.published", "data": {"_type": "tagged_articles", "id": 1, "title": "Hello"}}',
         ]);
@@ -161,12 +162,13 @@ final class OpenApiGoldenDocumentTest extends TestCase
 
             $result = $this->validateJson($document);
 
-            self::assertTrue($result->isValid(), sprintf('The [%s] export is not valid OpenAPI 3.1: %s', $audience, $this->formatErrors($result)));
+            self::assertTrue($result->isValid(), sprintf('The [%s] export is not valid OpenAPI 3.2: %s', $audience, $this->formatErrors($result)));
 
             /** @var array<string, mixed> $decoded */
             $decoded = json_decode($document, true, 512, JSON_THROW_ON_ERROR);
 
             $this->assertReferencesResolve($decoded);
+            $this->assertTagHierarchy($decoded);
 
             $golden = self::GOLDEN . '/' . $audience . '.json';
 

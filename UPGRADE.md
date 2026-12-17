@@ -1011,6 +1011,22 @@ only if the audience has no file of the same name.
 unaffected. Re-run `api-toolkit:docs:generate` and delete any `60-query-surface-reference.md` left at the root of the
 docs directory, which would otherwise be read by any audience without its own file.
 
+### Changed: the exported OpenAPI document is 3.2
+
+`api-toolkit:export-openapi` writes `"openapi": "3.2.0"`, with no option to emit 3.1. Configured tag groups are now
+also expressed in the top-level `tags` list through the Tag Object's `parent` and `kind`, so tools that read the
+specification rather than `x-tagGroups`, such as Postman's importer, nest tags under their groups. `x-tagGroups` is
+unchanged. A group that is not itself one of its tags is added to `tags` as a tag of `kind` `nav`, and the list is
+ordered group by group.
+
+Two tag group settings are refused that were accepted before, as a group now takes a tag's name: a tag named like a
+group other than its own, and a `default_tag_group` named like a grouped tag. A group named like a tag some audience
+uses but the group does not list fails the export.
+
+**Action required.** Check that every consumer of the document accepts OpenAPI 3.2: a parser that accepts only 3.0 and
+3.1, such as `@apidevtools/swagger-parser` 13.1, rejects it. A renderer that reads `x-tagGroups` but not `parent` may
+show each `nav` group tag as an empty tag. Rename any group or tag the new checks refuse.
+
 ### Changed: enum components list their values
 
 Each enum component in the exported document now lists its values under `enum`: the backing values of a backed enum,

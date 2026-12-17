@@ -13,7 +13,7 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\AudienceConfiguration;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
- * Exports the toolkit's OpenAPI 3.1 document and summarises its contents.
+ * Exports the toolkit's OpenAPI 3.2 document and summarises its contents.
  *
  * Counts are read from the assembled document, so pruned schemas are not
  * counted.

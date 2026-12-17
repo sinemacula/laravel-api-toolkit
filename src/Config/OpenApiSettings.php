@@ -42,6 +42,9 @@ final class OpenApiSettings
     /** @var string What a tag another group already lists accepts */
     private const string GROUPED_TAG = 'a tag not already listed by the %s group';
 
+    /** @var string What a tag named like another group accepts */
+    private const string GROUP_NAMED_TAG = 'a tag not named like another group';
+
     /** @var list<string> The keys an audience may declare */
     private const array AUDIENCE_KEYS = ['posture', 'info', 'info_extensions', 'servers'];
 
@@ -163,7 +166,7 @@ final class OpenApiSettings
 
     /**
      * Return the tags grouped under each group name, refusing a tag listed
-     * twice.
+     * twice or named like a group other than its own.
      *
      * @return array<array-key, list<string>>
      *
@@ -198,7 +201,7 @@ final class OpenApiSettings
 
     /**
      * Return the name of the group holding the tags no group lists, refusing a
-     * name a configured group takes.
+     * name a configured group or grouped tag takes.
      *
      * @return string
      *
@@ -207,9 +210,16 @@ final class OpenApiSettings
     public static function defaultTagGroup(): string
     {
         $default = ToolkitConfig::readString('openapi.default_tag_group');
+        $groups  = self::tagGroups();
 
-        if (array_key_exists($default, self::tagGroups())) {
+        if (array_key_exists($default, $groups)) {
             $expectation = sprintf('a name no group in %s takes', ToolkitConfig::key('openapi.tag_groups'));
+
+            throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.default_tag_group'), $expectation, $default);
+        }
+
+        if (in_array($default, array_merge(...array_values($groups)), true)) {
+            $expectation = sprintf('a name no tag in %s takes', ToolkitConfig::key('openapi.tag_groups'));
 
             throw InvalidConfigurationException::mustBe(ToolkitConfig::key('openapi.default_tag_group'), $expectation, $default);
         }
@@ -288,7 +298,9 @@ final class OpenApiSettings
     }
 
     /**
-     * Assert that no tag is listed twice, within a group or across groups.
+     * Assert that no tag is listed twice, within a group or across groups, and
+     * that none takes the name of a group other than its own, as a group is
+     * exported as a tag of its name.
      *
      * @param  array<array-key, list<string>>  $groups
      * @return void
@@ -302,10 +314,14 @@ final class OpenApiSettings
         foreach ($groups as $name => $tags) {
             foreach ($tags as $index => $tag) {
 
-                if (array_key_exists($tag, $owners)) {
-                    $key = ToolkitConfig::key('openapi.tag_groups.' . $name . '.' . $index);
+                $key = ToolkitConfig::key('openapi.tag_groups.' . $name . '.' . $index);
 
+                if (array_key_exists($tag, $owners)) {
                     throw InvalidConfigurationException::mustBe($key, sprintf(self::GROUPED_TAG, $owners[$tag]), $tag);
+                }
+
+                if (array_key_exists($tag, $groups) && $tag !== (string) $name) {
+                    throw InvalidConfigurationException::mustBe($key, self::GROUP_NAMED_TAG, $tag);
                 }
 
                 $owners[$tag] = $name;

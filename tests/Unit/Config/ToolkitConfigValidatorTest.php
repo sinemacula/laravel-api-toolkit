@@ -252,6 +252,16 @@ final class ToolkitConfigValidatorTest extends TestCase
             'The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
         ];
 
+        yield 'a tag named like another group' => [
+            ['openapi.tag_groups' => ['Billing' => ['Catalogue'], 'Catalogue' => ['Products']]],
+            'The api-toolkit.openapi.tag_groups.Billing.0 setting must be a tag not named like another group; [\'Catalogue\'] given.',
+        ];
+
+        yield 'a default named like a grouped tag' => [
+            ['openapi.tag_groups' => ['Billing' => ['Orders', 'Other']]],
+            'The api-toolkit.openapi.default_tag_group setting must be a name no tag in api-toolkit.openapi.tag_groups takes; [\'Other\'] given.',
+        ];
+
         yield 'a tag in two groups beside an empty default' => [
             ['openapi.tag_groups' => ['Billing' => ['Orders'], 'Catalogue' => ['Orders']], 'openapi.default_tag_group' => ''],
             'The api-toolkit.openapi.tag_groups.Catalogue.0 setting must be a tag not already listed by the Billing group; [\'Orders\'] given. '

@@ -27,7 +27,7 @@ use Tests\TestCase;
 /**
  * End-to-end security test for the OpenAPI exporter.
  *
- * Each produced document is also validated against the OpenAPI 3.1 meta-schema.
+ * Each produced document is also validated against the OpenAPI 3.2 meta-schema.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

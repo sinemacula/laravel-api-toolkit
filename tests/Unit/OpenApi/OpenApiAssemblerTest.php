@@ -93,6 +93,7 @@ use Tests\Fixtures\OpenApi\OrganizationUserController;
 use Tests\Fixtures\OpenApi\PathDocumentController;
 use Tests\Fixtures\OpenApi\PathFixtureController;
 use Tests\Fixtures\OpenApi\PathOrganizationController;
+use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\OpenApi\PathResponseStatusController;
@@ -154,17 +155,17 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that the assembled document declares a 3.1.x OpenAPI version.
+     * Test that the assembled document declares a 3.2.x OpenAPI version.
      *
      * @return void
      */
-    public function testDocumentDeclaresOpenApiThreeOne(): void
+    public function testDocumentDeclaresOpenApiThreeTwo(): void
     {
         $document = $this->assemble();
 
         self::assertArrayHasKey('openapi', $document);
         self::assertIsString($document['openapi']);
-        self::assertStringStartsWith('3.1', $document['openapi']);
+        self::assertStringStartsWith('3.2', $document['openapi']);
     }
 
     /**
@@ -1084,9 +1085,16 @@ final class OpenApiAssemblerTest extends TestCase
         $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
         $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
 
-        self::assertSame([['name' => 'Reports'], ['name' => 'User']], $older['tags']);
+        self::assertSame(
+            [
+                ['name' => 'Everything', 'kind' => 'nav', 'description' => 'All of it.'],
+                ['name' => 'Reports', 'parent' => 'Everything'],
+                ['name' => 'User', 'parent' => 'Everything'],
+            ],
+            $older['tags'],
+        );
         self::assertSame([['name' => 'Everything', 'description' => 'All of it.', 'tags' => ['Reports', 'User']]], $older['x-tagGroups']);
-        self::assertSame([['name' => 'User']], $newer['tags']);
+        self::assertSame([['name' => 'Everything', 'kind' => 'nav', 'description' => 'All of it.'], ['name' => 'User', 'parent' => 'Everything']], $newer['tags']);
         self::assertSame([['name' => 'Everything', 'description' => 'All of it.', 'tags' => ['User']]], $newer['x-tagGroups']);
 
         $this->config()->set('api-toolkit.openapi.tag_groups', ['Reporting' => ['Reports'], 'Accounts' => ['User']]);
@@ -1098,7 +1106,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $retagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
 
-        self::assertSame([['name' => 'User']], $retagged['tags']);
+        self::assertSame([['name' => 'Accounts', 'kind' => 'nav', 'description' => 'Users.'], ['name' => 'User', 'parent' => 'Accounts']], $retagged['tags']);
         self::assertSame([['name' => 'Accounts', 'description' => 'Users.', 'tags' => ['User']]], $retagged['x-tagGroups']);
 
         $this->publishVersions(static function (VersionedDocument $document): void {
@@ -1110,6 +1118,65 @@ final class OpenApiAssemblerTest extends TestCase
         $untagged = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
 
         self::assertSame(['openapi', 'info', 'paths', 'components'], array_keys($untagged));
+    }
+
+    /**
+     * Test that a tag a version's change adds to the tags list keeps its object
+     * beside the nested groups.
+     *
+     * @return void
+     */
+    public function testVersionedTagAChangeAddsKeepsItsObject(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+
+        $this->publishVersions(static function (VersionedDocument $document): void {
+
+            $document->operation('reports.legacy', static fn (array $entry): array => ['tags' => ['Legacy']] + $entry);
+
+            $replaced           = $document->toArray();
+            $replaced['tags'][] = ['name' => 'Legacy', 'description' => 'Old reports.'];
+
+            $document->replace($replaced);
+        });
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+        $this->router()->get('reports/legacy', [PathTaggedController::class, 'report'])->middleware('api')->name('reports.legacy');
+
+        $older = $this->makeAssembler()->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+
+        self::assertSame(
+            [['name' => 'Accounts', 'kind' => 'nav'], ['name' => 'User', 'parent' => 'Accounts'], ['name' => 'Legacy', 'description' => 'Old reports.']],
+            $older['tags'],
+        );
+        self::assertValidDocument($older);
+    }
+
+    /**
+     * Test that a group named like a tag it lists stays the parent of its other
+     * tags once a version drops that tag, as a navigation tag carrying the
+     * group's description.
+     *
+     * @return void
+     */
+    public function testVersionedGroupOutlivingItsNamesakeTagBecomesANavigationTag(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Reports' => ['Reports', 'User']]);
+        $this->useDocsDirectory(['tags/Reports.md' => 'Legacy reports.', 'tag-groups/Reports.md' => 'Reporting.']);
+
+        $this->publishVersions(static function (): void {});
+
+        $this->router()->get('users', [PathFixtureController::class, 'index'])->middleware('api')->name('users.index');
+        $this->router()->get('reports/legacy', [PathTaggedController::class, 'report'])->middleware('api')->name('reports.legacy');
+
+        $assembler = $this->makeAssembler();
+        $older     = $assembler->assemble('public', VersioningSettings::registry()->get('2026-01-01'));
+        $newer     = $assembler->assemble('public', VersioningSettings::registry()->get('2027-01-01'));
+
+        self::assertSame([['name' => 'Reports', 'description' => 'Legacy reports.'], ['name' => 'User', 'parent' => 'Reports']], $older['tags']);
+        self::assertSame([['name' => 'Reports', 'kind' => 'nav', 'description' => 'Reporting.'], ['name' => 'User', 'parent' => 'Reports']], $newer['tags']);
+        self::assertValidDocument($older);
+        self::assertValidDocument($newer);
     }
 
     /**
@@ -1794,22 +1861,72 @@ final class OpenApiAssemblerTest extends TestCase
     }
 
     /**
-     * Test that the tag groups follow the tag list, with their descriptions.
+     * Test that the tags nest under the tag groups, groups in their configured
+     * order and each group's tags in the tag list's, with x-tagGroups kept.
      *
      * @return void
      */
-    public function testTagGroupsFollowTheTags(): void
+    public function testTagsNestUnderTheTagGroups(): void
     {
-        $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['User']]);
+        $this->config()->set('api-toolkit.openapi.tags', ['Widgets', 'User', 'Reports']);
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['Accounts' => ['Reports', 'User']]);
         $this->useDocsDirectory(['tag-groups/Accounts.md' => 'Sign-in and profiles.']);
 
         $this->registerUserRoutes();
+        $this->router()->get('widgets', [PathTaggedController::class, 'index']);
+        $this->router()->get('reports', [PathTaggedController::class, 'report']);
 
         $document = $this->assemble();
 
         self::assertSame(['openapi', 'info', 'paths', 'components', 'tags', 'x-tagGroups'], array_keys($document));
-        self::assertSame([['name' => 'User']], $document['tags']);
-        self::assertSame([['name' => 'Accounts', 'description' => 'Sign-in and profiles.', 'tags' => ['User']]], $document['x-tagGroups']);
+        self::assertSame(
+            [
+                ['name' => 'Accounts', 'kind' => 'nav', 'description' => 'Sign-in and profiles.'],
+                ['name' => 'User', 'parent' => 'Accounts'],
+                ['name' => 'Reports', 'parent' => 'Accounts'],
+                ['name' => 'Other', 'kind' => 'nav'],
+                ['name' => 'Widgets', 'parent' => 'Other'],
+            ],
+            $document['tags'],
+        );
+        self::assertSame(
+            [['name' => 'Accounts', 'description' => 'Sign-in and profiles.', 'tags' => ['Reports', 'User']], ['name' => 'Other', 'tags' => ['Widgets']]],
+            $document['x-tagGroups'],
+        );
+        self::assertValidDocument($document);
+    }
+
+    /**
+     * Test that a group, the default one included, named like a tag it holds is
+     * that tag, keeping its description and extensions.
+     *
+     * @return void
+     */
+    public function testGroupNamedLikeItsTagIsThatTag(): void
+    {
+        $this->config()->set('api-toolkit.openapi.tag_groups', ['User' => ['User', 'Reports']]);
+        $this->config()->set('api-toolkit.openapi.default_tag_group', 'Widgets');
+        $this->config()->set('api-toolkit.openapi.tag_extensions', ['User' => ['x-displayName' => 'People']]);
+        $this->useDocsDirectory(['tags/User.md' => 'People.', 'tag-groups/User.md' => 'Accounts.']);
+
+        $this->registerUserRoutes();
+        $this->router()->get('widgets', [PathTaggedController::class, 'index']);
+        $this->router()->get('reports', [PathTaggedController::class, 'report']);
+        $this->router()->get('archive', [PathPlainController::class, 'index']);
+
+        $document = $this->assemble();
+
+        self::assertSame(
+            [
+                ['name' => 'User', 'description' => 'People.', 'x-displayName' => 'People'],
+                ['name' => 'Reports', 'parent' => 'User'],
+                ['name' => 'Widgets'],
+                ['name' => 'PathPlain', 'parent' => 'Widgets'],
+            ],
+            $document['tags'],
+        );
+        self::assertSame('Accounts.', $document['x-tagGroups'][0]['description']);
+        self::assertValidDocument($document);
     }
 
     /**

@@ -349,6 +349,21 @@ final class OpenApiSettingsTest extends TestCase
     }
 
     /**
+     * Test that a group may list a tag of its own name, and a tag may share a
+     * numeric group name's digits without being named like it.
+     *
+     * @return void
+     */
+    public function testTagGroupsAcceptATagNamedLikeItsOwnGroup(): void
+    {
+        $groups = ['Billing' => ['Invoices', 'Billing'], 2024 => ['2024'], 1 => ['01']];
+
+        Config::set('api-toolkit.openapi.tag_groups', $groups);
+
+        self::assertSame($groups, OpenApiSettings::tagGroups());
+    }
+
+    /**
      * Provide malformed tag groups, with the message each fails with.
      *
      * @return iterable<string, array{mixed, string}>
@@ -385,6 +400,14 @@ final class OpenApiSettingsTest extends TestCase
             ['Billing' => ['Orders'], 'Catalogue' => ['Products', 'Orders']],
             'The api-toolkit.openapi.tag_groups.Catalogue.1 setting must be a tag not already listed by the Billing group; [\'Orders\'] given.',
         ];
+        yield 'a tag named like another group' => [
+            ['Billing' => ['Invoices', 'Catalogue'], 'Catalogue' => ['Products']],
+            'The api-toolkit.openapi.tag_groups.Billing.1 setting must be a tag not named like another group; [\'Catalogue\'] given.',
+        ];
+        yield 'a tag named like a numeric group' => [
+            [2024 => ['Products'], 'Billing' => ['2024']],
+            'The api-toolkit.openapi.tag_groups.Billing.0 setting must be a tag not named like another group; [\'2024\'] given.',
+        ];
     }
 
     /**
@@ -420,6 +443,22 @@ final class OpenApiSettingsTest extends TestCase
                 sprintf('The api-toolkit.openapi.default_tag_group setting must be a name no group in api-toolkit.openapi.tag_groups takes; [%s] given.', $given),
             );
         }
+    }
+
+    /**
+     * Test that the default tag group may not take a grouped tag's name.
+     *
+     * @return void
+     */
+    public function testDefaultTagGroupRefusesANameAGroupedTagTakes(): void
+    {
+        Config::set('api-toolkit.openapi.tag_groups', ['Billing' => ['Orders', 'General']]);
+        Config::set('api-toolkit.openapi.default_tag_group', 'General');
+
+        $this->assertRefused(
+            OpenApiSettings::defaultTagGroup(...),
+            'The api-toolkit.openapi.default_tag_group setting must be a name no tag in api-toolkit.openapi.tag_groups takes; [\'General\'] given.',
+        );
     }
 
     /**
