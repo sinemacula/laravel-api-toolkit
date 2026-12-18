@@ -75,7 +75,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2027-01-01"
-                        }
+                        },
+                        "example": "2027-01-01"
                     }
                 ],
                 "responses": {
@@ -336,7 +337,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2027-01-01"
-                        }
+                        },
+                        "example": "2027-01-01"
                     }
                 ],
                 "responses": {
@@ -527,7 +529,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2027-01-01"
-                        }
+                        },
+                        "example": "2027-01-01"
                     }
                 ],
                 "responses": {
@@ -839,7 +842,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2027-01-01"
-                        }
+                        },
+                        "example": "2027-01-01"
                     }
                 ]
             }
@@ -2217,7 +2221,8 @@
                 "schema": {
                     "type": "string",
                     "const": "2027-01-01"
-                }
+                },
+                "example": "2027-01-01"
             }
         }
     },
