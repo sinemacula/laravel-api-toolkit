@@ -77,7 +77,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2026-01-01"
-                        }
+                        },
+                        "example": "2026-01-01"
                     }
                 ],
                 "responses": {
@@ -374,7 +375,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2026-01-01"
-                        }
+                        },
+                        "example": "2026-01-01"
                     }
                 ],
                 "responses": {
@@ -610,7 +612,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2026-01-01"
-                        }
+                        },
+                        "example": "2026-01-01"
                     }
                 ],
                 "responses": {
@@ -993,7 +996,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2026-01-01"
-                        }
+                        },
+                        "example": "2026-01-01"
                     }
                 ]
             }
@@ -1115,7 +1119,8 @@
                         "schema": {
                             "type": "string",
                             "const": "2026-01-01"
-                        }
+                        },
+                        "example": "2026-01-01"
                     }
                 ]
             }
@@ -2528,21 +2533,24 @@
                 "schema": {
                     "type": "string",
                     "const": "2026-01-01"
-                }
+                },
+                "example": "2026-01-01"
             },
             "Deprecation": {
                 "description": "The date the API version is deprecated from, as @ and its Unix time.",
                 "schema": {
                     "type": "string",
                     "const": "@1798761600"
-                }
+                },
+                "example": "@1798761600"
             },
             "Sunset": {
                 "description": "The date the API version stops being served.",
                 "schema": {
                     "type": "string",
                     "const": "Wed, 01 Dec 2027 00:00:00 GMT"
-                }
+                },
+                "example": "Wed, 01 Dec 2027 00:00:00 GMT"
             },
             "Link": {
                 "description": "Links the guide to migrating off the API version as <https://example.com/migrating>; rel=\"deprecation\", beside any other link.",

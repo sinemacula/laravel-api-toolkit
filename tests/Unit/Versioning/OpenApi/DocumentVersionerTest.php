@@ -259,7 +259,7 @@ final class DocumentVersionerTest extends TestCase
 
         self::assertSame([
             ['name' => 'page', 'in' => 'query'],
-            ['name' => 'Api-Version', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => '2027-01-01']],
+            ['name' => 'Api-Version', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'const' => '2027-01-01'], 'example' => '2027-01-01'],
         ], $operation['parameters']);
         self::assertSame([200, 204, 400, 410, 500], self::keys($operation['responses']));
         self::assertSame('Malformed.', $operation['responses'][204]);
@@ -281,6 +281,7 @@ final class DocumentVersionerTest extends TestCase
         self::assertSame(['ETag' => ['description' => 'The tag.'], 'Api-Version' => [
             'description' => 'The API version the response is in.',
             'schema'      => ['type' => 'string', 'const' => '2027-01-01'],
+            'example'     => '2027-01-01',
         ]], $components['headers']);
     }
 
@@ -328,13 +329,18 @@ final class DocumentVersionerTest extends TestCase
 
         self::assertSame(['Api-Version', 'Deprecation', 'Sunset', 'Link'], self::keys($document['paths']['/users']['get']['responses'][200]['headers']));
         self::assertSame([
-            'Api-Version' => ['description' => 'The API version the response is in.', 'schema' => ['type' => 'string', 'const' => '2026-01-01']],
+            'Api-Version' => ['description' => 'The API version the response is in.', 'schema' => ['type' => 'string', 'const' => '2026-01-01'], 'example' => '2026-01-01'],
             'Deprecation' => [
                 'description' => 'The date the API version is deprecated from, as @ and its Unix time.',
                 'schema'      => ['type' => 'string', 'const' => '@1798761600'],
+                'example'     => '@1798761600',
             ],
-            'Sunset' => ['description' => 'The date the API version stops being served.', 'schema' => ['type' => 'string', 'const' => 'Wed, 01 Dec 2027 00:00:00 GMT']],
-            'Link'   => [
+            'Sunset' => [
+                'description' => 'The date the API version stops being served.',
+                'schema'      => ['type' => 'string', 'const' => 'Wed, 01 Dec 2027 00:00:00 GMT'],
+                'example'     => 'Wed, 01 Dec 2027 00:00:00 GMT',
+            ],
+            'Link' => [
                 'description' => 'Links the guide to migrating off the API version as <https://example.com/migrating>; rel="deprecation", beside any other link.',
                 'schema'      => ['type' => 'string'],
             ],

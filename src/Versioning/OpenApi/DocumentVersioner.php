@@ -284,6 +284,7 @@ final readonly class DocumentVersioner
                 'in'       => 'header',
                 'required' => $required,
                 'schema'   => ['type' => 'string', 'const' => $this->version->date],
+                'example'  => $this->version->date,
             ],
         ];
 
@@ -369,7 +370,8 @@ final readonly class DocumentVersioner
     }
 
     /**
-     * Build a header component, its value fixed when given.
+     * Build a header component, its value fixed when given and repeated as the
+     * example, as generators such as Postman fill a value from it, not const.
      *
      * @param  string  $description
      * @param  string|null  $value
@@ -377,10 +379,11 @@ final readonly class DocumentVersioner
      */
     private static function header(string $description, ?string $value = null): array
     {
-        return [
-            'description' => $description,
-            'schema'      => $value === null ? ['type' => 'string'] : ['type' => 'string', 'const' => $value],
-        ];
+        if ($value === null) {
+            return ['description' => $description, 'schema' => ['type' => 'string']];
+        }
+
+        return ['description' => $description, 'schema' => ['type' => 'string', 'const' => $value], 'example' => $value];
     }
 
     /**

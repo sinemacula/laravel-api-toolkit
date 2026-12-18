@@ -1673,8 +1673,9 @@ request body, parameters and responses included; `schema()` reshapes a resource'
 naming the version; a change updates them, or removes them with `removeExamples()` to have them generated, which also
 points the operation's declared error examples back at the shared ones. The hooks never see what is documented after
 them: on each negotiated operation, the `Api-Version` header fixed to the version, required unless a pin resolver or
-fallback stands in, the version and lifecycle response headers, and the `400` and `410` refusals; and `info.version` as
-the version. With `api-toolkit.openapi.api_versions` set to `true`, they also never see `x-api-version-deprecated-at`
+fallback stands in, the version and lifecycle response headers, each fixed value also given as the header's
+`example` for clients that generate requests, and the `400` and `410` refusals; and `info.version` as the version.
+With `api-toolkit.openapi.api_versions` set to `true`, they also never see `x-api-version-deprecated-at`
 and `x-api-version-sunset-at` in `info`, or `x-api-versions`, every published version newest first with its
 `deprecated_at`, `sunset_at`, `retired`, `guide` and the notes of its changes concerning the audience: those naming
 nothing, or one of the audience's operations, endpoints or resources. Each note carries its `kind`, `title`,
