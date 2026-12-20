@@ -129,6 +129,59 @@ final class RoutePatternTranslatorTest extends TestCase
     }
 
     /**
+     * Provide constraints alternating helpers' patterns with literals, and the
+     * schema each translates to.
+     *
+     * @return iterable<string, array{0: string, 1: array<string, mixed>|null}>
+     */
+    public static function aliasedHelperProvider(): iterable
+    {
+        $uuid    = '[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}';
+        $ulid    = '[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}';
+        $uuidOf  = ['type' => 'string', 'format' => 'uuid'];
+        $ulidOf  = ['type' => 'string', 'format' => 'ulid', 'pattern' => '^' . $ulid . '$'];
+        $integer = ['type' => 'integer', 'minimum' => 0];
+
+        yield 'literal first' => ['me|' . $uuid, ['anyOf' => [$uuidOf, ['type' => 'string', 'enum' => ['me']]]]];
+        yield 'literal last' => [$uuid . '|me', ['anyOf' => [$uuidOf, ['type' => 'string', 'enum' => ['me']]]]];
+        yield 'anchored' => ['^me|' . $uuid . '$', ['anyOf' => [$uuidOf, ['type' => 'string', 'enum' => ['me']]]]];
+        yield 'literals around' => ['me|' . $uuid . '|self|me', ['anyOf' => [$uuidOf, ['type' => 'string', 'enum' => ['me', 'self']]]]];
+        yield 'ulid' => ['me|' . $ulid, ['anyOf' => [$ulidOf, ['type' => 'string', 'enum' => ['me']]]]];
+        yield 'number' => ['me|[0-9]+', ['anyOf' => [$integer, ['type' => 'string', 'enum' => ['me']]]]];
+        yield 'two helpers' => [$uuid . '|' . $ulid . '|' . $uuid, ['anyOf' => [$uuidOf, $ulidOf]]];
+        yield 'empty alternative' => ['me||' . $uuid, null];
+        yield 'other pattern' => ['m.|' . $uuid, null];
+        yield 'helper inside a group' => ['(?:me|' . $uuid . ')', null];
+        yield 'escaped pipe' => ['me\|' . $uuid, null];
+        yield 'pipe in a class' => ['[me|' . $uuid . ']', null];
+    }
+
+    /**
+     * Test that a helper's pattern alternated with literals is any of their
+     * schemas, and anything else among the alternatives falls through.
+     *
+     * @param  string  $pattern
+     * @param  array<string, mixed>|null  $expected
+     * @return void
+     */
+    #[DataProvider('aliasedHelperProvider')]
+    public function testHelperAlternatedWithLiteralsIsAnyOfTheirSchemas(string $pattern, ?array $expected): void
+    {
+        self::assertSame($expected, (new RoutePatternTranslator)->translate($pattern));
+    }
+
+    /**
+     * Test that a portable pattern alternating a helper's pattern with another
+     * pattern stays a pattern.
+     *
+     * @return void
+     */
+    public function testHelperAlternatedWithAPatternStaysAPattern(): void
+    {
+        self::assertSame(['type' => 'string', 'pattern' => '^(?:v[0-9]+|[0-9]+)$'], (new RoutePatternTranslator)->translate('v[0-9]+|[0-9]+'));
+    }
+
+    /**
      * Provide portable patterns and the anchored pattern each exports.
      *
      * @return iterable<string, array{0: string, 1: string}>

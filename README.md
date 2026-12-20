@@ -1895,6 +1895,20 @@ container or a key cast to a pure enum leaves the parameter a string. A constrai
 read alike is not exported, so the binding types the parameter, or it stays a string: `\d`, `\w` and an unescaped `.`
 match more characters in PHP, so write `[0-9]` or `whereNumber()` to export the constraint.
 
+A constraint alternating the pattern of `whereUuid()`, `whereUlid()` or `whereNumber()` with literals exports `anyOf`
+the helper's schema and an `enum` of the literals, with the helper's schema first, so the generated example stays a key.
+This documents a model-bound parameter whose explicit binder also resolves an alias such as `me`. The binder resolves
+the alias, and the constraint only admits it. Laravel's helpers do not combine, so write the helper's pattern out:
+
+```php
+Route::bind('user', fn (string $value): User => $value === 'me' ? auth()->user() : User::findOrFail($value));
+
+Route::get('users/{user}', [UserController::class, 'show'])
+    ->where('user', 'me|[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}');
+```
+
+The parameter's schema is then `{"anyOf": [{"type": "string", "format": "uuid"}, {"type": "string", "enum": ["me"]}]}`.
+
 Each path parameter carries an `example`: the one its action declares with `#[PathParameterExample]`, else one generated
 from its schema as a body's value is, its `examples`, `const` or `enum` before its format or type. A parameter typed by
 its model binding takes the description and examples its key field declares with `->openapi()`, so a request sample and

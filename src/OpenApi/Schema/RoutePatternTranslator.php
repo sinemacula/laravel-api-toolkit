@@ -10,7 +10,9 @@ use Illuminate\Routing\Route;
  * Translates a route parameter's `where` constraint to a JSON Schema.
  *
  * A pattern is exported only inside the subset that matches identically under
- * PCRE and ECMA-262; any other pattern yields no schema.
+ * PCRE and ECMA-262; any other pattern yields no schema. A helper's pattern
+ * alternated with literals, such as `me|` and whereUuid's, is any of their
+ * schemas.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -35,23 +37,26 @@ final readonly class RoutePatternTranslator
     /** The characters a token starts with when no quantifier may follow it */
     private const string UNQUANTIFIABLE = '*+?{(|';
 
-    /** @var string The pattern Laravel's whereUuid applies */
-    private string $uuid;
-
     /** @var string The pattern Laravel's whereUlid applies */
     private string $ulid;
 
-    /** @var string The pattern Laravel's whereNumber applies */
-    private string $number;
+    /** @var array<string, array<string, mixed>> The schema of each helper's pattern, keyed by the pattern */
+    private array $helpers;
 
     /**
      * Constructor.
      */
     public function __construct()
     {
-        $this->uuid   = self::helperPattern(static fn (Route $route): Route => $route->whereUuid('p'));
-        $this->ulid   = self::helperPattern(static fn (Route $route): Route => $route->whereUlid('p'));
-        $this->number = self::helperPattern(static fn (Route $route): Route => $route->whereNumber('p'));
+        $uuid       = self::helperPattern(static fn (Route $route): Route => $route->whereUuid('p'));
+        $number     = self::helperPattern(static fn (Route $route): Route => $route->whereNumber('p'));
+        $this->ulid = self::helperPattern(static fn (Route $route): Route => $route->whereUlid('p'));
+
+        $this->helpers = [
+            $uuid       => $this->uuidSchema(),
+            $this->ulid => $this->ulidSchema(),
+            $number     => ['type' => 'integer', 'minimum' => 0],
+        ];
     }
 
     /**
@@ -64,15 +69,15 @@ final readonly class RoutePatternTranslator
     {
         $literals = $this->literals($pattern);
         $pattern  = $this->stripAnchors($pattern);
+        $aliased  = $this->aliasedHelperSchema($pattern);
 
         return match (true) {
-            $pattern === ''             => null,
-            $pattern === $this->uuid    => $this->uuidSchema(),
-            $pattern === $this->ulid    => $this->ulidSchema(),
-            $pattern === $this->number  => ['type' => 'integer', 'minimum' => 0],
-            $literals !== null          => ['type' => 'string', 'enum' => $literals],
-            $this->isPortable($pattern) => $this->patternSchema($pattern),
-            default                     => null,
+            $pattern === ''                 => null,
+            isset($this->helpers[$pattern]) => $this->helpers[$pattern],
+            $literals !== null              => ['type' => 'string', 'enum' => $literals],
+            $aliased  !== null              => $aliased,
+            $this->isPortable($pattern)     => $this->patternSchema($pattern),
+            default                         => null,
         };
     }
 
@@ -144,6 +149,43 @@ final readonly class RoutePatternTranslator
         }
 
         return strpos($pattern, '\z') === strlen($pattern) - 2 ? substr($pattern, 0, -2) : $pattern;
+    }
+
+    /**
+     * Build the schema of a pattern alternating helper patterns with literals:
+     * any of the helpers' schemas, then of the literals, or null when an
+     * alternative is neither or no helper's pattern is among them.
+     *
+     * @param  string  $pattern
+     * @return array{anyOf: non-empty-list<array<string, mixed>>}|null
+     */
+    private function aliasedHelperSchema(string $pattern): ?array
+    {
+        $helpers  = [];
+        $literals = [];
+
+        foreach (explode('|', $pattern) as $alternative) {
+
+            if (isset($this->helpers[$alternative])) {
+                $helpers[$alternative] = $this->helpers[$alternative];
+
+                continue;
+            }
+
+            if (!$this->isLiteralList($alternative)) {
+                return null;
+            }
+
+            $literals[] = $alternative;
+        }
+
+        if ($helpers === []) {
+            return null;
+        }
+
+        $enum = $literals === [] ? [] : [['type' => 'string', 'enum' => array_values(array_unique($literals))]];
+
+        return ['anyOf' => [...array_values($helpers), ...$enum]];
     }
 
     /**
