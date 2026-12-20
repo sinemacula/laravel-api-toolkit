@@ -48,6 +48,7 @@ final class OpenApiPathParameterParityTest extends TestCase
     private const array EXAMPLED_PATHS = [
         '/uuids/{value}',
         '/numbers/{value}',
+        '/numbered/{value}',
         '/states/{value}',
         '/codes/{value}',
         '/ulids/{value}',
@@ -74,6 +75,7 @@ final class OpenApiPathParameterParityTest extends TestCase
             $router->get('numbers/{value}', [PathBindingController::class, 'value'])->whereNumber('value');
             $router->get('states/{value}', [PathBindingController::class, 'value'])->whereIn('value', ['draft', 'published']);
             $router->get('codes/{value}', [PathBindingController::class, 'value'])->whereAlpha('value');
+            $router->get('numbered/{value}', [PathBindingController::class, 'value'])->where('value', 'me|[0-9]+');
             $router->get('statuses/{status}', [PathBindingController::class, 'status']);
             $router->get('tickets/{ticket}', [PathBindingController::class, 'ticket']);
             $router->get('formats/{ticket:format}', [PathBindingController::class, 'ticket']);
@@ -95,6 +97,8 @@ final class OpenApiPathParameterParityTest extends TestCase
         yield 'whereNumber' => ['/numbers/{value}', '42', '-1'];
         yield 'whereIn' => ['/states/{value}', 'published', 'archived'];
         yield 'whereAlpha' => ['/codes/{value}', 'abc', 'abc1'];
+        yield 'whereNumber or a literal' => ['/numbered/{value}', '42', 'you'];
+        yield 'a literal or whereNumber' => ['/numbered/{value}', 'me', '-1'];
         yield 'string-backed enum' => ['/statuses/{status}', 'active', 'unknown'];
     }
 
@@ -130,6 +134,42 @@ final class OpenApiPathParameterParityTest extends TestCase
 
         self::assertFalse($this->isAcceptedBySchema('/tickets/{ticket}', 'A1'));
         $this->get('/tickets/A1')->assertNotFound();
+    }
+
+    /**
+     * Test that a model-bound parameter an explicit binder also resolves `me`
+     * for keeps the key's schema and example beside the alias, and that the
+     * schema and the router agree on both.
+     *
+     * @return void
+     */
+    public function testAliasedBindingKeepsTheKeySchemaAndExample(): void
+    {
+        assert($this->app !== null);
+
+        $router = $this->app->make(Router::class);
+        $uuid   = '[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}';
+
+        $router->bind('ticket', static fn (string $value): Ticket => Ticket::query()->where($value === 'me' ? 'code' : 'id', $value === 'me' ? 'ME' : $value)->firstOrFail());
+        $router->get('aliased/{ticket}', [PathBindingController::class, 'ticket'])->where('ticket', 'me|' . $uuid)->middleware(SubstituteBindings::class);
+
+        $mine     = Ticket::create(['code' => 'ME']);
+        $other    = Ticket::create(['code' => 'A1']);
+        $document = $this->export();
+
+        $schema = ['anyOf' => [['type' => 'string', 'format' => 'uuid'], ['type' => 'string', 'enum' => ['me']]]];
+
+        self::assertSame($schema, $document['paths']['/aliased/{ticket}']['get']['parameters'][0]['schema']);
+        self::assertTrue(Str::isUuid((string) $this->exampleOf($document, '/aliased/{ticket}')));
+
+        self::assertTrue($this->isAcceptedBySchema('/aliased/{ticket}', 'me'));
+        $this->get('/aliased/me')->assertOk()->assertContent($mine->id);
+
+        self::assertTrue($this->isAcceptedBySchema('/aliased/{ticket}', $other->id));
+        $this->get('/aliased/' . $other->id)->assertOk()->assertContent($other->id);
+
+        self::assertFalse($this->isAcceptedBySchema('/aliased/{ticket}', 'you'));
+        $this->get('/aliased/you')->assertNotFound();
     }
 
     /**
@@ -284,7 +324,7 @@ final class OpenApiPathParameterParityTest extends TestCase
     /**
      * Determine whether the path's exported parameter schema accepts a value.
      *
-     * An integer schema reads a digit string as the number a client sends.
+     * A digit string is also read as the number a client sends.
      *
      * @param  string  $path
      * @param  string  $value
@@ -295,13 +335,11 @@ final class OpenApiPathParameterParityTest extends TestCase
         assert($this->app !== null);
 
         $document = $this->export();
+        $pointer  = '/paths/' . rawurlencode(str_replace('/', '~1', $path)) . '/get/parameters/0/schema';
+        $number   = preg_match('/^-?[0-9]+$/', $value) === 1;
 
-        /** @var array{schema: array<string, mixed>} $parameter */
-        $parameter = $document['paths'][$path]['get']['parameters'][0];
-        $integer   = ($parameter['schema']['type'] ?? null) === 'integer' && preg_match('/^-?[0-9]+$/', $value) === 1;
-        $pointer   = '/paths/' . rawurlencode(str_replace('/', '~1', $path)) . '/get/parameters/0/schema';
-
-        return $this->validateAgainstExported($document, $pointer, $integer ? (int) $value : $value)->isValid();
+        return $this->validateAgainstExported($document, $pointer, $value)->isValid()
+            || ($number && $this->validateAgainstExported($document, $pointer, (int) $value)->isValid());
     }
 
     /**
