@@ -19,6 +19,7 @@ use Illuminate\Testing\PendingCommand;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;
 use SineMacula\ApiToolkit\ApiServiceProvider;
 use SineMacula\ApiToolkit\Cache\MetadataCacheWriter;
+use SineMacula\ApiToolkit\Http\Resources\Batching\BatchReach;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\EagerLoadPlanner;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\FieldResolver;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\PivotColumns;
@@ -115,6 +116,7 @@ abstract class TestCase extends OrchestraTestCase
         EagerLoadPlanner::clearCache();
         SchemaCompiler::clearCache();
         FieldColumnMapper::clearCache();
+        BatchReach::clearCache();
         SearchPlan::clearCache();
         IndexProof::clearCache();
         SchemaIntrospector::clearCache();
