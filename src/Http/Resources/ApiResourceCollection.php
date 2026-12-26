@@ -8,6 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\AbstractCursorPaginator;
 use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Support\Enumerable;
+use SineMacula\ApiToolkit\Http\Resources\Batching\BatchPreparation;
+use SineMacula\ApiToolkit\Http\Resources\Contracts\PreparesBatchedFields;
 
 /**
  * Resource collection that applies the requested field selection to each item.
@@ -15,7 +17,7 @@ use Illuminate\Support\Enumerable;
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
  */
-final class ApiResourceCollection extends ToolkitCollection
+final class ApiResourceCollection extends ToolkitCollection implements PreparesBatchedFields
 {
     /** @var array<int, string>|null Explicit list of fields to be returned in the collection */
     protected ?array $fields;
@@ -26,6 +28,9 @@ final class ApiResourceCollection extends ToolkitCollection
     /** @var array{string, array<int, string>}|null The pivot accessor and the columns each item renders from it */
     private ?array $pivot = null;
 
+    /** @var bool Whether the resource rendering this collection prepared its items */
+    private bool $prepared = false;
+
     /**
      * Transform the resource collection into an array.
      *
@@ -35,25 +40,41 @@ final class ApiResourceCollection extends ToolkitCollection
     #[\Override]
     public function toArray(Request $request): array
     {
-        /** @var \Illuminate\Support\Collection<int|string, \SineMacula\ApiToolkit\Http\Resources\ApiResource> $items */
-        $items = collect($this->collection);
+        return $this->prepared
+            ? array_map(static fn (ApiResource $item): array => $item->resolve($request), $this->items())
+            : BatchPreparation::resolve($this->selectedItems(), $request);
+    }
 
-        return $items->map(function (ApiResource $item) use ($request): array {
+    /**
+     * Queue every batched field below this collection, and keep what each item
+     * settles for the render.
+     *
+     * @internal
+     *
+     * @param  \SineMacula\ApiToolkit\Http\Resources\Batching\BatchPreparation  $preparation
+     * @return void
+     */
+    #[\Override]
+    public function prepareBatchedFields(BatchPreparation $preparation): void
+    {
+        foreach ($this->selectedItems() as $item) {
+            $item->prepareBatchedFields($preparation);
+        }
 
-            if (isset($this->fields)) {
-                $item->withFields($this->fields);
-            }
+        $this->prepared = true;
+    }
 
-            if (isset($this->excludedFields)) {
-                $item->withoutFields($this->excludedFields);
-            }
-
-            if ($this->pivot !== null) {
-                $item->withPivot(...$this->pivot);
-            }
-
-            return $item->resolve($request);
-        })->all();
+    /**
+     * Drop what was prepared, so the next render prepares afresh.
+     *
+     * @internal
+     *
+     * @return void
+     */
+    #[\Override]
+    public function releaseBatchedFields(): void
+    {
+        $this->prepared = false;
     }
 
     /**
@@ -65,6 +86,7 @@ final class ApiResourceCollection extends ToolkitCollection
     public function withFields(?array $fields = null): self
     {
         $this->fields = $fields;
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -78,6 +100,7 @@ final class ApiResourceCollection extends ToolkitCollection
     public function withoutFields(?array $fields = null): self
     {
         $this->excludedFields = $fields;
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -94,6 +117,7 @@ final class ApiResourceCollection extends ToolkitCollection
     public function withPivot(string $accessor, array $columns): self
     {
         $this->pivot = [$accessor, $columns];
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -120,5 +144,45 @@ final class ApiResourceCollection extends ToolkitCollection
             is_array($resource)                                                                  => array_map($wrap, $resource),
             default                                                                              => $resource,
         });
+    }
+
+    /**
+     * Return the collected resources.
+     *
+     * @return array<int|string, \SineMacula\ApiToolkit\Http\Resources\ApiResource>
+     */
+    private function items(): array
+    {
+        /** @var array<int|string, \SineMacula\ApiToolkit\Http\Resources\ApiResource> */
+        return collect($this->collection)->all();
+    }
+
+    /**
+     * Apply this collection's field selection and pivot to each item.
+     *
+     * @return array<int|string, \SineMacula\ApiToolkit\Http\Resources\ApiResource>
+     */
+    private function selectedItems(): array
+    {
+        $items = $this->items();
+
+        foreach ($items as $item) {
+
+            if (isset($this->fields)) {
+                $item->withFields($this->fields);
+            }
+
+            if (isset($this->excludedFields)) {
+                $item->withoutFields($this->excludedFields);
+            }
+
+            if ($this->pivot === null) {
+                continue;
+            }
+
+            $item->withPivot(...$this->pivot);
+        }
+
+        return $items;
     }
 }

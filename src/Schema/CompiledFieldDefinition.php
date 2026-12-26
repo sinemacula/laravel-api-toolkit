@@ -40,6 +40,7 @@ final readonly class CompiledFieldDefinition
      * @param  array<int, callable(mixed): bool>  $callerGuards
      * @param  string|null  $sortThroughReason
      * @param  array<int, string>  $pivot
+     * @param  \SineMacula\ApiToolkit\Schema\BatchLoad|null  $batch
      */
     public function __construct(
 
@@ -108,5 +109,8 @@ final readonly class CompiledFieldDefinition
 
         /** Pivot columns rendered on each child of the relation */
         public array $pivot = [],
+
+        /** How the field's values load for many models at once, or null when they do not */
+        public ?BatchLoad $batch = null,
     ) {}
 }

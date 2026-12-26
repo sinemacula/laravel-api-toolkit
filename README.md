@@ -539,7 +539,45 @@ declared aggregate, since the response writes those keys itself. `$default` list
 sends no `?fields`, and the static `$fixed` the fields added to every selection, after those in
 `resources.fixed_fields`. Schema validation rejects a default or fixed field the resource does not declare. A tabular
 export has a column for each selected field, in the order selected: the requested fields, every field for `:all`, or the
-defaults. Relations are left out and fixed fields are not added.
+defaults. Relations and batched fields are left out and fixed fields are not added.
+
+**Batched fields** - `BatchField` renders a value that comes from outside the database, such as a service, a cache or
+another API, and loads it once for every model a response renders rather than once per resource:
+
+```php
+use SineMacula\ApiToolkit\Schema\BatchField;
+
+BatchField::of('presence', fn (Collection $users) => app(PresenceService::class)->forUsers($users))
+    ->resource(PresenceResource::class)
+    ->batchSize(100)
+    ->needs('id'),
+```
+
+The loader receives an Eloquent collection of distinct models of one class, and the request, and returns the values keyed
+by exactly what each model's `getKey()` returns. A list keyed `0, 1, 2` attaches values to the wrong models.
+
+- `resource()` renders each value, an object, through an `ApiResource`, and `listOf()` a list of them. Without either the
+  value renders as it is; declare its shape with `openapi()`.
+- `batchSize()` bounds the models in one call. Without it a field makes one call per model class and connection.
+- `emptyAs()` sets what a model without a value renders, by default `null`, or `[]` for `listOf()`.
+- `transform()` receives the loaded value, before the resource wraps it, and is not called for a model without one.
+- `guard()` and `visibleTo()` run first, so a model they hide never reaches the loader. Nor does a row a relation
+  `limit()` cuts.
+
+The field loads only when it is selected, at any depth, including under a relation. An exception in the loader fails the
+response. A batched field cannot be filtered, sorted or searched, and schema validation refuses one whose resource
+renders another batched field. The value's resource must be discovered or mapped, so that `?fields` can select its type.
+A resource returned by a compute closure or accessor loads its batched fields by itself. A field an API version
+removes on a downgrade is still loaded.
+
+An exported page loads each field once. A streamed export loads it once per row, unless the resource declares the
+exporter's contract, whose method `ApiResource` already provides; it then loads once per chunk:
+
+```php
+use SineMacula\Exporter\Contracts\ResolvesExportRowsInBatches;
+
+class UserResource extends ApiResource implements ResolvesExportRowsInBatches
+```
 
 **Guards** - `guard(fn ($resource, $request) => ...)` is a row guard and `visibleTo(fn ($request) => ...)` a caller
 guard; either hides the field, aggregate or relation when it returns exactly `false`. A query cannot honour a row guard

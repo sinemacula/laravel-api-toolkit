@@ -16,6 +16,7 @@ use SineMacula\ApiToolkit\Cache\CacheManager;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Resources\ApiResource;
 use SineMacula\ApiToolkit\Http\Resources\ApiResourceCollection;
+use SineMacula\ApiToolkit\Http\Resources\Batching\BatchReach;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\EagerLoadPlanner;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\FieldResolver;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\PivotColumns;
@@ -66,6 +67,7 @@ final class WorkerGrowthTest extends TestCase
     private const array CODE_KEYED = [
         ApiResource::class . '::$default',
         ApiResource::class . '::$fixed',
+        BatchReach::class . '::$cache',
         FieldColumnMapper::class . '::$cache',
         Payload::class . '::$bodyKeys',
         Payload::class . '::$sensitiveClasses',
