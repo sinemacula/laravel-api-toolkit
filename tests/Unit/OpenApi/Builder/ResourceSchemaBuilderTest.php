@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\OpenApi\Schema\FieldSchemaBuilder;
 use SineMacula\ApiToolkit\OpenApi\Schema\RuleNormaliser;
 use SineMacula\ApiToolkit\OpenApi\Schema\RulesToSchemaTranslator;
 use SineMacula\ApiToolkit\Repositories\Criteria\OperatorRegistry;
+use SineMacula\ApiToolkit\Schema\BatchLoad;
 use SineMacula\ApiToolkit\Schema\CompiledAggregateDefinition;
 use SineMacula\ApiToolkit\Schema\CompiledFieldDefinition;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
@@ -40,6 +41,7 @@ use Tests\Fixtures\Models\Profile;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Resources\AuthoredPostResource;
+use Tests\Fixtures\Resources\BatchedUserResource;
 use Tests\Fixtures\Resources\DatedUserResource;
 use Tests\Fixtures\Resources\DeclaredOpenApiUserResource;
 use Tests\Fixtures\Resources\ExampledUserResource;
@@ -51,6 +53,7 @@ use Tests\Fixtures\Resources\NoteResource;
 use Tests\Fixtures\Resources\NullableFilterableUserResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
+use Tests\Fixtures\Resources\PresenceResource;
 use Tests\Fixtures\Resources\ProfiledUserResource;
 use Tests\Fixtures\Resources\ProfileResource;
 use Tests\Fixtures\Resources\RestorableArticleResource;
@@ -1522,6 +1525,59 @@ final class ResourceSchemaBuilderTest extends TestCase
         self::assertSame(['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Post']], $user['posts']);
         self::assertArrayNotHasKey('_truncated', $user);
         self::assertArrayNotHasKey('_truncated', $tag);
+    }
+
+    /**
+     * Test that a batched field is described by its resource and its empty
+     * value, and that a resource only it renders gets a component.
+     *
+     * @return void
+     */
+    public function testBatchedFieldsReferenceTheResourceTheyRender(): void
+    {
+        $builder    = $this->makeBuilder([User::class => BatchedUserResource::class]);
+        $schemas    = $builder->build();
+        $properties = $schemas['BatchedUser']['properties'];
+        $reference  = ['$ref' => '#/components/schemas/Presence'];
+
+        self::assertIsArray($properties);
+        self::assertSame(['oneOf' => [$reference, ['type' => 'null']]], $properties['presence']);
+        self::assertSame(['type' => 'array', 'items' => $reference], $properties['sessions']);
+        self::assertSame(['x-undocumented' => true], $properties['rating']);
+        self::assertSame(['BatchedUser' => BatchedUserResource::class, 'Presence' => PresenceResource::class], $builder->claims());
+
+        self::assertIsArray($schemas['Presence']['properties']);
+        self::assertSame(['type' => 'string'], $schemas['Presence']['properties']['status']);
+    }
+
+    /**
+     * Test that a batched field's transformer leaves its resource documented,
+     * and that a declared empty value joins it.
+     *
+     * @return void
+     */
+    public function testABatchedFieldDocumentsItsDeclaredEmptyValue(): void
+    {
+        $field = static fn (bool $list, mixed $empty): CompiledFieldDefinition => new CompiledFieldDefinition(
+            accessor    : null,
+            compute     : null,
+            relation    : null,
+            resource    : PresenceResource::class,
+            fields      : null,
+            constraint  : null,
+            extras      : [],
+            needs       : [],
+            guards      : [],
+            transformers: [static fn (mixed $resource, mixed $value): mixed => $value],
+            batch       : new BatchLoad(static fn (): array => [], $list, null, $empty),
+        );
+
+        $properties = $this->buildGhost(new CompiledSchema(['single' => $field(false, 'none'), 'list' => $field(true, null)]))['properties'];
+        $reference  = ['$ref' => '#/components/schemas/Presence'];
+
+        self::assertIsArray($properties);
+        self::assertSame(['anyOf' => [$reference, ['const' => 'none']]], $properties['single']);
+        self::assertSame(['oneOf' => [['type' => 'array', 'items' => $reference], ['type' => 'null']]], $properties['list']);
     }
 
     /**

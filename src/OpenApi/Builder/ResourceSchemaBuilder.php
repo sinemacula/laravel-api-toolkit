@@ -42,14 +42,14 @@ final readonly class ResourceSchemaBuilder
     /** The schema extension describing the named scopes a filter may invoke */
     public const string SCOPES_KEY = 'x-scopes';
 
+    /** The path prefix under which resource component schemas are referenced */
+    public const string SCHEMA_REF_PREFIX = '#/components/schemas/';
+
     /** The property a resource's relation aggregates are rendered under */
     private const string AGGREGATES_PROPERTY = 'aggregates';
 
     /** The property a many-to-many child renders its declared pivot columns under */
     private const string PIVOT_PROPERTY = 'pivot';
-
-    /** The path prefix under which resource component schemas are referenced */
-    private const string SCHEMA_REF_PREFIX = '#/components/schemas/';
 
     /** The property extension naming what a field may be queried by */
     private const string QUERY_SURFACE_KEY = 'x-query-surface';
@@ -98,11 +98,12 @@ final readonly class ResourceSchemaBuilder
         $schemas = [];
         $claimed = [];
         $guard   = new SchemaNameCollisionGuard;
+        $batched = new BatchedFieldSchemaBuilder;
 
-        $resourceMap = $this->catalogue->getResourceMap();
-        $built       = array_fill_keys(array_values($resourceMap), true);
+        $documented = $batched->documented($this->catalogue->getResourceMap());
+        $built      = array_fill_keys(array_column($documented, 0), true);
 
-        foreach ($resourceMap as $modelClass => $resourceClass) {
+        foreach ($documented as [$resourceClass, $modelClass]) {
 
             $name = SchemaComponentName::fromResource($resourceClass);
 
@@ -125,8 +126,9 @@ final readonly class ResourceSchemaBuilder
     {
         $claimed = [];
         $guard   = new SchemaNameCollisionGuard;
+        $batched = new BatchedFieldSchemaBuilder;
 
-        foreach ($this->catalogue->getResourceMap() as $resourceClass) {
+        foreach ($batched->documented($this->catalogue->getResourceMap()) as [$resourceClass]) {
             $guard->claim($claimed, SchemaComponentName::fromResource($resourceClass), $resourceClass);
         }
 
@@ -197,15 +199,12 @@ final readonly class ResourceSchemaBuilder
      */
     private function buildFieldProperty(string $fieldKey, CompiledFieldDefinition $field, string $modelClass, array $built): array
     {
-        if ($field->relation !== null && $field->resource !== null) {
-            return $this->buildRelationProperty($field, $field->relation, $field->resource, $modelClass, $built);
-        }
-
-        if (!is_subclass_of($modelClass, Model::class)) {
-            return OpenApiFieldSchema::undocumented()->toArray();
-        }
-
-        return $this->resolver->resolve($fieldKey, $field, $modelClass)->toArray();
+        return match (true) {
+            $field->batch    !== null && $field->resource !== null => (new BatchedFieldSchemaBuilder)->build($field->batch, $field->resource),
+            $field->relation !== null && $field->resource !== null => $this->buildRelationProperty($field, $field->relation, $field->resource, $modelClass, $built),
+            !is_subclass_of($modelClass, Model::class)             => OpenApiFieldSchema::undocumented()->toArray(),
+            default                                                => $this->resolver->resolve($fieldKey, $field, $modelClass)->toArray(),
+        };
     }
 
     /**
@@ -214,7 +213,8 @@ final readonly class ResourceSchemaBuilder
      * A declared shape wins, and a transformer changes the value, so an
      * undeclared one is undocumented. A date helper's declared shape carries
      * the example the helper renders, unless the field transforms the date or
-     * declares another format or an enum.
+     * declares another format or an enum. A batched field's transformer runs
+     * before its resource wraps the value, so the resource still describes it.
      *
      * @param  \SineMacula\ApiToolkit\Schema\CompiledFieldDefinition  $field
      * @return array<string, mixed>|null
@@ -224,7 +224,9 @@ final readonly class ResourceSchemaBuilder
         $declared = $field->openApi;
 
         if ($declared === null || $declared->annotatesOnly()) {
-            return $field->transformers === [] ? null : OpenApiFieldSchema::undocumented()->toArray();
+            $reshaped = $field->transformers !== [] && ($field->batch === null || $field->resource === null);
+
+            return $reshaped ? OpenApiFieldSchema::undocumented()->toArray() : null;
         }
 
         $schema   = $this->resolver->declared($declared)->toArray();

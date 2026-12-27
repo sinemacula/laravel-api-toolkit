@@ -16,9 +16,11 @@ use SineMacula\ApiToolkit\Http\Resources\Concerns\EagerLoadPlanner;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\FieldResolver;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\GatesTrashedVisibility;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\GuardEvaluator;
+use SineMacula\ApiToolkit\Http\Resources\Concerns\RendersBatchedFields;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\RendersPivotColumns;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\RestrictsVisibleRows;
 use SineMacula\ApiToolkit\Http\Resources\Concerns\ValueResolver;
+use SineMacula\ApiToolkit\Http\Resources\Contracts\PreparesBatchedFields;
 use SineMacula\ApiToolkit\Repositories\Criteria\Concerns\RowPerimeter;
 use SineMacula\ApiToolkit\Schema\ChildProjection;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
@@ -35,9 +37,9 @@ use SineMacula\ApiToolkit\Schema\SchemaCompiler;
  *
  * @managed-static
  */
-abstract class ApiResource extends ToolkitResource implements ApiResourceInterface
+abstract class ApiResource extends ToolkitResource implements ApiResourceInterface, PreparesBatchedFields
 {
-    use GatesTrashedVisibility, OrdersFields, RendersPivotColumns, RestrictsVisibleRows;
+    use GatesTrashedVisibility, OrdersFields, RendersBatchedFields, RendersPivotColumns, RestrictsVisibleRows;
 
     /** @var array<int, string> Default fields to include if no specific fields are requested */
     protected static array $default = [];
@@ -104,6 +106,7 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
         $data    = ['_type' => static::getResourceType()];
         $fields  = $this->fieldResolver->getFields(static::class);
 
+        $prepared  = $this->prepared ?? $this->prepareAlone($request);
         $truncated = [];
 
         foreach ($fields as $field) {
@@ -114,7 +117,8 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
                 continue;
             }
 
-            $value = $this->valueResolver->resolveFieldValue($field, $definition, $this, $request);
+            $settled = $prepared?->get($field);
+            $value   = $settled === null ? $this->valueResolver->resolveFieldValue($field, $definition, $this, $request) : $settled[0];
 
             if ($value instanceof MissingValue) {
                 continue;
@@ -122,22 +126,14 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
 
             $data[$field] = $value;
 
-            if (!$this->valueResolver->wasTruncated()) {
+            if (!($settled[1] ?? $this->valueResolver->wasTruncated())) {
                 continue;
             }
 
             $truncated[] = $field;
         }
 
-        if ($truncated !== []) {
-            $data[RelationLimit::TRUNCATED_KEY] = $truncated;
-        }
-
-        $data = array_replace($data, $this->pivotPayload());
-
-        if (in_array('aggregates', $fields, true)) {
-            $this->appendAggregatesPayload($data, $schema, $request);
-        }
+        $this->appendReservedKeys($data, $fields, $truncated, $schema, $request);
 
         return $this->orderResolvedFields($data);
     }
@@ -273,6 +269,7 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
     public function withFields(?array $fields = null): static
     {
         $this->fieldResolver->withFields($fields);
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -287,6 +284,7 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
     public function withoutFields(?array $fields = null): static
     {
         $this->fieldResolver->withoutFields($fields);
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -300,6 +298,7 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
     public function withAll(): static
     {
         $this->fieldResolver->withAll();
+        $this->releaseBatchedFields();
 
         return $this;
     }
@@ -362,15 +361,28 @@ abstract class ApiResource extends ToolkitResource implements ApiResourceInterfa
     }
 
     /**
-     * Append the aggregates payload to the resolved data array.
+     * Append the keys the response writes itself: the cut relations, the pivot
+     * and the aggregates.
      *
      * @param  array<string, mixed>  $data
+     * @param  array<int, string>  $fields
+     * @param  list<string>  $truncated
      * @param  \SineMacula\ApiToolkit\Schema\CompiledSchema  $schema
      * @param  \Illuminate\Http\Request|null  $request
      * @return void
      */
-    private function appendAggregatesPayload(array &$data, CompiledSchema $schema, ?Request $request): void
+    private function appendReservedKeys(array &$data, array $fields, array $truncated, CompiledSchema $schema, ?Request $request): void
     {
+        if ($truncated !== []) {
+            $data[RelationLimit::TRUNCATED_KEY] = $truncated;
+        }
+
+        $data = array_replace($data, $this->pivotPayload());
+
+        if (!in_array('aggregates', $fields, true)) {
+            return;
+        }
+
         $aggregates = $this->valueResolver->resolveAggregatesPayload($this, $schema, static::getResourceType(), $request);
 
         if ($aggregates === []) {

@@ -8,6 +8,7 @@ use SineMacula\ApiToolkit\Enums\AggregateFunction;
 use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Exceptions\InvalidSchemaException;
 use SineMacula\ApiToolkit\Schema\AggregateDefinition;
+use SineMacula\ApiToolkit\Schema\BatchLoad;
 use SineMacula\ApiToolkit\Schema\CompiledAggregateDefinition;
 use SineMacula\ApiToolkit\Schema\RelationLimit;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
@@ -28,6 +29,9 @@ final class RawSchemaValidator
 
     /** @var list<string> The declarations that put a field on the query surface */
     private const array QUERY_DECLARATIONS = ['filterable', 'sortable', 'searchable', 'traversable'];
+
+    /** @var list<string> The declarations a batched field may not carry, as its value comes from its loader alone */
+    private const array UNBATCHED_DECLARATIONS = [...self::QUERY_DECLARATIONS, 'relation', 'accessor', 'compute', 'metric'];
 
     /** @var array<string, string> The keys a rendered resource writes itself, mapped to what each carries */
     private const array RESERVED_KEYS = ['_type' => 'the resource type', RelationLimit::TRUNCATED_KEY => 'the relations a response truncates'];
@@ -69,6 +73,7 @@ final class RawSchemaValidator
             $defects = [
                 ...self::collectDefects($definition),
                 ...self::collectPivotDefects($definition['pivot'] ?? null),
+                ...self::collectBatchDefects($definition),
                 ...self::collectGuardDefects($definition),
                 ...self::collectSortDefects($definition),
                 ...self::collectCapabilityDefects($key, $definition, $capabilities),
@@ -158,6 +163,32 @@ final class RawSchemaValidator
             }
 
             $defects[] = sprintf('Pivot column at index %d must be a bare column name', $index);
+        }
+
+        return $defects;
+    }
+
+    /**
+     * Collect the defects in a raw batched field.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return list<string>
+     */
+    private static function collectBatchDefects(array $definition): array
+    {
+        if (!isset($definition['batch'])) {
+            return [];
+        }
+
+        $defects = $definition['batch'] instanceof BatchLoad ? [] : [sprintf('Batch must be a %s', BatchLoad::class)];
+
+        foreach (self::UNBATCHED_DECLARATIONS as $declaration) {
+
+            if (!isset($definition[$declaration])) {
+                continue;
+            }
+
+            $defects[] = sprintf('A batched field may not declare "%s"', $declaration);
         }
 
         return $defects;

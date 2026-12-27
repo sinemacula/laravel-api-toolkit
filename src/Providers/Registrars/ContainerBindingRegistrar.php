@@ -46,6 +46,7 @@ use SineMacula\ApiToolkit\Schema\Introspection\IndexEligibilityInspector;
 use SineMacula\ApiToolkit\Schema\Introspection\SchemaIntrospector;
 use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateAccessors;
 use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateAggregateColumns;
+use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateBatchedFields;
 use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateComputedFields;
 use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateFieldSelections;
 use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateIndexBacking;
@@ -220,6 +221,7 @@ final readonly class ContainerBindingRegistrar
             new ValidateScopes,
             new ValidateRelationLimits,
             new ValidateComputedFields,
+            new ValidateBatchedFields,
             new ValidateAccessors,
             new ValidateFieldSelections,
             new ValidateQueryableFields($app->make(SchemaIntrospectionProvider::class)),

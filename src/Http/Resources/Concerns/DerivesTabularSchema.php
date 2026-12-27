@@ -28,7 +28,8 @@ trait DerivesTabularSchema
     /**
      * Derive the tabular schema from the fields the resource selects.
      *
-     * Relation fields are skipped as they have no scalar cell form.
+     * Relation and batched fields are skipped: a relation has no scalar cell
+     * form, and a cell resolves alone.
      *
      * @param  \Illuminate\Http\Request  $request
      * @return \SineMacula\Exporter\Schema\TabularSchema
@@ -47,7 +48,7 @@ trait DerivesTabularSchema
 
             $definition = $schema->getField($key);
 
-            if ($definition === null || $definition->relation !== null) {
+            if ($definition === null || $definition->relation !== null || $definition->batch !== null) {
                 continue;
             }
 

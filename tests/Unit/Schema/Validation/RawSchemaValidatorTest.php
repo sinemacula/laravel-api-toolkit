@@ -12,6 +12,7 @@ use SineMacula\ApiToolkit\Enums\Capability;
 use SineMacula\ApiToolkit\Enums\SearchStrategy;
 use SineMacula\ApiToolkit\Exceptions\InvalidSchemaException;
 use SineMacula\ApiToolkit\Schema\BaseDefinition;
+use SineMacula\ApiToolkit\Schema\BatchLoad;
 use SineMacula\ApiToolkit\Schema\Count;
 use SineMacula\ApiToolkit\Schema\Field;
 use SineMacula\ApiToolkit\Schema\Relation;
@@ -863,6 +864,32 @@ final class RawSchemaValidatorTest extends TestCase
             ),
             'flag' => ['sortable' => true],
         ], self::RESOURCE);
+    }
+
+    /**
+     * Test that a batched field must carry a batch load and nothing else that
+     * shapes or queries its value.
+     *
+     * @return void
+     */
+    public function testRefusesABatchedFieldWithAnotherSourceOrQueryMarker(): void
+    {
+        $batch  = new BatchLoad(static fn (): array => []);
+        $errors = $this->collectErrors([
+            'loader' => ['batch' => 'loadPresence'],
+            'marked' => ['batch' => $batch, 'filterable' => 'marked', 'sortable' => 'marked'],
+            'mixed'  => ['batch' => $batch, 'compute' => 'strtoupper', 'accessor' => 'name', 'relation' => 'posts'],
+            'valid'  => ['batch' => $batch, 'needs' => ['id']],
+        ]);
+
+        self::assertSame([
+            [self::RESOURCE, 'loader', sprintf('Batch must be a %s', BatchLoad::class)],
+            [self::RESOURCE, 'marked', 'A batched field may not declare "filterable"'],
+            [self::RESOURCE, 'marked', 'A batched field may not declare "sortable"'],
+            [self::RESOURCE, 'mixed', 'A batched field may not declare "relation"'],
+            [self::RESOURCE, 'mixed', 'A batched field may not declare "accessor"'],
+            [self::RESOURCE, 'mixed', 'A batched field may not declare "compute"'],
+        ], $errors);
     }
 
     /**

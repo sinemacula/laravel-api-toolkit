@@ -12,6 +12,7 @@ use SineMacula\ApiToolkit\Schema\CompiledSchema;
 use SineMacula\ApiToolkit\Schema\Field;
 use SineMacula\ApiToolkit\Schema\FieldColumnMapper;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
+use Tests\Fixtures\Resources\BatchedUserResource;
 use Tests\TestCase;
 
 /**
@@ -362,6 +363,19 @@ final class FieldColumnMapperTest extends TestCase
         $second = FieldColumnMapper::for($resourceClass);
 
         self::assertNotSame($first, $second);
+    }
+
+    /**
+     * Test that a batched field reads unknown columns until it declares them.
+     *
+     * @return void
+     */
+    public function testABatchedFieldIsMappedOnlyByItsDeclaredColumns(): void
+    {
+        $map = FieldColumnMapper::build(SchemaCompiler::compile(BatchedUserResource::class));
+
+        self::assertSame(['id'], $map->columnsFor('presence'));
+        self::assertFalse($map->isMapped('sessions'));
     }
 
     /**

@@ -86,6 +86,7 @@ final class FieldColumnMapper
         }
 
         return match (true) {
+            $definition->batch !== null                   => null,
             $definition->accessor === null                => $key,
             $definition->accessor instanceof DateAccessor => $definition->accessor->attribute,
             default                                       => null,

@@ -391,6 +391,7 @@ final class SchemaCompiler
             callerGuards     : self::callableList($definition, 'caller_guards'),
             sortThroughReason: $sortThrough,
             pivot            : self::stringList($definition, 'pivot'),
+            batch            : ($definition['batch'] ?? null) instanceof BatchLoad ? $definition['batch'] : null,
         );
     }
 

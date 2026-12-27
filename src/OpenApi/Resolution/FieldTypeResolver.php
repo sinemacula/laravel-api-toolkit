@@ -249,6 +249,7 @@ final readonly class FieldTypeResolver
     {
         return $field->accessor !== null
             || $field->compute  !== null
+            || $field->batch    !== null
             || $field->relation !== null;
     }
 

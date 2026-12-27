@@ -90,6 +90,8 @@ Then run `php artisan migrate` and `php artisan api-toolkit:validate-schemas`.
 - `schema()` runs once per worker and is shared by every request, so it must not read the request, user, tenant, clock
   or config. Read them when a guard, accessor or compute closure runs; each receives the request. README
   "Schema-Driven ApiResource".
+- Load a value from a service, cache or other API with `BatchField::of('presence', $loader)`, never a compute field, which
+  calls it once per resource. Key the loader's result by `getKey()`. README "Schema-Driven ApiResource".
 - Limit what a caller may see with a static `restrictRows(Builder $query, Request $request)` that adds only wheres on
   qualified columns and fails closed: `whereIn($query->qualifyColumn('team_id'), $request->user()?->teamIds() ?? [])`.
   Route-model binding bypasses it, so a restricted show, update or destroy re-reads the bound model through the
