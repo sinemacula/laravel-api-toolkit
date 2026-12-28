@@ -50,7 +50,8 @@ configuration the message names the cache file to delete before rebuilding it.
 Run `php artisan api-toolkit:config:validate` in CI or a deploy step to apply the same check from the console. It exits
 with a failure and the message boot would throw, so a removed or misnamed setting is caught before it stops the workers.
 
-The Markdown templates for the generated API manual are published with `--tag=api-toolkit-docs`.
+The Markdown templates for the generated API manual are published with `--tag=api-toolkit-docs`, into the
+directory set by `api-toolkit.openapi.docs_path` (`resources/api-docs` by default).
 
 ### Translations
 
