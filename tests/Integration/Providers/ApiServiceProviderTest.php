@@ -25,6 +25,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Octane\Contracts\OperationTerminated;
@@ -964,21 +965,11 @@ final class ApiServiceProviderTest extends TestCase
      */
     public function testConsoleSkipsTheConfigurationValidation(): void
     {
-        $app = $this->getApplication();
+        $this->expectNotToPerformAssertions();
 
         $this->getConfig()->set('api-toolkit.exceptions.map', [\stdClass::class => GoneException::class]);
-        $this->setProperty($app, 'booted', false);
 
-        try {
-            /** @var list<callable(\Illuminate\Foundation\Application): void> $before */
-            $before = $this->getProperty($app, 'bootedCallbacks');
-
-            (new ApiServiceProvider($app))->boot();
-
-            self::assertSame($before, $this->getProperty($app, 'bootedCallbacks'));
-        } finally {
-            $this->setProperty($app, 'booted', true);
-        }
+        (new ApiServiceProvider($this->getApplication()))->boot();
     }
 
     /**
@@ -1061,7 +1052,11 @@ final class ApiServiceProviderTest extends TestCase
     #[DataProvider('nonValidatingCommandProvider')]
     public function testOtherCommandsLeaveTheConfigurationToItsReadSites(?array $argv): void
     {
-        self::assertFalse($this->bootRegistersValidation($argv));
+        $this->expectNotToPerformAssertions();
+
+        $this->getConfig()->set('api-toolkit.query_cost.max_depth', '-1');
+
+        $this->bootWithArgv($argv);
     }
 
     /**
@@ -1073,13 +1068,15 @@ final class ApiServiceProviderTest extends TestCase
      */
     public function testConfigCacheOverACachedConfigurationSkipsTheValidation(): void
     {
-        self::assertTrue($this->bootRegistersValidation(['artisan', 'config:cache']));
-
         $this->getApplication()->instance('config_loaded_from_cache', true);
+        $this->getConfig()->set('api-toolkit.query_cost.max_depth', '-1');
 
-        self::assertFalse($this->bootRegistersValidation(['artisan', 'config:cache']));
-        self::assertFalse($this->bootRegistersValidation(['artisan', 'optimize']));
-        self::assertTrue($this->bootRegistersValidation(['artisan', 'queue:work']));
+        $this->bootWithArgv(['artisan', 'config:cache']);
+        $this->bootWithArgv(['artisan', 'optimize']);
+
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->bootWithArgv(['artisan', 'queue:work']);
     }
 
     /**
@@ -1098,16 +1095,25 @@ final class ApiServiceProviderTest extends TestCase
 
         $events->dispatch(new CommandStarting('config:cache', new ArrayInput([]), new NullOutput));
 
-        self::assertTrue($this->bootRegistersValidation(['artisan', 'app:deploy']));
+        $this->bootWithArgv(['artisan', 'app:deploy']);
+
         self::assertSame([], $this->getConfig()->get('api-toolkit.resources.resource_map'));
 
         $events->dispatch(new CommandFinished('config:cache', new ArrayInput([]), new NullOutput, 0));
 
-        self::assertFalse($this->bootRegistersValidation(['artisan', 'app:deploy']));
+        $this->getConfig()->set('api-toolkit.query_cost.max_depth', '-1');
+        $this->bootWithArgv(['artisan', 'app:deploy']);
+
         self::assertSame([
             User::class => DiscoveredUserResource::class,
             Post::class => DiscoveredPostResource::class,
         ], $this->getConfig()->get('api-toolkit.resources.resource_map'));
+
+        $events->dispatch(new CommandStarting('config:cache', new ArrayInput([]), new NullOutput));
+
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->bootWithArgv(['artisan', 'app:deploy']);
     }
 
     /**
@@ -1507,6 +1513,64 @@ final class ApiServiceProviderTest extends TestCase
 
         self::assertSame([$this->getProviderPath('/../resources/api-docs') => resource_path('api-docs')], $paths);
         self::assertSame(resource_path('api-docs'), (new DocsDirectory)->root());
+    }
+
+    /**
+     * Test that vendor:publish copies the docs into the configured docs path.
+     *
+     * @return void
+     */
+    public function testDocsPublishIntoTheConfiguredDocsPath(): void
+    {
+        $directory = sys_get_temp_dir() . '/api-toolkit-published-' . uniqid('', true);
+
+        $this->getConfig()->set('api-toolkit.openapi.docs_path', $directory);
+
+        try {
+            (new ApiServiceProvider($this->getApplication()))->boot();
+
+            self::assertSame(0, Artisan::call('vendor:publish', ['--tag' => 'api-toolkit-docs']));
+            self::assertSame(
+                array_map(basename(...), glob($this->getProviderPath('/../resources/api-docs/*.md')) ?: []),
+                array_map(basename(...), (new DocsDirectory)->markdownIn($directory)),
+            );
+            self::assertNotSame([], (new DocsDirectory)->markdownIn($directory));
+        } finally {
+            File::deleteDirectory($directory);
+        }
+    }
+
+    /**
+     * Test that the docs publish into a docs path a later provider sets.
+     *
+     * @return void
+     */
+    public function testDocsPublishIntoADocsPathSetByALaterProvider(): void
+    {
+        $register = $this->registeredBootedCallback();
+
+        $this->getConfig()->set('api-toolkit.openapi.docs_path', 'docs/api');
+        $register($this->getApplication());
+
+        self::assertSame(
+            [$this->getProviderPath('/../resources/api-docs') => 'docs/api'],
+            ServiceProvider::pathsToPublish(ApiServiceProvider::class, 'api-toolkit-docs'),
+        );
+    }
+
+    /**
+     * Test that a console boot with an invalid docs path fails, naming the key.
+     *
+     * @return void
+     */
+    public function testConsoleBootWithAnInvalidDocsPathFails(): void
+    {
+        $this->getConfig()->set('api-toolkit.openapi.docs_path', '');
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('The api-toolkit.openapi.docs_path setting must be a non-empty string');
+
+        (new ApiServiceProvider($this->getApplication()))->boot();
     }
 
     /**
@@ -2017,34 +2081,6 @@ final class ApiServiceProviderTest extends TestCase
         self::assertCount(count($before) + 1, $after);
 
         return end($after);
-    }
-
-    /**
-     * Boot a fresh provider with the given console arguments, reporting whether
-     * it deferred the configuration validation.
-     *
-     * @param  array<int, string>|null  $argv
-     * @return bool
-     */
-    private function bootRegistersValidation(?array $argv): bool
-    {
-        $app = $this->getApplication();
-
-        $this->setProperty($app, 'booted', false);
-
-        try {
-            /** @var list<callable> $before */
-            $before = $this->getProperty($app, 'bootedCallbacks');
-
-            $this->bootWithArgv($argv);
-
-            /** @var list<callable> $after */
-            $after = $this->getProperty($app, 'bootedCallbacks');
-        } finally {
-            $this->setProperty($app, 'booted', true);
-        }
-
-        return count($after) > count($before);
     }
 
     /**

@@ -185,8 +185,9 @@ return [
     | OpenAPI Exporter
     |---------------------------------------------------------------------------
     |
-    | Used by the `api-toolkit:export-openapi` and `api-toolkit:docs:generate`
-    | commands only; a request just validates these settings at boot.
+    | Used only by the `api-toolkit:export-openapi` and
+    | `api-toolkit:docs:generate` commands and the `api-toolkit-docs` publish
+    | tag; a request just validates these settings at boot.
     |
     | `output` is the path the document is written to when no `--output` option
     | is given.

@@ -10,6 +10,7 @@ use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Foundation\Events\PublishingStubs;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use SineMacula\ApiToolkit\Config\OpenApiSettings;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
 use SineMacula\ApiToolkit\Config\ToolkitConfig;
 use SineMacula\ApiToolkit\Config\ToolkitConfigValidator;
@@ -137,9 +138,12 @@ final class ApiServiceProvider extends ServiceProvider
             __DIR__ . '/../resources/lang' => $this->app->langPath('vendor/api-toolkit'),
         ], 'api-toolkit-lang');
 
-        $this->publishes([
-            __DIR__ . '/../resources/api-docs' => resource_path('api-docs'),
-        ], 'api-toolkit-docs');
+        // Deferred so a docs path written by a later provider is followed
+        $this->app->booted(function (): void {
+            $this->publishes([
+                __DIR__ . '/../resources/api-docs' => OpenApiSettings::docsPath(),
+            ], 'api-toolkit-docs');
+        });
 
         Event::listen(PublishingStubs::class, static function (PublishingStubs $event): void {
             $event->add(MakeResourceCommand::STUB, 'api-toolkit.resource.stub');
