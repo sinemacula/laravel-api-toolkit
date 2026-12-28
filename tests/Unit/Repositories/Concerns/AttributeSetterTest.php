@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Repositories\Concerns\AttributeSetter;
 use Tests\Concerns\CreatesDocumentTables;
@@ -26,6 +27,7 @@ use Tests\Fixtures\Models\Document;
 use Tests\Fixtures\Models\Note;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Post;
+use Tests\Fixtures\Models\ReplicatedDocument;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
 use Tests\TestCase;
@@ -949,6 +951,91 @@ final class AttributeSetterTest extends TestCase
 
         self::assertSame(0, DB::table('document_tag')->count());
         self::assertSame(1, $this->storedVersion($document));
+    }
+
+    /**
+     * Test that a relation change is refused and rolled back when the model
+     * cannot advance its version, with any column written beside it.
+     *
+     * @param  array<string, mixed>  $columns
+     * @return void
+     */
+    #[TestWith([[]])]
+    #[TestWith([['title' => 'Revised']])]
+    public function testRelationChangeAVersionCannotReflectIsRolledBack(array $columns): void
+    {
+        $document = ReplicatedDocument::query()->findOrFail(ReplicatedDocument::create(['title' => 'Draft'])->id);
+        $tag      = Tag::create(['name' => 'php']);
+
+        try {
+            $this->attributeSetter->persist($document, [...$columns, 'tags' => [$tag->id]]);
+
+            self::fail('A relation change the version cannot reflect must throw.');
+        } catch (\LogicException $exception) {
+            self::assertSame(ReplicatedDocument::class . ' cannot advance its version to record its relation change, so the change is rolled back.', $exception->getMessage());
+        }
+
+        self::assertSame(0, DB::table('document_tag')->count());
+        self::assertSame('Draft', DB::table('documents')->value('title'));
+    }
+
+    /**
+     * Test that a model that cannot advance its version is created with
+     * relations, and persists a sync that changes none.
+     *
+     * @return void
+     */
+    public function testModelThatCannotAdvanceItsVersionPersistsOtherSyncs(): void
+    {
+        $document = new ReplicatedDocument;
+        $tag      = Tag::create(['name' => 'php']);
+
+        self::assertTrue($this->attributeSetter->persist($document, ['title' => 'Draft', 'tags' => [$tag->id]]));
+        self::assertTrue($this->attributeSetter->persist($document, ['title' => 'Revised', 'tags' => [$tag->id]]));
+        self::assertSame(1, $document->tags()->count());
+        self::assertSame('Revised', DB::table('documents')->value('title'));
+    }
+
+    /**
+     * Test that a relation change is kept when the save itself moved the
+     * version.
+     *
+     * @return void
+     */
+    public function testRelationChangeIsKeptWhenTheSaveMovedTheVersion(): void
+    {
+        $document = ReplicatedDocument::query()->findOrFail(ReplicatedDocument::create(['title' => 'Draft'])->id);
+        $tag      = Tag::create(['name' => 'php']);
+
+        ReplicatedDocument::updating(static function (ReplicatedDocument $updating): void {
+            $updating->setAttribute('version', 2);
+        });
+
+        self::assertTrue($this->attributeSetter->persist($document, ['title' => 'Revised', 'tags' => [$tag->id]]));
+        self::assertSame(1, $document->tags()->count());
+    }
+
+    /**
+     * Test that recording a relation change adds one update to the sync, and
+     * refusing one adds no statement.
+     *
+     * @return void
+     */
+    public function testRecordingARelationChangeAddsOnlyItsUpdate(): void
+    {
+        $versioned  = Document::create(['title' => 'Draft']);
+        $replicated = ReplicatedDocument::query()->findOrFail(ReplicatedDocument::create(['title' => 'Draft'])->id);
+        $tag        = Tag::create(['name' => 'php']);
+
+        $verbs = static fn (array $statements): array => array_map(static fn (string $statement): string => strtok($statement, ' ') ?: '', $statements);
+
+        $advanced = $this->recordStatements(fn () => $this->attributeSetter->persist($versioned, ['tags' => [$tag->id]]));
+        $refused  = $this->recordStatements(function () use ($replicated, $tag): void {
+            $this->assertThrows(fn () => $this->attributeSetter->persist($replicated, ['tags' => [$tag->id]]), \LogicException::class);
+        });
+
+        self::assertSame(['select', 'insert', 'update'], $verbs($advanced));
+        self::assertSame(['select', 'insert'], $verbs($refused));
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
+use SineMacula\ApiToolkit\Contracts\HasVersionColumn;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Contracts\Versioned;
 use SineMacula\ApiToolkit\Support\PureEnumCast;
@@ -57,7 +58,8 @@ final readonly class AttributeSetter
      * Every key is classified before any is assigned, so a key naming a
      * relation that cannot be written leaves the model untouched. A cancelled
      * save syncs nothing and returns false. A versioned model whose relations
-     * alone changed is saved again to advance its version.
+     * alone changed is saved again to advance its version, and one that cannot
+     * advance it refuses the change.
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  array<string, mixed>  $attributes
@@ -92,8 +94,8 @@ final readonly class AttributeSetter
     }
 
     /**
-     * Save the model, then sync its relations, advancing the version of a
-     * versioned model whose relations alone changed.
+     * Save the model, then sync its relations, recording a relation change the
+     * version of an existing model does not yet reflect.
      *
      * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  array<string, mixed>  $attributes
@@ -105,6 +107,7 @@ final readonly class AttributeSetter
      */
     private function saveAndSync(Model $model, array $attributes, array $syncs): bool
     {
+        $existed = $model->exists;
         $version = $this->storedVersion($model);
 
         if (!$model->save()) {
@@ -117,8 +120,8 @@ final readonly class AttributeSetter
             $synced = $this->sync($model, $attribute, $attributes[$attribute], $relation) || $synced;
         }
 
-        if ($synced && $model instanceof Versioned && $this->storedVersion($model) === $version) {
-            $this->recordRelationChange($model);
+        if ($synced && $model instanceof HasVersionColumn && $this->storedVersion($model) === $version) {
+            $this->recordRelationChange($model, $existed);
         }
 
         return true;
@@ -133,7 +136,7 @@ final readonly class AttributeSetter
      */
     private function storedVersion(Model $model): ?string
     {
-        $version = $model instanceof Versioned ? $model->getRawOriginal($model->getVersionColumn()) : null;
+        $version = $model instanceof HasVersionColumn ? $model->getRawOriginal($model->getVersionColumn()) : null;
 
         return is_scalar($version) ? (string) $version : null;
     }
@@ -141,13 +144,27 @@ final readonly class AttributeSetter
     /**
      * Advance the version of a model whose relations alone changed.
      *
-     * @param  \Illuminate\Database\Eloquent\Model&\SineMacula\ApiToolkit\Contracts\Versioned  $model
+     * A model that cannot advance it is refused, since a client holding the
+     * unchanged version could then overwrite the change unseen. No client holds
+     * a version of a model just created.
+     *
+     * @param  \Illuminate\Database\Eloquent\Model&\SineMacula\ApiToolkit\Contracts\HasVersionColumn  $model
+     * @param  bool  $existed
      * @return void
      *
      * @throws \LogicException
      */
-    private function recordRelationChange(Model&Versioned $model): void
+    private function recordRelationChange(HasVersionColumn&Model $model, bool $existed): void
     {
+        if (!$model instanceof Versioned) {
+
+            if (!$existed) {
+                return;
+            }
+
+            throw new \LogicException(sprintf('%s cannot advance its version to record its relation change, so the change is rolled back.', $model::class));
+        }
+
         $model->markVersionChanged();
 
         if (!$model->save()) {

@@ -6,6 +6,7 @@ namespace Tests\Feature\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Http\Concurrency\IfMatch;
@@ -21,7 +22,9 @@ use Tests\Concerns\CreatesDocumentTables;
 use Tests\Concerns\RecordsStatements;
 use Tests\Concerns\RegistersApiExceptionHandler;
 use Tests\Fixtures\Models\Document;
+use Tests\Fixtures\Models\ReplicatedDocument;
 use Tests\Fixtures\Repositories\DocumentRepository;
+use Tests\Fixtures\Repositories\ReplicatedDocumentRepository;
 use Tests\Fixtures\Resources\DocumentResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Services\RetitleDocumentService;
@@ -159,6 +162,49 @@ final class OptimisticConcurrencyTest extends TestCase
         $this->deleteJson('/documents/' . $this->id, [], ['If-Match' => '*'])
             ->assertStatus(412)
             ->assertJsonPath('error.code', 10114);
+    }
+
+    /**
+     * Test that a model that only exposes its version is tagged on a narrowed
+     * read, in no more statements than one that advances it, and that its
+     * If-Match is enforced.
+     *
+     * @return void
+     */
+    public function testAVersionSomethingElseAdvancesIsEnforced(): void
+    {
+        Route::middleware(ParseApiQuery::class)->group(static function (): void {
+
+            Route::get('/replicas/{id}', static function (ReplicatedDocumentRepository $documents, int $id): DocumentResource {
+
+                $document = $documents->usingResource(DocumentResource::class)->withApiCriteria()->scopeById($id)->first();
+
+                assert($document instanceof ReplicatedDocument);
+
+                return new DocumentResource($document);
+            });
+
+            Route::patch('/replicas/{id}', static function (Request $request, ReplicatedDocumentRepository $documents, int $id): DocumentResource {
+
+                $ifMatch = IfMatch::fromContext(ServiceContext::fromRequest($request, new StubActor));
+
+                return new DocumentResource(DB::transaction(static fn (): ReplicatedDocument => $documents->findForUpdate($id, $ifMatch)));
+            });
+        });
+
+        $query      = '?' . http_build_query(['fields' => ['documents' => 'title']]);
+        $versioned  = $this->recordStatements(fn () => $this->getJson('/documents/' . $this->id . $query)->assertOk());
+        $replicated = $this->recordStatements(fn () => $this->getJson('/replicas/' . $this->id . $query)->assertOk());
+        $tag        = (string) $this->getJson('/replicas/' . $this->id . $query)->headers->get('ETag');
+
+        self::assertStringStartsWith('W/"', $tag);
+        self::assertSame($versioned, $replicated);
+
+        $this->patchJson('/replicas/' . $this->id, [], ['If-Match' => $tag])->assertOk();
+
+        DB::table('documents')->where('id', $this->id)->increment('version');
+
+        $this->patchJson('/replicas/' . $this->id, [], ['If-Match' => $tag])->assertStatus(412);
     }
 
     /**

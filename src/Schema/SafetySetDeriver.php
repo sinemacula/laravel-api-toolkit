@@ -7,8 +7,8 @@ namespace SineMacula\ApiToolkit\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Support\Str;
+use SineMacula\ApiToolkit\Contracts\HasVersionColumn;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
-use SineMacula\ApiToolkit\Contracts\Versioned;
 
 /**
  * Derives the columns a narrowed query must always retain.
@@ -51,7 +51,7 @@ final readonly class SafetySetDeriver
             $columns[] = $softDeleteColumn;
         }
 
-        if ($model instanceof Versioned) {
+        if ($model instanceof HasVersionColumn) {
             $columns[] = $model->getVersionColumn();
         }
 
