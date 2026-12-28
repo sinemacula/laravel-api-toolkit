@@ -5,7 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\Http\Concurrency;
 
 use Illuminate\Database\Eloquent\Model;
-use SineMacula\ApiToolkit\Contracts\Versioned;
+use SineMacula\ApiToolkit\Contracts\HasVersionColumn;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 
 /**
@@ -33,7 +33,7 @@ final readonly class EntityTag
      */
     public static function for(Model $model): ?string
     {
-        if (!$model instanceof Versioned || !array_key_exists($model->getVersionColumn(), $model->getAttributes())) {
+        if (!$model instanceof HasVersionColumn || !array_key_exists($model->getVersionColumn(), $model->getAttributes())) {
             return null;
         }
 

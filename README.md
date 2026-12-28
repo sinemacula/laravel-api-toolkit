@@ -1053,6 +1053,29 @@ nothing. `const VERSION = 'revision'` names another column. Saving a changed mod
 `Versioned` itself to version by another column, but `updated_at` holds whole seconds, so two writes in one second share
 a version.
 
+When something else advances the version, such as another package, a database trigger or replication, implement
+`HasVersionColumn` alone:
+
+```php
+use SineMacula\ApiToolkit\Contracts\HasVersionColumn;
+
+class Invoice extends Model implements HasVersionColumn
+{
+    public function getVersionColumn(): string
+    {
+        return 'lock_version';
+    }
+}
+```
+
+The model gets the same `ETag`, `If-Match` check and documentation, read from the loaded model. The toolkit never
+advances its version, so `persist()` throws a `LogicException` and rolls back when it changes a many-to-many relation of
+an existing model and the loaded version has not moved, since a stale `If-Match` would otherwise pass. Creating a model
+with relations, and a sync that changes nothing, are allowed. A version a trigger advances is not on the loaded model
+after a write, so refresh the model before returning it, or the response carries the old `ETag`. `persist()` refuses
+every relation change on such a model. Code that writes the relation itself must have the version's owner advance it in
+the same transaction, as a trigger on the model's table does not fire for its pivot rows.
+
 A single-item `ToolkitResource` of a versioned model answers with a weak `ETag`, kept on narrowed `?fields` reads;
 collections and nested resources carry none. A write reads its row with `findForUpdate()` inside the transaction that
 writes it, passing the request's `If-Match`:
@@ -1083,8 +1106,8 @@ changed `?include`.
 
 These writes do not advance the version: `Model::query()->update()`, `upsert()`, `increment()` and `decrement()`, a soft
 `delete()`, `DB::table()`, `Relation::touch()`, and `attach()`, `detach()` or child saves outside `persist()`. Follow
-them with `markVersionChanged()` and a save. On SQLite `lockForUpdate()` compiles to nothing, and the database write
-lock turns a race into a busy error.
+them with `markVersionChanged()` and a save on a `Versioned` model. On SQLite `lockForUpdate()` compiles to nothing, and
+the database write lock turns a race into a busy error.
 
 The export documents the `ETag` on the show, store and update responses of a versioned resource when the action keeps
 its resource response, a required `If-Match` on the `PUT`, `PATCH` and `DELETE` operations behind `RequireIfMatch`, and

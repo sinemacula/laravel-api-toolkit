@@ -65,6 +65,7 @@ use Tests\Fixtures\Models\Comment;
 use Tests\Fixtures\Models\Document;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Post;
+use Tests\Fixtures\Models\ReplicatedDocument;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\ArticleRequestInput;
 use Tests\Fixtures\OpenApi\OrganizationUserController;
@@ -85,6 +86,7 @@ use Tests\Fixtures\OpenApi\PathNoContentUserController;
 use Tests\Fixtures\OpenApi\PathOperationController;
 use Tests\Fixtures\OpenApi\PathPlainController;
 use Tests\Fixtures\OpenApi\PathReflectionGapController;
+use Tests\Fixtures\OpenApi\PathReplicatedDocumentController;
 use Tests\Fixtures\OpenApi\PathRequestBodyController;
 use Tests\Fixtures\OpenApi\PathResponseExampleController;
 use Tests\Fixtures\OpenApi\PathResponseHeaderController;
@@ -2842,6 +2844,28 @@ final class PathBuilderTest extends TestCase
         self::assertIsArray($collection);
         self::assertSame(['Total-Count'], array_keys($collection));
         self::assertArrayNotHasKey('headers', $this->responseOf($paths, '/users/{user}', 'get', 200));
+    }
+
+    /**
+     * Test that a model that only exposes its version documents its entity tag
+     * and the precondition on its writes.
+     *
+     * @return void
+     */
+    public function testModelThatOnlyExposesItsVersionDocumentsItsEntityTag(): void
+    {
+        $this->resourceMap = [ReplicatedDocument::class => DocumentResource::class];
+
+        $this->router()->get('documents/{document}', [PathReplicatedDocumentController::class, 'show']);
+        $this->router()->patch('documents/{document}', [PathReplicatedDocumentController::class, 'update'])->middleware(RequireIfMatch::class);
+
+        $paths = $this->build();
+        $path  = '/documents/{document}';
+        $etag  = ['ETag' => ['$ref' => '#/components/headers/ETag']];
+
+        self::assertSame($etag, $this->responseOf($paths, $path, 'get', 200)['headers'] ?? null);
+        self::assertSame($etag, $this->responseOf($paths, $path, 'patch', 200)['headers'] ?? null);
+        self::assertSame([$this->ifMatchParameter(true)], $this->headerParametersOf($paths, $path, 'patch'));
     }
 
     /**

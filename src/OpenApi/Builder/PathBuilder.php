@@ -5,7 +5,7 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Builder;
 
 use Illuminate\Validation\ValidationException;
-use SineMacula\ApiToolkit\Contracts\Versioned;
+use SineMacula\ApiToolkit\Contracts\HasVersionColumn;
 use SineMacula\ApiToolkit\Exceptions\BadRequestException;
 use SineMacula\ApiToolkit\Exceptions\PreconditionRequiredException;
 use SineMacula\ApiToolkit\Exceptions\UnsupportedMediaTypeException;
@@ -356,7 +356,7 @@ final readonly class PathBuilder
         $declared = $route->declared;
 
         if ($resource !== null && !$this->successResponse->replacesResource($route->controllerClass, $action, $resource['resource'], $action === 'index')) {
-            $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], Versioned::class, true));
+            $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], HasVersionColumn::class, true));
         } elseif ($declared !== null && $declared['collection'] && $listing) {
             [$responses, $resource, $action] = [$this->collectionResponse(self::SCHEMA_REF_PREFIX . $declared['schema']), $declared, 'index'];
         } elseif ($declared !== null && !$declared['collection']) {

@@ -11,6 +11,7 @@ use SineMacula\ApiToolkit\Contracts\Versioned;
 use SineMacula\ApiToolkit\Http\Concurrency\EntityTag;
 use SineMacula\ApiToolkit\Versioning\ApiVersion;
 use Tests\Fixtures\Models\Document;
+use Tests\Fixtures\Models\ReplicatedDocument;
 use Tests\Fixtures\Models\Tag;
 use Tests\TestCase;
 
@@ -35,6 +36,18 @@ final class EntityTagTest extends TestCase
         $tag = EntityTag::for($this->document(['id' => 4, 'version' => 6]));
 
         self::assertSame('W/"' . sha1(Document::class . '|4|6') . '"', $tag);
+    }
+
+    /**
+     * Test that a model that only exposes its version has a tag.
+     *
+     * @return void
+     */
+    public function testModelThatOnlyExposesItsVersionHasATag(): void
+    {
+        $model = (new ReplicatedDocument)->setRawAttributes(['id' => 4, 'version' => 6]);
+
+        self::assertSame('W/"' . sha1(ReplicatedDocument::class . '|4|6') . '"', EntityTag::for($model));
     }
 
     /**

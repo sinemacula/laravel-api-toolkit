@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Schema\SafetySetDeriver;
 use Tests\Fixtures\Models\Document;
+use Tests\Fixtures\Models\ReplicatedDocument;
 use Tests\Fixtures\Models\User;
 use Tests\TestCase;
 
@@ -110,6 +111,19 @@ final class SafetySetDeriverTest extends TestCase
         $this->introspector->method('getColumns')->willReturn(['id', 'title', 'version']);
 
         self::assertSame(['id', 'version'], $this->deriver->derive(new Document, [], [])->columns());
+    }
+
+    /**
+     * Test that a model that only exposes its version keeps the column too.
+     *
+     * @return void
+     */
+    public function testKeepsTheVersionColumnOfAModelThatOnlyExposesIt(): void
+    {
+        $this->introspector->method('getDeletedAtColumn')->willReturn(null);
+        $this->introspector->method('getColumns')->willReturn(['id', 'title', 'version']);
+
+        self::assertSame(['id', 'version'], $this->deriver->derive(new ReplicatedDocument, [], [])->columns());
     }
 
     /**
