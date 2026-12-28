@@ -7,7 +7,9 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\DocumentableRouteFilter;
 return [
 
     /*
-    | Environment variables
+    |---------------------------------------------------------------------------
+    | Environment Variables
+    |---------------------------------------------------------------------------
     |
     | Each setting read from the environment is named API_TOOLKIT_ followed by
     | its key, upper-cased with dots as underscores: deferred_writes.on_failure
@@ -18,10 +20,13 @@ return [
     | application boots to serve requests or queue jobs, and when config:cache
     | or optimize builds the config cache: an invalid value, or a key the
     | toolkit does not read, fails naming the key.
+    |
     */
 
     /*
+    |---------------------------------------------------------------------------
     | Cache
+    |---------------------------------------------------------------------------
     |
     | `prefix` namespaces the toolkit's cache keys.
     |
@@ -33,6 +38,7 @@ return [
     | `retry_after` is the seconds a failing cache store is bypassed for, during
     | which metadata is computed uncached and reported once. 0 retries, and
     | reports, on every call.
+    |
     */
 
     'cache' => [
@@ -42,7 +48,9 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Exceptions
+    |---------------------------------------------------------------------------
     |
     | `render_strategy` decides when exceptions render as JSON:
     |   'always_json'        - always.
@@ -71,6 +79,7 @@ return [
     | stands for, such as NotFoundHttpException for 404, unless a key names
     | HttpException or HttpExceptionInterface itself. The map drives the
     | OpenAPI error responses too. It does not affect reporting.
+    |
     */
 
     'exceptions' => [
@@ -86,7 +95,9 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Resources
+    |---------------------------------------------------------------------------
     |
     | `enable_dynamic_morph_mapping` registers each resource's RESOURCE_TYPE as
     | its model's morph alias. The application's own aliases always win, and an
@@ -103,6 +114,7 @@ return [
     | bind one outside the scanned paths.
     |
     | `fixed_fields` are always present in resource responses.
+    |
     */
 
     'resources' => [
@@ -150,13 +162,16 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Enums
+    |---------------------------------------------------------------------------
     |
     | `pure_case` is the letter case of a pure enum's values on the wire, in
     | responses, the exported document and input alike. The case name is put in
     | snake case first, so `lower` sends `case PasswordReset` as
     | `password_reset` and `upper` as `PASSWORD_RESET`. Input is matched
     | exactly, so any other spelling is refused. Backed enums send their value.
+    |
     */
 
     'enums' => [
@@ -166,7 +181,9 @@ return [
     ],
 
     /*
-    | OpenAPI exporter
+    |---------------------------------------------------------------------------
+    | OpenAPI Exporter
+    |---------------------------------------------------------------------------
     |
     | Used by the `api-toolkit:export-openapi` and `api-toolkit:docs:generate`
     | commands only; a request just validates these settings at boot.
@@ -183,6 +200,7 @@ return [
     | tags, tag groups and resource schemas and never join info.description.
     | Its `examples/` subdirectory, and `audiences/<name>/examples/`, hold the
     | JSON files #[ResponseExample] names.
+    |
     */
 
     'openapi' => [
@@ -343,10 +361,13 @@ return [
     ],
 
     /*
-    | Query parser
+    |---------------------------------------------------------------------------
+    | Query Parser
+    |---------------------------------------------------------------------------
     |
     | `alias` is the container binding the parser is resolved by, and
     | `register_middleware` registers the middleware that parses each request.
+    |
     */
 
     'parser' => [
@@ -366,7 +387,9 @@ return [
     ],
 
     /*
-    | API versioning
+    |---------------------------------------------------------------------------
+    | API Versioning
+    |---------------------------------------------------------------------------
     |
     | `enabled` negotiates a dated API version on every route in the `group`
     | middleware group, read from the `header` request header. A request without
@@ -378,6 +401,7 @@ return [
     | its lifecycle: `deprecated_at` and `sunset_at` dates, a migration `guide`
     | URL, and `retired`, which answers 410 to clients still sending it. An
     | entry dated after today is staged and cannot be selected yet.
+    |
     */
 
     'versioning' => [
@@ -395,10 +419,13 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Repositories
+    |---------------------------------------------------------------------------
     |
     | The per-query repository cache is configured in the
     | sinemacula/laravel-repositories package, under `repositories.cache`.
+    |
     */
 
     'repositories' => [
@@ -410,7 +437,9 @@ return [
     ],
 
     /*
-    | Query cost
+    |---------------------------------------------------------------------------
+    | Query Cost
+    |---------------------------------------------------------------------------
     |
     | Caps on the structural cost of a single request, which is rejected with a
     | 422 naming the parameter, the cap and the value supplied. Tune them to
@@ -431,6 +460,7 @@ return [
     |                     count: a total past the last page it allows stops
     |                     there, with `meta.total_capped` true and no
     |                     `Total-Count`. 0 counts every match.
+    |
     */
 
     'query_cost' => [
@@ -454,7 +484,9 @@ return [
     ],
 
     /*
-    | Free-text search
+    |---------------------------------------------------------------------------
+    | Free-Text Search
+    |---------------------------------------------------------------------------
     |
     | Bounds on the `search` parameter, which matches only the root resource's
     | searchable columns. A term outside them is rejected with a 422.
@@ -471,6 +503,7 @@ return [
     | its columns and cannot sit beside another strategy; on PostgreSQL prefix
     | and anywhere matches need a pg_trgm trigram index; an equality match needs
     | an ordinary index leading with the column.
+    |
     */
 
     'search' => [
@@ -495,7 +528,9 @@ return [
     ],
 
     /*
-    | Deferred writes
+    |---------------------------------------------------------------------------
+    | Deferred Writes
+    |---------------------------------------------------------------------------
     |
     | The write pool buffers inserts from repositories using the Deferrable
     | trait and flushes them as bulk INSERTs at the end of the request, command
@@ -522,6 +557,7 @@ return [
     | `invalidate_query_cache` clears the repository query cache for every
     | table a boundary flush wrote to. Repositories on a custom cache store or
     | key prefix must invalidate themselves.
+    |
     */
 
     'deferred_writes' => [
@@ -541,7 +577,9 @@ return [
     ],
 
     /*
-    | Cache lifecycle
+    |---------------------------------------------------------------------------
+    | Cache Lifecycle
+    |---------------------------------------------------------------------------
     |
     | Under Octane and on a non-sync queue worker, the toolkit's per-operation
     | state is reset after every Octane operation and queue job attempt, so
@@ -549,6 +587,7 @@ return [
     |
     | `migrations` invalidates the cached schema metadata whenever a migration
     | run applies or rolls back a migration or loads a stored schema dump.
+    |
     */
 
     'lifecycle' => [
@@ -558,12 +597,15 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Services
+    |---------------------------------------------------------------------------
     |
     | `correlation_header` is the request header ServiceContext::fromRequest()
     | reads the correlation id from. A value of 1 to 128 printable ASCII
     | characters with no whitespace is used as given; otherwise an id is
     | generated. Null or an empty string always generates one.
+    |
     */
 
     'services' => [
@@ -573,7 +615,9 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Notifications
+    |---------------------------------------------------------------------------
     |
     | `enable_logging` writes an audit log entry for notification events.
     |
@@ -581,6 +625,7 @@ return [
     |
     | `log_channel` is the log channel the audit log is written to; null uses
     | the application's default channel.
+    |
     */
 
     'notifications' => [
@@ -596,7 +641,9 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Middleware
+    |---------------------------------------------------------------------------
     |
     | `maintenance_mode_swap.enabled` replaces Laravel's
     | PreventRequestsDuringMaintenance in the global stack with the toolkit's,
@@ -612,6 +659,7 @@ return [
     | uses the 'redis' driver. `throttle.class` replaces it with your own class,
     | for example one using ThrottleRequestsTrait that overrides
     | resolveRequestSignature() to key guests by something other than their IP.
+    |
     */
 
     'middleware' => [
@@ -633,7 +681,9 @@ return [
     ],
 
     /*
+    |---------------------------------------------------------------------------
     | Idempotency
+    |---------------------------------------------------------------------------
     |
     | A route opts in with the 'idempotent' middleware, or 'idempotent:required'
     | to refuse a write that sends no Idempotency-Key header.
@@ -650,6 +700,7 @@ return [
     | Content-Type, which always is. Set-Cookie is refused.
     |
     | `encrypt` encrypts each stored response with the application's encrypter.
+    |
     */
 
     'idempotency' => [
@@ -667,9 +718,12 @@ return [
     ],
 
     /*
-    | Maintenance mode
+    |---------------------------------------------------------------------------
+    | Maintenance Mode
+    |---------------------------------------------------------------------------
     |
     | `except` lists the URIs that stay reachable during maintenance mode.
+    |
     */
 
     'maintenance_mode' => [
