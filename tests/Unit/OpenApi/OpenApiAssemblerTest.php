@@ -620,8 +620,8 @@ final class OpenApiAssemblerTest extends TestCase
         self::assertIsArray($create);
         self::assertIsArray($update);
         self::assertIsArray($examples);
-        self::assertSame([201, 400, 403, 409, 422, 500], array_keys($create));
-        self::assertSame([200, 400, 403, 404, 409, 412, 422, 500], array_keys($update));
+        self::assertSame([201, 400, 403, 409, 422, 500, 503], array_keys($create));
+        self::assertSame([200, 400, 403, 404, 409, 412, 422, 500, 503], array_keys($update));
 
         foreach (['Error10117', 'Error10118', 'Error10119', 'Error10120'] as $example) {
             self::assertArrayHasKey($example, $examples);

@@ -9,6 +9,7 @@ use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
 use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
+use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\StoredResponse;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
@@ -23,7 +24,12 @@ use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
 final readonly class IdempotencyBuilder
 {
     /** The refusals of a write accepting a key, whether or not it requires one */
-    private const array EXCEPTIONS = [InvalidIdempotencyKeyException::class, IdempotencyKeyInUseException::class, IdempotencyKeyReusedException::class];
+    private const array EXCEPTIONS = [
+        InvalidIdempotencyKeyException::class,
+        IdempotencyKeyInUseException::class,
+        IdempotencyKeyReusedException::class,
+        ServiceUnavailableException::class,
+    ];
 
     /** The example key, a UUID */
     private const string KEY_EXAMPLE = '123e4567-e89b-42d3-a456-426614174000';

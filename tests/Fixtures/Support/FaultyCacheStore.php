@@ -12,9 +12,8 @@ use Illuminate\Contracts\Cache\Store;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
- * A cache store with atomic locks that fails its reads, refuses its writes or
- * fails to release its locks, as a store under pressure or behind a dropped
- * connection would.
+ * A cache store with atomic locks that fails its reads or its locks, or refuses
+ * its writes, as a store under pressure or behind a dropped connection would.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.
@@ -23,6 +22,9 @@ final class FaultyCacheStore
 {
     /** @var string The message a failed read throws. */
     public const string READ_FAILURE = 'The cache could not be read.';
+
+    /** @var string The message a lock that cannot be made or taken throws. */
+    public const string LOCK_FAILURE = 'The lock could not be taken.';
 
     /** @var string The message a failed lock release throws. */
     public const string RELEASE_FAILURE = 'The lock could not be released.';
@@ -44,6 +46,41 @@ final class FaultyCacheStore
         $store->shouldReceive('getPrefix')->andReturn('');
         $store->shouldReceive('get')->andThrow(new \RuntimeException(self::READ_FAILURE));
         $store->shouldReceive('lock')->andReturnUsing($array->lock(...));
+
+        self::install($app, $name, $store);
+    }
+
+    /**
+     * Register, under the given name, a store whose locks cannot be made.
+     *
+     * @param  \Illuminate\Contracts\Foundation\Application  $app
+     * @param  string  $name
+     * @return void
+     */
+    public static function failingLocks(Application $app, string $name): void
+    {
+        $store = self::over(new ArrayStore);
+
+        $store->shouldReceive('lock')->andThrow(new \RuntimeException(self::LOCK_FAILURE));
+
+        self::install($app, $name, $store);
+    }
+
+    /**
+     * Register, under the given name, a store whose locks cannot be taken.
+     *
+     * @param  \Illuminate\Contracts\Foundation\Application  $app
+     * @param  string  $name
+     * @return void
+     */
+    public static function failingAcquisitions(Application $app, string $name): void
+    {
+        $store = self::over(new ArrayStore);
+        $lock  = \Mockery::mock(Lock::class);
+
+        $lock->shouldReceive('get')->andThrow(new \RuntimeException(self::LOCK_FAILURE));
+
+        $store->shouldReceive('lock')->andReturn($lock);
 
         self::install($app, $name, $store);
     }

@@ -1451,6 +1451,10 @@ the kept status, `Content-Type`, `replayed_headers` (`Location` and `ETag` by de
 `Idempotent-Replayed: true`, and the action does not run. The key with another request is a `422` (code `10120`), on any
 endpoint, and a retry while the first request still runs is a `409` (code `10119`).
 
+When the cache store throws before the action runs, the failure is reported and the request is a `503` (code `10112`)
+that ran nothing, so retry it with the same key. An earlier request with that key may have run. A cache client that
+answers `false` for a lost connection instead of throwing looks like a held key, a `409`.
+
 Only a success or a client error is kept. A `5xx`, a `401`, `403`, `419` or `429`, a failed validation and a held
 service lock keep nothing, so a retry with the same key runs again. A streamed or file response is never kept, nor is
 `Set-Cookie`. A kept `412` answers a retry with a revised `If-Match` with a `422`, so send a fresh key with it, and a
@@ -1913,13 +1917,13 @@ binds a parameter, a validation failure when the operation accepts a request bod
 refusal behind a rate limit, a missing `If-Match` on a `PUT`, `PATCH` or `DELETE` behind `RequireIfMatch`, a body that
 is not JSON on a `POST`, `PUT` or `PATCH` that documents a request body behind `RequireJsonBody`, an invalid, held or
 reused `Idempotency-Key` on a `POST`, `PUT`, `PATCH` or `DELETE` behind `idempotent` (and a missing one behind
-`idempotent:required`), and an unhandled exception always. Each is documented as the exception map renders it: by
-default a `400`, `401`, `403`, `404`, `409`, `415`, `422`, `428`, `429` and `500`. A list operation also documents the
-query cost refusal under `422` while any query cost cap is enabled. The unhandled exception is looked up as a
-`Throwable`, so a `Throwable` key changes it and a narrower catch-all such as `RuntimeException` does not. A denial with
-a status of its own is documented only where the route already lists the error that status stands for, as a path with
-parameters does for `denyAsNotFound()`. Middleware is read as the router resolves it, so a guard or limit applied
-through a group counts and one removed with `withoutMiddleware()` does not.
+`idempotent:required`) or its cache store being unavailable, and an unhandled exception always. Each is documented as
+the exception map renders it: by default a `400`, `401`, `403`, `404`, `409`, `415`, `422`, `428`, `429`, `500` and
+`503`. A list operation also documents the query cost refusal under `422` while any query cost cap is enabled. The
+unhandled exception is looked up as a `Throwable`, so a `Throwable` key changes it and a narrower catch-all such as
+`RuntimeException` does not. A denial with a status of its own is documented only where the route already lists the
+error that status stands for, as a path with parameters does for `denyAsNotFound()`. Middleware is read as the router
+resolves it, so a guard or limit applied through a group counts and one removed with `withoutMiddleware()` does not.
 
 Each `ApiException` subclass named in the `@throws` tags of the action, or of the `handle()` (else `__invoke()`) of any
 middleware the route runs, read as the router resolves it, is added under its status too; other throwables in those tags
