@@ -23,6 +23,7 @@ use Tests\Fixtures\Enums\Magnitude;
 use Tests\Fixtures\Enums\Platform;
 use Tests\Fixtures\Input\AttachmentPayload;
 use Tests\Fixtures\Input\ContactPayload;
+use Tests\Fixtures\Input\ListPayload;
 use Tests\Fixtures\Input\OptionalRulePayload;
 use Tests\Fixtures\Input\SampleInput;
 use Tests\Fixtures\Input\StorePayload;
@@ -2541,6 +2542,39 @@ final class PayloadTest extends TestCase
         $this->expectExceptionMessage(sprintf('%s::$contactPhone has no default, but "contact_phone" is required only from an API version', $definition::class));
 
         $definition::from(['contact_phone' => '555']);
+    }
+
+    /**
+     * Test that a precognitive request refuses an object sent for a list it
+     * names, and leaves out one it does not.
+     *
+     * @return void
+     */
+    public function testPrecognitionRefusesAnObjectSentForANamedList(): void
+    {
+        $request = self::jsonRequest('{"items":{},"groups":[{"tags":{}}]}');
+
+        $request->attributes->set('precognitive', true);
+        $request->headers->set('Precognition-Validate-Only', 'items');
+
+        try {
+            ListPayload::from($request);
+
+            self::fail('Expected a ValidationException for the object.');
+        } catch (ValidationException $exception) {
+            self::assertSame(['items'], array_keys($exception->errors()));
+        }
+    }
+
+    /**
+     * Build a request sending the given JSON body.
+     *
+     * @param  string  $body
+     * @return \Illuminate\Http\Request
+     */
+    private static function jsonRequest(string $body): Request
+    {
+        return Request::create('/', 'PUT', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
     }
 
     /**

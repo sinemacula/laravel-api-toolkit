@@ -2753,6 +2753,10 @@ A payload built from the request reads the JSON or form body and the uploaded fi
 required field sent only in the URL is reported missing. Build one from the query string with
 `from($request->query->all())`.
 
+A JSON object sent where a `list` rule applies fails that field, at any depth, even when it is empty or keyed `0`, `1`
+and so on. This needs the request: `from($request->json()->all())` cannot tell an object from a list, as both are
+already arrays, so pass the request itself.
+
 Form, multipart and query string values arrive as strings, so an `int`, `float` or `bool` property is cast from any
 value the `integer`, `numeric`, `boolean`, `accepted` or `declined` rule accepts. A property its rules let be absent
 needs a default; without one, `from()` throws a `LogicException` naming it.

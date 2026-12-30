@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator as ValidatorInstance;
+use SineMacula\ApiToolkit\Http\Validation\RefuseObjectsAsLists;
 use SineMacula\ApiToolkit\Services\Contracts\DefinesInputSchema;
 use SineMacula\ApiToolkit\Services\Contracts\ServiceInput;
 use SineMacula\ApiToolkit\Services\Input\Rules\Enum;
@@ -52,7 +53,8 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
      * only from an API version needs a property default, whatever the version.
      *
      * A request is read from its JSON or form body and its uploaded files,
-     * never its query string.
+     * never its query string. An array source cannot tell a JSON object from a
+     * list, so only a request fails an object sent for a list.
      *
      * @param  array<string, mixed>|\Illuminate\Http\Request  $source
      * @return static
@@ -90,6 +92,8 @@ abstract class Payload implements DefinesInputSchema, ServiceInput
         $validator->addRules($enumRules);
 
         if ($source instanceof Request) {
+            // Precognition ends a request with no failures, so it goes last
+            $validator->after(new RefuseObjectsAsLists($source));
             self::applyPrecognition($validator, $source);
         }
 
