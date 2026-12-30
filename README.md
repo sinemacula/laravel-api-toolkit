@@ -1412,7 +1412,7 @@ The service provider registers the following middleware. Each can be disabled in
 `json_pretty_print` takes `'scope' => 'global'` (default, pushed to the global stack) or `'scope' => 'api'` (appended
 to the `api` middleware group only). The maintenance middleware replaces Laravel's in its existing position in the
 global stack, after `HandleCors`, so maintenance responses still carry CORS headers (nothing is added if Laravel's has
-been removed). `throttle` is registered as the router's `throttle` alias.
+been removed). `throttle` replaces Laravel's `throttle` alias.
 
 **Rate-limit keys** - `throttle:{max},{minutes}` keys each request by method, host, route and caller. The route is the
 matched URI pattern, so `/users/1` and `/users/2` draw on one `/users/{id}` budget and walking ids does not escape the

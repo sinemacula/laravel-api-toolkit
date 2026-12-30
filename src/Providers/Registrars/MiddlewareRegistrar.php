@@ -66,8 +66,7 @@ final readonly class MiddlewareRegistrar
         $this->registerVersioningMiddleware($kernel);
         $this->registerMaintenanceModeMiddleware($kernel);
         $this->registerJsonPrettyPrintMiddleware($kernel);
-        $this->registerIdempotencyMiddleware($router, $kernel);
-        $this->registerThrottleMiddleware($router);
+        $this->registerRouteMiddleware($router, $kernel);
     }
 
     /**
@@ -138,25 +137,33 @@ final readonly class MiddlewareRegistrar
     }
 
     /**
-     * Register the idempotency middleware alias, unless the application claims
-     * it, and run the toolkit's route middleware after Laravel's.
+     * Register the throttle and idempotency aliases, the latter unless the
+     * application claims it, and run the toolkit's route middleware after
+     * Laravel's.
      *
      * Running after authentication, throttling, bindings and authorization, a
      * replay never answers a request one of them refuses, and the caller the
-     * key is scoped to is known. Syncing the priority to the router resets its
-     * groups and aliases to the kernel's, so the router's own are restored.
+     * key is scoped to is known. Each kernel change resets the router's groups
+     * and aliases to the kernel's, so the router's own are restored.
      *
      * @param  \Illuminate\Routing\Router  $router
      * @param  \Illuminate\Foundation\Http\Kernel  $kernel
      * @return void
      */
-    private function registerIdempotencyMiddleware(Router $router, HttpKernel $kernel): void
+    private function registerRouteMiddleware(Router $router, HttpKernel $kernel): void
     {
         $groups  = $router->getMiddlewareGroups();
-        $aliases = $router->getMiddleware();
+        $aliases = $router->getMiddleware() + ['idempotent' => HandleIdempotencyKey::class];
 
         foreach (self::PRIORITY as $middleware) {
             $kernel->appendToMiddlewarePriority($middleware);
+        }
+
+        if (HttpSettings::shouldRegisterThrottle()) {
+            $aliases['throttle'] = $this->getThrottleMiddleware();
+
+            // Any later kernel change copies its aliases over the router's
+            $kernel->setMiddlewareAliases([...$kernel->getMiddlewareAliases(), 'throttle' => $aliases['throttle']]);
         }
 
         foreach ($groups as $name => $middleware) {
@@ -166,29 +173,6 @@ final readonly class MiddlewareRegistrar
         foreach ($aliases as $alias => $middleware) {
             $router->aliasMiddleware($alias, $middleware);
         }
-
-        if (array_key_exists('idempotent', $aliases)) {
-            return;
-        }
-
-        $router->aliasMiddleware('idempotent', HandleIdempotencyKey::class);
-    }
-
-    /**
-     * Register the throttle middleware alias.
-     *
-     * Uses the Redis variant when the default cache store's driver is redis.
-     *
-     * @param  \Illuminate\Routing\Router  $router
-     * @return void
-     */
-    private function registerThrottleMiddleware(Router $router): void
-    {
-        if (!HttpSettings::shouldRegisterThrottle()) {
-            return;
-        }
-
-        $router->aliasMiddleware('throttle', $this->getThrottleMiddleware());
     }
 
     /**
