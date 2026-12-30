@@ -120,6 +120,78 @@ final class MiddlewareRegistrarTest extends TestCase
     }
 
     /**
+     * Provide default cache drivers and configured throttle classes, with the
+     * throttle middleware each selects.
+     *
+     * @return iterable<string, array{string, class-string|null, class-string}>
+     */
+    public static function throttleSelectionProvider(): iterable
+    {
+        yield 'redis store' => ['redis', null, ThrottleRequestsWithRedis::class];
+        yield 'another store' => ['array', null, ThrottleRequests::class];
+        yield 'custom class' => ['array', FrameworkThrottle::class, FrameworkThrottle::class];
+    }
+
+    /**
+     * Test that a throttled route still resolves to the toolkit's throttle, and
+     * the other aliases are kept, once another package changes the kernel's
+     * middleware priority.
+     *
+     * @param  string  $driver
+     * @param  class-string|null  $class
+     * @param  class-string  $expected
+     * @return void
+     */
+    #[DataProvider('throttleSelectionProvider')]
+    public function testThrottleSurvivesALaterKernelPriorityChange(string $driver, ?string $class, string $expected): void
+    {
+        $app = $this->getApplication();
+
+        Config::set('cache.stores.throttled', ['driver' => $driver]);
+        Config::set('cache.default', 'throttled');
+        Config::set('api-toolkit.middleware.throttle.class', $class);
+
+        /** @var \Orchestra\Testbench\Http\Kernel $kernel */
+        $kernel = $app->make(HttpKernel::class);
+
+        $kernel->setMiddlewareAliases([...$kernel->getMiddlewareAliases(), 'throttle' => ValidatePostSize::class, 'reports' => ParseApiQuery::class]);
+
+        (new MiddlewareRegistrar($app))->register();
+
+        $kernel->prependToMiddlewarePriority(TrustProxies::class);
+
+        $router = $app->make(Router::class);
+        $route  = $router->get('documents', static fn (): null => null)->middleware(['throttle:60,1', 'reports', 'idempotent']);
+
+        self::assertSame([
+            $expected . ':60,1',
+            ParseApiQuery::class,
+            HandleIdempotencyKey::class,
+        ], $router->gatherRouteMiddleware($route));
+    }
+
+    /**
+     * Test that a disabled throttle leaves the kernel's alias alone.
+     *
+     * @return void
+     */
+    public function testDisabledThrottleLeavesTheKernelAlias(): void
+    {
+        $app = $this->getApplication();
+
+        Config::set('api-toolkit.middleware.throttle.enabled', false);
+
+        /** @var \Orchestra\Testbench\Http\Kernel $kernel */
+        $kernel = $app->make(HttpKernel::class);
+
+        $kernel->setMiddlewareAliases(['throttle' => FrameworkThrottle::class]);
+
+        (new MiddlewareRegistrar($app))->register();
+
+        self::assertSame(['throttle' => FrameworkThrottle::class], $kernel->getMiddlewareAliases());
+    }
+
+    /**
      * Test that the idempotency middleware is aliased as idempotent.
      *
      * @return void
