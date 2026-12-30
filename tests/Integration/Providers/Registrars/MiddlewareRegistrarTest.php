@@ -224,24 +224,55 @@ final class MiddlewareRegistrarTest extends TestCase
     }
 
     /**
-     * Test that the router's own groups and aliases survive the priority
-     * update, which syncs the kernel's over them.
+     * Provide settings that each change the kernel, with the api group the
+     * router is left with.
      *
+     * @return iterable<string, array{array<string, mixed>, list<class-string>}>
+     */
+    public static function kernelChangeProvider(): iterable
+    {
+        yield 'throttle and priority' => [[], [ParseApiQuery::class]];
+        yield 'maintenance swap' => [['middleware.maintenance_mode_swap.enabled' => true], [ParseApiQuery::class]];
+        yield 'versioning' => [['versioning.enabled' => true], [ParseApiQuery::class]];
+        yield 'pretty print globally' => [['middleware.json_pretty_print.enabled' => true], [ParseApiQuery::class]];
+        yield 'pretty print on the api group' => [
+            ['middleware.json_pretty_print.enabled' => true, 'middleware.json_pretty_print.scope' => 'api'],
+            [ParseApiQuery::class, JsonPrettyPrint::class],
+        ];
+    }
+
+    /**
+     * Test that the router's own groups and aliases survive the kernel changes,
+     * which sync the kernel's over them.
+     *
+     * @param  array<string, mixed>  $settings
+     * @param  list<class-string>  $expected
      * @return void
      */
-    public function testRouterGroupsAndAliasesSurviveThePriorityUpdate(): void
+    #[DataProvider('kernelChangeProvider')]
+    public function testRouterGroupsAndAliasesSurviveTheKernelChanges(array $settings, array $expected): void
     {
         $app    = $this->getApplication();
         $router = $app->make(Router::class);
 
         Config::set('api-toolkit.middleware.maintenance_mode_swap.enabled', false);
+        Config::set('api-toolkit.middleware.json_pretty_print.enabled', false);
+
+        foreach ($settings as $key => $value) {
+            Config::set('api-toolkit.' . $key, $value);
+        }
+
+        /** @var \Orchestra\Testbench\Http\Kernel $kernel */
+        $kernel = $app->make(HttpKernel::class);
+
+        $kernel->setMiddlewareGroups(['api' => []]);
 
         $router->pushMiddlewareToGroup('api', ParseApiQuery::class);
         $router->aliasMiddleware('auth', ParseApiQuery::class);
 
         (new MiddlewareRegistrar($app))->register();
 
-        self::assertContains(ParseApiQuery::class, $router->getMiddlewareGroups()['api']);
+        self::assertSame($expected, $router->getMiddlewareGroups()['api']);
         self::assertSame(ParseApiQuery::class, $router->getMiddleware()['auth']);
     }
 
