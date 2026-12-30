@@ -23,6 +23,7 @@ use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
+use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\Http\Idempotency\Contracts\ResolvesIdempotencyContext;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyKey;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyScope;
@@ -96,6 +97,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('otherMethodProvider')]
     public function testOtherMethodsPassUntouched(string $method): void
@@ -115,6 +117,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testEveryWriteMethodAcceptsAKey(): void
     {
@@ -136,6 +139,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testWriteWithoutAKeyRunsUnlessRequired(): void
     {
@@ -158,6 +162,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testInvalidKeyIsRefused(): void
     {
@@ -180,6 +185,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testRetryReplaysTheFirstResponseWithoutRunning(): void
     {
@@ -205,6 +211,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testContentTypeIsAlwaysReplayed(): void
     {
@@ -244,6 +251,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('otherRequestProvider')]
     public function testKeyReusedForAnotherRequestIsRefused(\Closure $other): void
@@ -267,6 +275,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testKeyHeldByARunningRequestIsRefusedAsInUse(): void
     {
@@ -291,6 +300,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testResponseKeptWhileTheLockIsHeldIsAnswered(): void
     {
@@ -313,6 +323,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testExpiredLockIsTakenOver(): void
     {
@@ -334,6 +345,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testSameKeyFromAnotherCallerRunsAgain(): void
     {
@@ -355,6 +367,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testSameKeyActingAsAnotherPrincipalRunsAgain(): void
     {
@@ -384,6 +397,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testContextResolverFailureHoldsNothing(): void
     {
@@ -401,9 +415,11 @@ final class HandleIdempotencyKeyTest extends TestCase
 
         self::assertSame(0, $this->runs);
         self::assertNull((new IdempotencyStore)->find($this->scopeOf(self::request())));
-        self::assertTrue($this->lock(self::request())->get());
+        $lock = $this->acquire(self::request());
 
-        $this->lock(self::request())->forceRelease();
+        self::assertNotNull($lock);
+
+        $lock->release();
 
         $this->handle(self::request());
 
@@ -421,6 +437,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testPassingRequestsNeverResolveTheContext(): void
     {
@@ -451,6 +468,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testResponseNotKeptLeavesTheKeyFree(): void
     {
@@ -466,7 +484,7 @@ final class HandleIdempotencyKeyTest extends TestCase
         $this->handle(self::request(), $failure);
 
         self::assertSame(2, $this->runs);
-        self::assertTrue($this->lock(self::request())->get());
+        self::assertNotNull($this->acquire(self::request()));
         Exceptions::assertNothingReported();
     }
 
@@ -479,6 +497,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testClientErrorFromTheActionIsReplayed(): void
     {
@@ -501,6 +520,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testActionThatThrowsLeavesTheKeyFree(): void
     {
@@ -518,8 +538,50 @@ final class HandleIdempotencyKeyTest extends TestCase
     }
 
     /**
-     * Test that a store that fails to read leaves the key free once the failure
-     * is thrown.
+     * Provide stores that fail before the action, with the failure thrown.
+     *
+     * @return iterable<string, array{\Closure(\Illuminate\Contracts\Foundation\Application, string): void, string}>
+     */
+    public static function unavailableStoreProvider(): iterable
+    {
+        yield 'making the lock' => [FaultyCacheStore::failingLocks(...), FaultyCacheStore::LOCK_FAILURE];
+        yield 'taking the lock' => [FaultyCacheStore::failingAcquisitions(...), FaultyCacheStore::LOCK_FAILURE];
+        yield 'reading the kept response' => [FaultyCacheStore::failingReads(...), FaultyCacheStore::READ_FAILURE];
+    }
+
+    /**
+     * Test that a store failing before the action refuses the request as
+     * unavailable without running it, and reports the failure.
+     *
+     * @param  \Closure(\Illuminate\Contracts\Foundation\Application, string): void  $install
+     * @param  string  $failure
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
+     * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     */
+    #[DataProvider('unavailableStoreProvider')]
+    public function testUnavailableStoreRefusesTheRequestWithoutRunning(\Closure $install, string $failure): void
+    {
+        $this->useFaultyStore($install);
+
+        try {
+            $this->handle(self::request());
+
+            self::fail('The store failure was swallowed.');
+        } catch (ServiceUnavailableException $exception) {
+            self::assertSame($failure, $exception->getPrevious()?->getMessage());
+        }
+
+        self::assertSame(0, $this->runs);
+
+        Exceptions::assertReported(static fn (\RuntimeException $exception): bool => $exception->getMessage() === $failure);
+    }
+
+    /**
+     * Test that a store failing to read leaves the key free.
      *
      * @return void
      *
@@ -527,6 +589,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testStoreReadFailureLeavesTheKeyFree(): void
     {
@@ -536,12 +599,9 @@ final class HandleIdempotencyKeyTest extends TestCase
             $this->handle(self::request());
 
             self::fail('The read failure was swallowed.');
-        } catch (\RuntimeException $exception) {
-            self::assertSame(FaultyCacheStore::READ_FAILURE, $exception->getMessage());
+        } catch (ServiceUnavailableException) {
+            $this->holdLock(self::request());
         }
-
-        self::assertSame(0, $this->runs);
-        $this->holdLock(self::request());
     }
 
     /**
@@ -554,6 +614,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testMisconfiguredReplayedHeadersFailBeforeTheActionRuns(): void
     {
@@ -573,6 +634,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testReplayStopsOnceTheLifetimeEnds(): void
     {
@@ -592,6 +654,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testFirstResponseToCompleteIsKept(): void
     {
@@ -620,6 +683,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testResponseTheStoreFailsToKeepIsReportedAndReturned(): void
     {
@@ -642,6 +706,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testUndecryptableResponseRefusesTheRetryWithoutRunning(): void
     {
@@ -669,6 +734,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testUndecryptableResponseRefusesARetryWhileTheLockIsHeld(): void
     {
@@ -683,7 +749,7 @@ final class HandleIdempotencyKeyTest extends TestCase
             self::assertSame(1, $this->runs);
         }
 
-        self::assertFalse($this->lock(self::request())->get());
+        self::assertNull($this->acquire(self::request()));
     }
 
     /**
@@ -696,6 +762,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testEncryptionFailureIsReportedAndNothingIsKept(): void
     {
@@ -726,6 +793,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testEncryptedResponseToAnotherRequestIsRefused(): void
     {
@@ -749,6 +817,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testLockReleaseFailureIsReported(): void
     {
@@ -769,6 +838,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testPrecognitiveRequestNeitherReadsNorKeeps(): void
     {
@@ -792,6 +862,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testKeyRequiredByAnyOccurrenceIsRequired(): void
     {
@@ -813,6 +884,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testRouteOccurrencesDecideWhetherAKeyIsRequired(): void
     {
@@ -833,6 +905,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testUnknownParameterFailsNamingTheRoute(): void
     {
@@ -855,6 +928,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testUnknownParameterOnAnUnroutedRequestFailsNamingItsPath(): void
     {
@@ -874,6 +948,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testLaterOccurrencePassesThrough(): void
     {
@@ -899,6 +974,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     private function handle(Request $request, ?\Closure $action = null, string ...$parameters): SymfonyResponse
     {
@@ -929,6 +1005,7 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     private function keepEncryptedThenRotate(): void
     {
@@ -948,23 +1025,25 @@ final class HandleIdempotencyKeyTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     private function holdLock(Request $request): void
     {
-        self::assertTrue($this->lock($request)->get());
+        self::assertNotNull($this->acquire($request));
     }
 
     /**
-     * Make the lock on the request's key.
+     * Take the lock on the request's key, or return null when it is held.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Contracts\Cache\Lock
+     * @return \Illuminate\Contracts\Cache\Lock|null
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
-    private function lock(Request $request): Lock
+    private function acquire(Request $request): ?Lock
     {
-        return (new IdempotencyStore)->lock($this->scopeOf($request));
+        return (new IdempotencyStore)->acquire($this->scopeOf($request));
     }
 
     /**

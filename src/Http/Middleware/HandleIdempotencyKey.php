@@ -76,6 +76,7 @@ final readonly class HandleIdempotencyKey
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function handle(Request $request, \Closure $next, string ...$parameters): Response
     {
@@ -87,9 +88,9 @@ final readonly class HandleIdempotencyKey
 
         $scope       = $this->scope->of($request, $key);
         $fingerprint = RequestFingerprint::of($request);
-        $lock        = $this->store->lock($scope);
+        $lock        = $this->store->acquire($scope);
 
-        if (!$lock->get()) {
+        if ($lock === null) {
             return $this->replay($this->store->find($scope) ?? throw new IdempotencyKeyInUseException, $fingerprint);
         }
 

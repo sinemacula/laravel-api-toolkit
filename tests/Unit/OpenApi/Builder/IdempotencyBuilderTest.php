@@ -11,6 +11,7 @@ use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyInUseException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyRequiredException;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyKeyReusedException;
 use SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException;
+use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\OpenApi\Builder\IdempotencyBuilder;
 use SineMacula\ApiToolkit\OpenApi\Resolution\RouteMiddlewareResolver;
 use Tests\TestCase;
@@ -27,7 +28,12 @@ use Tests\TestCase;
 final class IdempotencyBuilderTest extends TestCase
 {
     /** The refusals of a write accepting a key */
-    private const array EXCEPTIONS = [InvalidIdempotencyKeyException::class, IdempotencyKeyInUseException::class, IdempotencyKeyReusedException::class];
+    private const array EXCEPTIONS = [
+        InvalidIdempotencyKeyException::class,
+        IdempotencyKeyInUseException::class,
+        IdempotencyKeyReusedException::class,
+        ServiceUnavailableException::class,
+    ];
 
     /**
      * Test that only a write on a route behind the middleware accepts a key.

@@ -27,6 +27,7 @@ use Tests\Fixtures\Middleware\BindCurrentTenant;
 use Tests\Fixtures\Models\User;
 use Tests\Fixtures\Support\ClosureIdempotencyContext;
 use Tests\Fixtures\Support\CurrentTenant;
+use Tests\Fixtures\Support\FaultyCacheStore;
 use Tests\TestCase;
 
 /**
@@ -96,6 +97,27 @@ final class IdempotencyKeyRequestTest extends TestCase
         $this->send('/plain', 'key-1')->assertCreated()->assertHeaderMissing('Idempotent-Replayed');
         $this->send('/plain', 'key-1')->assertCreated()->assertJsonPath('run', 2);
         $this->send('/plain')->assertCreated()->assertJsonPath('run', 3);
+    }
+
+    /**
+     * Test that an unavailable store refuses a write sending a key as a 503
+     * without running it, and lets one without a key run.
+     *
+     * @return void
+     */
+    public function testUnavailableStoreRefusesAWriteSendingAKey(): void
+    {
+        assert($this->app !== null);
+
+        FaultyCacheStore::failingAcquisitions($this->app, 'faulty');
+
+        Config::set('api-toolkit.idempotency.store', 'faulty');
+
+        $this->send('/documents', 'key-1')->assertStatus(503)->assertJsonPath('error.code', 10112);
+
+        self::assertSame(0, $this->runs);
+
+        $this->send('/documents')->assertCreated();
     }
 
     /**
@@ -223,6 +245,7 @@ final class IdempotencyKeyRequestTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testKeyInUseIsRefused(): void
     {
@@ -230,7 +253,7 @@ final class IdempotencyKeyRequestTest extends TestCase
         $key     = IdempotencyKey::fromRequest($request);
 
         self::assertNotNull($key);
-        self::assertTrue((new IdempotencyStore)->lock($this->scopeOf($request, $key))->get());
+        self::assertNotNull((new IdempotencyStore)->acquire($this->scopeOf($request, $key)));
 
         $this->send('/documents', 'key-1')
             ->assertStatus(409)
@@ -339,6 +362,7 @@ final class IdempotencyKeyRequestTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidIdempotencyKeyException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testLockHeldInOneTenantDoesNotRefuseAnother(): void
     {
@@ -352,9 +376,9 @@ final class IdempotencyKeyRequestTest extends TestCase
         $request->setUserResolver(static fn (): User => (new User)->forceFill(['id' => 1]));
         app()->instance(CurrentTenant::class, new CurrentTenant(1));
 
-        $lock = (new IdempotencyStore)->lock($this->scopeOf($request, $key));
+        $lock = (new IdempotencyStore)->acquire($this->scopeOf($request, $key));
 
-        self::assertTrue($lock->get());
+        self::assertNotNull($lock);
 
         $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '1'])->assertStatus(409)->assertJsonPath('error.code', 10119);
         $this->send('/workspaces', 'key-1', headers: ['X-User' => '1', 'X-Tenant' => '2'])->assertCreated()->assertJsonPath('tenant', 2);

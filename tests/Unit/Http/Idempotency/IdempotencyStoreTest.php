@@ -10,10 +10,12 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
+use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 use SineMacula\ApiToolkit\Http\Idempotency\IdempotencyStore;
 use SineMacula\ApiToolkit\Http\Idempotency\StoredResponse;
 use Tests\Concerns\UsesEncryptionKeys;
@@ -62,6 +64,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testKeyWithoutAResponseFindsNothing(): void
     {
@@ -86,6 +89,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('encryptionProvider')]
     public function testPublishedResponseIsKeptForItsLifetime(bool $encrypt): void
@@ -131,6 +135,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testEncryptedResponseIsKeptUnreadable(): void
     {
@@ -171,6 +176,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('settingChangeProvider')]
     public function testEntryIsReadInTheFormItWasKept(bool $kept, bool $read): void
@@ -194,6 +200,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testEntryEncryptedWithAPreviousKeyIsRead(): void
     {
@@ -230,6 +237,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('unusableKeyProvider')]
     public function testEntryNoKeyDecryptsThrows(string $key, string $failure): void
@@ -260,6 +268,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testBinaryBodyIsKeptEncryptedIntact(): void
     {
@@ -304,6 +313,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('malformedEntryProvider')]
     public function testMalformedEntryThrows(\Closure $entry): void
@@ -322,6 +332,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testDecryptedEntryRestoresNoObject(): void
     {
@@ -339,6 +350,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     #[DataProvider('encryptionProvider')]
     public function testFirstPublishedResponseIsKept(bool $encrypt): void
@@ -375,26 +387,75 @@ final class IdempotencyStoreTest extends TestCase
     }
 
     /**
+     * Test that a lock the store fails to take is reported and refused as
+     * unavailable.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     */
+    public function testLockTheStoreFailsToTakeIsUnavailable(): void
+    {
+        assert($this->app !== null);
+
+        FaultyCacheStore::failingAcquisitions($this->app, 'faulty');
+
+        Config::set('api-toolkit.idempotency.store', 'faulty');
+        Exceptions::fake();
+
+        try {
+            (new IdempotencyStore)->acquire('scope');
+
+            self::fail('The lock failure was swallowed.');
+        } catch (ServiceUnavailableException $exception) {
+            self::assertSame(FaultyCacheStore::LOCK_FAILURE, $exception->getPrevious()?->getMessage());
+        }
+
+        Exceptions::assertReported(static fn (\RuntimeException $exception): bool => $exception->getMessage() === FaultyCacheStore::LOCK_FAILURE);
+    }
+
+    /**
+     * Test that a lock connection that is not configured is not reported as
+     * unavailable.
+     *
+     * @return void
+     *
+     * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
+     */
+    public function testUnconfiguredLockConnectionIsNotUnavailable(): void
+    {
+        Config::set('cache.stores.broken', ['driver' => 'redis', 'connection' => 'default', 'lock_connection' => 'missing']);
+        Config::set('api-toolkit.idempotency.store', 'broken');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Redis connection [missing] not configured.');
+
+        (new IdempotencyStore)->acquire('scope');
+    }
+
+    /**
      * Test that the lock on a key is held under the prefixed key for the lock
      * timeout.
      *
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testLockIsHeldForTheLockTimeout(): void
     {
-        self::assertTrue((new IdempotencyStore)->lock('scope')->get());
+        self::assertNotNull((new IdempotencyStore)->acquire('scope'));
         self::assertFalse(Cache::lock('test-prefix:idempotency-lock:scope')->get());
-        self::assertTrue((new IdempotencyStore)->lock('other')->get());
+        self::assertNotNull((new IdempotencyStore)->acquire('other'));
 
         $this->travel(4)->seconds();
 
-        self::assertFalse((new IdempotencyStore)->lock('scope')->get());
+        self::assertNull((new IdempotencyStore)->acquire('scope'));
 
         $this->travel(2)->seconds();
 
-        self::assertTrue((new IdempotencyStore)->lock('scope')->get());
+        self::assertNotNull((new IdempotencyStore)->acquire('scope'));
     }
 
     /**
@@ -420,6 +481,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testStoreWithoutLocksIsRefused(): void
     {
@@ -437,6 +499,7 @@ final class IdempotencyStoreTest extends TestCase
      * @return void
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function testStoreKeepingNothingIsRefused(): void
     {
@@ -445,7 +508,7 @@ final class IdempotencyStoreTest extends TestCase
 
         $this->expectRefusal('none');
 
-        (new IdempotencyStore)->lock('scope');
+        (new IdempotencyStore)->acquire('scope');
     }
 
     /**

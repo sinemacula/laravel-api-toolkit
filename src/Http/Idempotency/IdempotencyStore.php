@@ -14,8 +14,10 @@ use Illuminate\Support\Facades\Cache;
 use SineMacula\ApiToolkit\Config\HttpSettings;
 use SineMacula\ApiToolkit\Config\ToolkitConfig;
 use SineMacula\ApiToolkit\Enums\CacheKeys;
+use SineMacula\ApiToolkit\Exceptions\FailureReporter;
 use SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
+use SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException;
 
 /**
  * Keeps the responses to idempotent requests, and the locks held on their keys
@@ -44,11 +46,15 @@ final readonly class IdempotencyStore
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
      * @throws \SineMacula\ApiToolkit\Exceptions\IdempotencyStoreException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
     public function find(string $scope): ?StoredResponse
     {
+        $repository = $this->repository();
+        $key        = CacheKeys::IDEMPOTENT_RESPONSE->resolveKey([$scope]);
+
         /** @var array{fingerprint: string, status: int, headers: array<string, list<string|null>>, content: string}|string|null $entry */
-        $entry = $this->repository()->get(CacheKeys::IDEMPOTENT_RESPONSE->resolveKey([$scope]));
+        $entry = $this->attempt(static fn (): mixed => $repository->get($key));
 
         if ($entry === null) {
             return null;
@@ -58,20 +64,29 @@ final readonly class IdempotencyStore
     }
 
     /**
-     * Make the lock held on the scoped key while its request runs.
+     * Take the lock held on the scoped key while its request runs, or return
+     * null when another request holds it.
      *
      * @param  string  $scope
-     * @return \Illuminate\Contracts\Cache\Lock
+     * @return \Illuminate\Contracts\Cache\Lock|null
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
      */
-    public function lock(string $scope): Lock
+    public function acquire(string $scope): ?Lock
     {
-        $store = $this->repository()->getStore();
+        $store   = $this->repository()->getStore();
+        $key     = CacheKeys::IDEMPOTENCY_LOCK->resolveKey([$scope]);
+        $timeout = HttpSettings::idempotencyLockTimeout();
 
         assert($store instanceof LockProvider);
 
-        return $store->lock(CacheKeys::IDEMPOTENCY_LOCK->resolveKey([$scope]), HttpSettings::idempotencyLockTimeout());
+        return $this->attempt(static function () use ($store, $key, $timeout): ?Lock {
+
+            $lock = $store->lock($key, $timeout);
+
+            return $lock->get() ? $lock : null;
+        });
     }
 
     /**
@@ -95,6 +110,35 @@ final readonly class IdempotencyStore
 
         if (!$repository->add($key, $entry, HttpSettings::idempotencyTtl()) && !$repository->has($key)) {
             throw new IdempotencyStoreException('The response to an idempotent request could not be stored.');
+        }
+    }
+
+    /**
+     * Run a cache operation a request needs before its action, reporting a
+     * failure and refusing the request as unavailable.
+     *
+     * @template TResult
+     *
+     * @param  \Closure(): TResult  $operation
+     * @return TResult
+     *
+     * @throws \LogicException
+     * @throws \SineMacula\ApiToolkit\Exceptions\ServiceUnavailableException
+     */
+    private function attempt(\Closure $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (\LogicException $exception) {
+
+            // Laravel raises one for a misconfigured connection
+            throw $exception;
+
+        } catch (\Exception $exception) {
+
+            FailureReporter::report($exception, 'The idempotency store could not be reached.');
+
+            throw new ServiceUnavailableException(previous: $exception);
         }
     }
 
