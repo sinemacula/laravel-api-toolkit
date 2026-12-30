@@ -154,7 +154,7 @@ final class MiddlewareRegistrarTest extends TestCase
         /** @var \Orchestra\Testbench\Http\Kernel $kernel */
         $kernel = $app->make(HttpKernel::class);
 
-        $kernel->setMiddlewareAliases([...$kernel->getMiddlewareAliases(), 'throttle' => ValidatePostSize::class, 'reports' => ParseApiQuery::class]);
+        $kernel->setMiddlewareAliases(['throttle' => ValidatePostSize::class, 'reports' => ParseApiQuery::class]);
 
         (new MiddlewareRegistrar($app))->register();
 
@@ -168,6 +168,7 @@ final class MiddlewareRegistrarTest extends TestCase
             ParseApiQuery::class,
             HandleIdempotencyKey::class,
         ], $router->gatherRouteMiddleware($route));
+        self::assertSame(['throttle' => $expected, 'reports' => ParseApiQuery::class], $kernel->getMiddlewareAliases());
     }
 
     /**
