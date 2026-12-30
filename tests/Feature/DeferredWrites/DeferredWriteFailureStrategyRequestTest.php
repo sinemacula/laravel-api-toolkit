@@ -119,11 +119,11 @@ final class DeferredWriteFailureStrategyRequestTest extends TestCase
         Config::set('api-toolkit.deferred_writes.on_failure', 'log');
 
         Log::spy();
+        Log::shouldReceive('warning')->once();
         Exceptions::fake();
 
         $this->postJson('/deferred-invalid-boundary')->assertStatus(202);
 
-        Log::shouldHaveReceived('warning')->once(); // @phpstan-ignore staticMethod.notFound
         Log::shouldNotHaveReceived('error'); // @phpstan-ignore staticMethod.notFound
         Exceptions::assertNothingReported();
 
