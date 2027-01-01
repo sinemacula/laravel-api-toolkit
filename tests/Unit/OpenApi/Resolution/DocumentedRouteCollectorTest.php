@@ -38,7 +38,9 @@ use Tests\Fixtures\OpenApi\Vendor\PathVendorController;
 use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\OrganizationResource;
+use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -202,6 +204,25 @@ final class DocumentedRouteCollectorTest extends TestCase
         self::assertNull($routes['/single']['get']->declared);
         self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => true], $routes['/users']['get']->declared);
         self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => false], $routes['/users/{user}']['get']->declared);
+    }
+
+    /**
+     * Test that an additional resource of several models is read over the model
+     * of the controller that names it, not that model's canonical resource.
+     *
+     * @return void
+     */
+    public function testAdditionalResourceIsDeclaredOverTheControllersModel(): void
+    {
+        $this->router()->get('users', [PathDeclaredResourceUserController::class, 'index']);
+
+        $catalogue = self::createStub(MetadataCatalogue::class);
+        $catalogue->method('getResourceMap')->willReturn([User::class => PostResource::class]);
+        $catalogue->method('getResourceModels')->willReturn([PostResource::class => [User::class], UserResource::class => [ManualUser::class, User::class]]);
+
+        $route = $this->collectWith($catalogue, ['public'])->operations('public')['/users']['get'];
+
+        self::assertSame(['model' => User::class, 'resource' => UserResource::class, 'schema' => 'User', 'collection' => true], $route->declared);
     }
 
     /**
@@ -710,7 +731,21 @@ final class DocumentedRouteCollectorTest extends TestCase
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
 
+        return $this->collectWith($catalogue, $audiences, $webhooks);
+    }
+
+    /**
+     * Collect the routes of the given audiences from the catalogue.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue  $catalogue
+     * @param  list<string>  $audiences
+     * @param  array<string, list<\SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedWebhook>>  $webhooks
+     * @return \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoutes
+     */
+    private function collectWith(MetadataCatalogue $catalogue, array $audiences, array $webhooks = []): DocumentedRoutes
+    {
         return (new DocumentedRouteCollector(
             $this->router(),
             $catalogue,

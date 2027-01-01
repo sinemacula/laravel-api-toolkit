@@ -21,6 +21,7 @@ use SineMacula\ApiToolkit\Schema\Validation\Rules\ValidateSensitiveColumns;
 use SineMacula\ApiToolkit\Schema\Validation\SchemaValidationError;
 use SineMacula\ApiToolkit\Schema\Validation\SchemaValidator;
 use SineMacula\ApiToolkit\Schema\Validation\UnverifiedDeclaration;
+use Tests\Fixtures\Discovery\Additional\MemberSummaryResource;
 use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\User;
@@ -137,6 +138,33 @@ final class SchemaValidatorTest extends TestCase
             self::assertSame($errorA, $exception->getErrors()[0]);
             self::assertSame($errorB, $exception->getErrors()[1]);
         }
+    }
+
+    /**
+     * Test that an additional resource is validated against its model, and a
+     * pair the map already holds only once.
+     *
+     * @return void
+     */
+    public function testAdditionalResourcesAreValidatedAgainstTheirModel(): void
+    {
+        Config::set(ResourceDiscovery::ADDITIONAL_KEY, [
+            MemberSummaryResource::class => [User::class],
+            OrganizationResource::class  => [Organization::class],
+        ]);
+
+        $checked = [];
+        $rule    = self::createStub(SchemaValidationRule::class);
+
+        $rule->method('validate')->willReturnCallback(static function (string $resource, ?string $model) use (&$checked): array {
+            $checked[] = [$resource, $model];
+
+            return [];
+        });
+
+        (new SchemaValidator(app(SchemaIntrospectionProvider::class), $rule))->validate([Organization::class => OrganizationResource::class]);
+
+        self::assertSame([[OrganizationResource::class, Organization::class], [MemberSummaryResource::class, User::class]], $checked);
     }
 
     /**

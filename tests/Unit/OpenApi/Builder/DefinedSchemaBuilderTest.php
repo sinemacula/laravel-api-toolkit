@@ -27,6 +27,7 @@ use Tests\Fixtures\OpenApi\TitledShape;
 use Tests\Fixtures\OpenApi\UserNamedShape;
 use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 
 /**
  * Tests for the DefinedSchemaBuilder.
@@ -332,6 +333,7 @@ final class DefinedSchemaBuilderTest extends TestCase
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn([User::class => UserResource::class]);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of([User::class => UserResource::class]));
 
         $shapes = new DefinedSchemaRegistry;
 

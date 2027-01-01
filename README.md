@@ -634,7 +634,25 @@ resource to several models. With `api-toolkit.resources.paths` left `null` (the 
 boot from `app_path('Http/Resources')` and each module's `app_path('*/Http/Resources')`. Set `paths` to an array to
 choose the roots, or to an empty array to disable discovery. An explicit `api-toolkit.resources.resource_map` entry
 always wins over a discovered binding: use it to pick the canonical resource when a model has more than one, or to
-bind a resource outside the scanned paths. When two discovered resources claim the same model and no explicit entry
+bind a resource outside the scanned paths.
+
+One model may be presented by several resources, such as a detail and a summary, or one per kind of record. One is
+canonical, used by relations, polymorphic lookups and morph aliases; declare the others with `canonical: false`:
+
+```php
+#[ForModel(Order::class)]
+final class OrderResource extends ApiResource {}
+
+#[ForModel(Order::class, canonical: false)]
+final class OrderSummaryResource extends ApiResource {}
+```
+
+An additional resource is validated against the model and exported as its own component. Serve it by passing it to
+`usingResource()` and to the resource collection, and name it in the action's `#[ResponseSchema]` so the operation
+documents its fields, filters and sorts. Give it its own `RESOURCE_TYPE`, and keep it under the scanned paths. It
+applies only the default filters it declares, not those of the canonical resource.
+
+When two discovered resources claim the same model and no explicit entry
 resolves it, the first in sorted file order wins and a warning is logged; with `validate_schemas` enabled the boot
 fails instead. Every resource under the paths is recorded, bound or not, so its type can be selected and schema
 validation covers it; a relation that renders a resource outside both the map and the paths is a schema defect.

@@ -637,6 +637,7 @@ A resource carrying `#[ForModel(...)]` is bound to its model at boot, so `api-to
 longer needs an entry per resource. With `api-toolkit.resources.paths` left `null`, the application's own
 `Http/Resources` directory and each module's (resolved from `app_path()`) are scanned; set an array to choose the
 roots, or an empty array to turn discovery off. An explicit `resource_map` entry always wins over a discovered binding.
+Declare any further resource of the same model with `#[ForModel(..., canonical: false)]`.
 
 Without a compiled map the scan runs on every boot. The compiled map is `bootstrap/cache/api-toolkit-resources.php`,
 written by `php artisan api-toolkit:resources:cache` and removed by `php artisan api-toolkit:resources:clear`; both

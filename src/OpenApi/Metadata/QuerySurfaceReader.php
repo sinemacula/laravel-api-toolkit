@@ -49,25 +49,23 @@ final readonly class QuerySurfaceReader
     ) {}
 
     /**
-     * Read one query surface descriptor per resource in the given map, then per
-     * resource reached through a traversable or sortable relation.
+     * Read one query surface descriptor per resource in the given map, per
+     * additional resource, then per resource reached through a traversable or
+     * sortable relation.
      *
      * @param  array<class-string, class-string>  $resourceMap
      * @param  \SineMacula\ApiToolkit\Repositories\Criteria\OperatorRegistry  $registry
+     * @param  array<class-string, list<class-string>>  $additional
      * @return array<int, \SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor>
      *
      * @throws \SineMacula\ApiToolkit\Exceptions\InvalidSchemaException
      */
-    public function read(array $resourceMap, OperatorRegistry $registry): array
+    public function read(array $resourceMap, OperatorRegistry $registry, array $additional = []): array
     {
         $traversal = new RelationTraversal($this->introspector, $resourceMap);
-        $queue     = [];
+        $queue     = $this->registeredPairs($resourceMap, $additional);
         $edges     = [];
         $models    = [];
-
-        foreach ($resourceMap as $modelClass => $resourceClass) {
-            $queue[] = [$resourceClass, $modelClass];
-        }
 
         while ($queue !== []) {
 
@@ -116,6 +114,30 @@ final readonly class QuerySurfaceReader
         $edges = (new RelationTraversal($this->introspector, $resourceMap))->edges($resourceClass, $modelClass);
 
         return $this->readResource($resourceClass, $edges, $registry, [$modelClass]);
+    }
+
+    /**
+     * List each registered resource with each model it presents.
+     *
+     * @param  array<class-string, class-string>  $resourceMap
+     * @param  array<class-string, list<class-string>>  $additional
+     * @return list<array{class-string, class-string}>
+     */
+    private function registeredPairs(array $resourceMap, array $additional): array
+    {
+        $pairs = [];
+
+        foreach ($resourceMap as $modelClass => $resourceClass) {
+            $pairs[] = [$resourceClass, $modelClass];
+        }
+
+        foreach ($additional as $resourceClass => $modelClasses) {
+            foreach ($modelClasses as $modelClass) {
+                $pairs[] = [$resourceClass, $modelClass];
+            }
+        }
+
+        return $pairs;
     }
 
     /**

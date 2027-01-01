@@ -100,7 +100,7 @@ final readonly class ResourceSchemaBuilder
         $guard   = new SchemaNameCollisionGuard;
         $batched = new BatchedFieldSchemaBuilder;
 
-        $documented = $batched->documented($this->catalogue->getResourceMap());
+        $documented = $batched->documented($this->catalogue->getResourceModels());
         $built      = array_fill_keys(array_column($documented, 0), true);
 
         foreach ($documented as [$resourceClass, $modelClass]) {
@@ -128,7 +128,7 @@ final readonly class ResourceSchemaBuilder
         $guard   = new SchemaNameCollisionGuard;
         $batched = new BatchedFieldSchemaBuilder;
 
-        foreach ($batched->documented($this->catalogue->getResourceMap()) as [$resourceClass]) {
+        foreach ($batched->documented($this->catalogue->getResourceModels()) as [$resourceClass]) {
             $guard->claim($claimed, SchemaComponentName::fromResource($resourceClass), $resourceClass);
         }
 

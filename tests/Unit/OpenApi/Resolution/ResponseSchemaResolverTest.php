@@ -21,6 +21,7 @@ use Tests\Fixtures\Resources\ArticleResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PlainJsonResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -314,6 +315,11 @@ final class ResponseSchemaResolverTest extends TestCase
             Organization::class => OrganizationResource::class,
             Tag::class          => PlainJsonResource::class,
         ]);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of([
+            User::class         => UserResource::class,
+            Organization::class => OrganizationResource::class,
+            Tag::class          => PlainJsonResource::class,
+        ]));
 
         return new ResponseSchemaResolver(new ClassSchemaResolver($catalogue, $registry), new EnvelopeBuilder);
     }

@@ -64,6 +64,27 @@ final readonly class ConfigMetadataCatalogue implements MetadataCatalogue
     }
 
     /**
+     * Return the models each registered resource presents, canonical or not.
+     *
+     * @return array<class-string, non-empty-list<class-string>>
+     */
+    #[\Override]
+    public function getResourceModels(): array
+    {
+        $models = [];
+
+        foreach ($this->getResourceMap() as $modelClass => $resourceClass) {
+            $models[$resourceClass][] = $modelClass;
+        }
+
+        foreach (ResourceDiscovery::additional() as $resourceClass => $modelClasses) {
+            $models[$resourceClass] = array_values(array_unique([...$models[$resourceClass] ?? [], ...$modelClasses]));
+        }
+
+        return $models;
+    }
+
+    /**
      * Return the registered filter operator tokens a column declaring the
      * capability answers.
      *
@@ -111,7 +132,7 @@ final readonly class ConfigMetadataCatalogue implements MetadataCatalogue
     #[\Override]
     public function getQuerySurfaces(): array
     {
-        return $this->surfaceReader->read($this->getResourceMap(), $this->registry);
+        return $this->surfaceReader->read($this->getResourceMap(), $this->registry, ResourceDiscovery::additional());
     }
 
     /**

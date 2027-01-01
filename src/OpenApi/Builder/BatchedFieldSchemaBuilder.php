@@ -17,23 +17,23 @@ use SineMacula\ApiToolkit\Schema\SchemaCompiler;
 final readonly class BatchedFieldSchemaBuilder
 {
     /**
-     * List each resource to document with its model: every mapped resource,
+     * List each resource to document with its model: every registered resource,
      * then those only a batched field renders.
      *
      * A batched value need not be a model, so its fields are described by their
      * declarations alone.
      *
-     * @param  array<class-string, class-string>  $resourceMap
+     * @param  array<class-string, non-empty-list<class-string>>  $resourceModels
      * @return list<array{class-string, class-string}>
      */
-    public function documented(array $resourceMap): array
+    public function documented(array $resourceModels): array
     {
-        $mapped  = [];
-        $batched = [];
+        $registered = [];
+        $batched    = [];
 
-        foreach ($resourceMap as $modelClass => $resourceClass) {
+        foreach ($resourceModels as $resourceClass => $modelClasses) {
 
-            $mapped[$resourceClass] = [$resourceClass, $modelClass];
+            $registered[$resourceClass] = [$resourceClass, $modelClasses[0]];
 
             foreach (SchemaCompiler::compile($resourceClass)->getFields() as $field) {
 
@@ -45,7 +45,7 @@ final readonly class BatchedFieldSchemaBuilder
             }
         }
 
-        return array_values($mapped + $batched);
+        return array_values($registered + $batched);
     }
 
     /**
