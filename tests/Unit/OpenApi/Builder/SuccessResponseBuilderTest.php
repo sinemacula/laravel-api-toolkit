@@ -304,6 +304,22 @@ final class SuccessResponseBuilderTest extends TestCase
     }
 
     /**
+     * Test that the headers of a body are added ahead of the emitted ones only
+     * where the response has a body.
+     *
+     * @return void
+     */
+    public function testBodyHeadersFollowTheBody(): void
+    {
+        $etag    = (new EnvelopeBuilder)->entityTagHeaders();
+        $with    = $this->builder()->declare(['200' => ['description' => 'Done.', 'content' => self::CONTENT]], null, 'show', self::REPLAYED_HEADER, $etag);
+        $without = $this->builder()->declare(['204' => ['description' => 'Deleted.']], null, 'destroy', self::REPLAYED_HEADER, $etag);
+
+        self::assertSame(['200' => ['description' => 'Done.', 'headers' => [...$etag, ...self::REPLAYED_HEADER], 'content' => self::CONTENT]], $with);
+        self::assertSame(['204' => ['description' => 'Deleted.', 'headers' => self::REPLAYED_HEADER]], $without);
+    }
+
+    /**
      * Build a success response builder over a catalogue registering nothing.
      *
      * @return \SineMacula\ApiToolkit\OpenApi\Builder\SuccessResponseBuilder

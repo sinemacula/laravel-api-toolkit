@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use SineMacula\ApiToolkit\Http\Middleware\ParseApiQuery;
 use SineMacula\ApiToolkit\Http\Middleware\RequireIfMatch;
+use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
 use SineMacula\ApiToolkit\OpenApi\Builder\PathBuilder;
 use SineMacula\ApiToolkit\OpenApi\ExportOpenApiComponents;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
@@ -25,6 +26,7 @@ use Tests\Fixtures\Models\Organization;
 use Tests\Fixtures\Models\Post;
 use Tests\Fixtures\Models\Tag;
 use Tests\Fixtures\Models\User;
+use Tests\Fixtures\OpenApi\DocumentSummaryController;
 use Tests\Fixtures\OpenApi\ParityDocumentController;
 use Tests\Fixtures\OpenApi\ParityShapeController;
 use Tests\Fixtures\OpenApi\ParityUserController;
@@ -33,6 +35,7 @@ use Tests\Fixtures\Resources\AggregatingUserResource;
 use Tests\Fixtures\Resources\BoundedPostResource;
 use Tests\Fixtures\Resources\BoundedUserResource;
 use Tests\Fixtures\Resources\DocumentResource;
+use Tests\Fixtures\Resources\DocumentSummaryResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\TaggedArticleResource;
@@ -82,6 +85,7 @@ final class OpenApiResponseParityTest extends TestCase
         SchemaCompiler::clearCache();
 
         config()->set('api-toolkit.resources.resource_map', self::RESOURCES);
+        config()->set(ResourceDiscovery::ADDITIONAL_KEY, [DocumentSummaryResource::class => [Document::class]]);
 
         Gate::policy(Article::class, ArticlePolicy::class);
 
@@ -89,6 +93,9 @@ final class OpenApiResponseParityTest extends TestCase
             Route::apiResource('users', ParityUserController::class)->only(['index', 'show']);
             Route::get('documents/{document}', [ParityDocumentController::class, 'show']);
             Route::put('documents/{document}', [ParityDocumentController::class, 'update'])->middleware([RequireIfMatch::class, 'idempotent:required']);
+            Route::delete('documents/{document}', [ParityDocumentController::class, 'destroy']);
+            Route::apiResource('document-summaries', DocumentSummaryController::class)->parameters(['document-summaries' => 'document']);
+            Route::post('document-summaries/{document}/archive', [DocumentSummaryController::class, 'archive']);
             Route::get('feed', [ParityShapeController::class, 'feed']);
             Route::get('feed/paged', [ParityShapeController::class, 'pagedFeed']);
             Route::get('reports/sales', [ParityShapeController::class, 'sales']);
@@ -153,6 +160,13 @@ final class OpenApiResponseParityTest extends TestCase
             ['data.posts.1.title' => 'Post 2', 'data._truncated' => null], [], $bounded,
         ];
         yield 'versioned show' => ['GET', '/documents/{document}', '/documents/{document}', ['ETag'], ['data.title' => 'Draft']];
+        yield 'versioned destroy answering the resource' => ['DELETE', '/documents/{document}', '/documents/{document}', ['ETag'], ['data.title' => 'Draft']];
+        yield 'additional versioned index' => ['GET', '/document-summaries', '/document-summaries', ['Total-Count'], ['data.0.title' => 'Draft']];
+        yield 'additional versioned show' => ['GET', '/document-summaries/{document}', '/document-summaries/{document}', ['ETag'], ['data._type' => 'document_summaries']];
+        yield 'additional versioned store' => ['POST', '/document-summaries', '/document-summaries', ['ETag'], ['data.title' => 'New'], ['title' => 'New']];
+        yield 'additional versioned update' => ['PUT', '/document-summaries/{document}', '/document-summaries/{document}', ['ETag'], ['data.title' => 'New'], ['title' => 'New']];
+        yield 'additional versioned destroy' => ['DELETE', '/document-summaries/{document}', '/document-summaries/{document}', ['ETag'], ['data.title' => 'Draft']];
+        yield 'additional versioned action' => ['POST', '/document-summaries/{document}/archive', '/document-summaries/{document}/archive', ['ETag'], ['data.title' => 'Draft']];
         yield 'article index' => [
             'GET', '/articles', '/articles?fields[tagged_articles]=title,author,tags,aggregates&aggregates[tagged_articles]=tags_count&fields[users]=name&fields[tags]=name',
             ['Total-Count'], ['data.0.author.name' => 'Ada', 'data.0.tags.0.name' => 'news', 'data.0.aggregates.tags_count' => 1],

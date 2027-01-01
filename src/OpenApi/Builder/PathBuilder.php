@@ -37,9 +37,6 @@ final readonly class PathBuilder
     /** The path prefix under which schema components are referenced */
     private const string SCHEMA_REF_PREFIX = '#/components/schemas/';
 
-    /** The path prefix under which header components are referenced */
-    private const string HEADER_REF_PREFIX = '#/components/headers/';
-
     /** The media type every documented response body is served under */
     private const string MEDIA_TYPE = SuccessResponseBuilder::MEDIA_TYPE;
 
@@ -317,7 +314,8 @@ final readonly class PathBuilder
 
         $idempotent  = $this->idempotency->accepts($route->route, $conditional || $bodied);
         $responses   = $contract ?? $this->declaredResponses($controllerClass, $action);
-        $responses   = $this->successResponse->declare($responses, $controllerClass, $action, $this->idempotency->successHeaders($idempotent));
+        $tagHeaders  = $this->tagHeaders($route, $contract !== null);
+        $responses   = $this->successResponse->declare($responses, $controllerClass, $action, $this->idempotency->successHeaders($idempotent), $tagHeaders);
         $requestBody = array_intersect($route->verbs, self::BODY_VERBS) === []
             ? []
             : $this->requestBody->resolve($controllerClass, $action) ?? [];
@@ -356,7 +354,7 @@ final readonly class PathBuilder
         $declared = $route->declared;
 
         if ($resource !== null && !$this->successResponse->replacesResource($route->controllerClass, $action, $resource['resource'], $action === 'index')) {
-            $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema'], is_a($resource['model'], HasVersionColumn::class, true));
+            $responses = $this->responsesForAction($action, self::SCHEMA_REF_PREFIX . $resource['schema']);
         } elseif ($declared !== null && $declared['collection'] && $listing) {
             [$responses, $resource, $action] = [$this->collectionResponse(self::SCHEMA_REF_PREFIX . $declared['schema']), $declared, 'index'];
         } elseif ($declared !== null && !$declared['collection']) {
@@ -374,6 +372,24 @@ final readonly class PathBuilder
             $this->queryParameters->referencesFor($action, $resource['model'], $resource['resource']),
             $this->queryParameters->exceptionsFor($action, $resource['model'], $resource['resource']),
         ];
+    }
+
+    /**
+     * Build the entity-tag header a body of the action carries: that of a
+     * single versioned resource, declared or kept from the resource contract.
+     *
+     * @param  \SineMacula\ApiToolkit\OpenApi\Resolution\DocumentedRoute  $route
+     * @param  bool  $keepsContract
+     * @return array<string, array{'$ref': string}>
+     */
+    private function tagHeaders(DocumentedRoute $route, bool $keepsContract): array
+    {
+        $contract = $keepsContract && in_array($route->action, ['show', 'store', 'update'], true) ? $route->resource : null;
+        $item     = $route->declared ?? $contract;
+
+        return $item !== null && !($item['collection'] ?? false) && is_a($item['model'], HasVersionColumn::class, true)
+            ? $this->envelope->entityTagHeaders()
+            : [];
     }
 
     /**
@@ -477,17 +493,16 @@ final readonly class PathBuilder
      *
      * @param  string  $method
      * @param  string  $ref
-     * @param  bool  $versioned
      * @return array<int|string, array<string, mixed>>
      */
-    private function responsesForAction(string $method, string $ref, bool $versioned): array
+    private function responsesForAction(string $method, string $ref): array
     {
         return match ($method) {
             'index'  => $this->collectionResponse($ref),
-            'show'   => $this->singleResponse('200', $ref, 'The requested resource.', $versioned),
-            'store'  => $this->singleResponse('201', $ref, 'The newly created resource.', $versioned),
-            'update' => $this->singleResponse('200', $ref, 'The updated resource.', $versioned),
-            default  => $this->noContentResponse(),
+            'show'   => $this->singleResponse('200', $ref, 'The requested resource.'),
+            'store'  => $this->singleResponse('201', $ref, 'The newly created resource.'),
+            'update' => $this->singleResponse('200', $ref, 'The updated resource.'),
+            default  => ['204' => ['description' => 'The resource was deleted.']],
         };
     }
 
@@ -520,42 +535,22 @@ final readonly class PathBuilder
     }
 
     /**
-     * Build a single-resource response under the given status code, tagged when
-     * the resource is versioned.
+     * Build a single-resource response under the given status code.
      *
      * @param  string  $status
      * @param  string  $ref
      * @param  string  $description
-     * @param  bool  $versioned
      * @return array<int|string, array<string, mixed>>
      */
-    private function singleResponse(string $status, string $ref, string $description, bool $versioned): array
+    private function singleResponse(string $status, string $ref, string $description): array
     {
-        $response = ['description' => $description];
-
-        if ($versioned) {
-            $response['headers'] = [EnvelopeBuilder::ETAG_HEADER_NAME => ['$ref' => self::HEADER_REF_PREFIX . EnvelopeBuilder::ETAG_HEADER_NAME]];
-        }
-
         return [
             $status => [
-                ...$response,
-                'content' => [
+                'description' => $description,
+                'content'     => [
                     self::MEDIA_TYPE => ['schema' => $this->envelope->singleEnvelope($ref)],
                 ],
             ],
-        ];
-    }
-
-    /**
-     * Build the empty no-content response emitted by a destroy action.
-     *
-     * @return array<int|string, array<string, mixed>>
-     */
-    private function noContentResponse(): array
-    {
-        return [
-            '204' => ['description' => 'The resource was deleted.'],
         ];
     }
 }

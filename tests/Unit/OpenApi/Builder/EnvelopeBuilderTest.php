@@ -77,6 +77,19 @@ final class EnvelopeBuilderTest extends TestCase
     }
 
     /**
+     * Test that the entity-tag header references a built header component.
+     *
+     * @return void
+     */
+    public function testEntityTagHeadersReferenceTheirComponent(): void
+    {
+        $builder = new EnvelopeBuilder;
+
+        self::assertSame(['ETag' => ['$ref' => '#/components/headers/ETag']], $builder->entityTagHeaders());
+        self::assertArrayHasKey('ETag', $builder->buildHeaders());
+    }
+
+    /**
      * Test that the cursor pagination meta carries only the continue flag.
      *
      * @return void
