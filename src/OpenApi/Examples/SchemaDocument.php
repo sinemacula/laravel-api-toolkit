@@ -72,6 +72,25 @@ final readonly class SchemaDocument
     }
 
     /**
+     * Point each of the names at the schema an object's parts give the values
+     * of undeclared properties, if any.
+     *
+     * @param  array<string, array<array-key, mixed>>  $parts
+     * @param  list<string>  $names
+     * @return array<array-key, string>
+     */
+    public static function additionalValues(array $parts, array $names): array
+    {
+        foreach ($parts as $pointer => $part) {
+            if (is_array($part['additionalProperties'] ?? null)) {
+                return array_fill_keys($names, self::append($pointer, 'additionalProperties'));
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Read the node at a JSON pointer, null when there is none.
      *
      * @param  string  $pointer

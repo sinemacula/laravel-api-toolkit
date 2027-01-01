@@ -1455,6 +1455,26 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
+     * Test that a key its own child rule also requires is listed once.
+     *
+     * @return void
+     */
+    public function testRequiredArrayKeysMergeWithTheChildrensOwn(): void
+    {
+        $schema = $this->translator()->translate([
+            'address'      => 'array|required_array_keys:city,line_1',
+            'address.city' => 'required|string',
+            'address.zip'  => 'required|string',
+        ], self::class);
+
+        self::assertSame([
+            'type'       => 'object',
+            'properties' => ['city' => ['type' => 'string'], 'zip' => ['type' => 'string'], 'line_1' => []],
+            'required'   => ['city', 'zip', 'line_1'],
+        ], $schema['properties']['address']);
+    }
+
+    /**
      * Provide arrays with named children or keys, with bodies to check.
      *
      * @return iterable<string, array{0: array<string, mixed>, 1: list<string>}>
@@ -1508,6 +1528,50 @@ final class RulesToSchemaTranslatorTest extends TestCase
     }
 
     /**
+     * Provide arrays whose rules require keys, with bodies to check.
+     *
+     * @return iterable<string, array{0: array<string, mixed>, 1: list<string>}>
+     */
+    public static function requiredKeyBodies(): iterable
+    {
+        yield 'nullable with children' => [
+            [
+                'address'        => ['sometimes', 'nullable', 'array:line_1,line_2,city', 'required_array_keys:line_1,city'],
+                'address.line_1' => ['required_with:address', 'string'],
+                'address.line_2' => ['nullable', 'string'],
+                'address.city'   => ['required_with:address', 'string'],
+            ],
+            [
+                '{}',
+                '{"address":null}',
+                '{"address":{}}',
+                '{"address":[]}',
+                '{"address":["a"]}',
+                '{"address":{"line_1":"a"}}',
+                '{"address":{"line_1":"a","city":"b"}}',
+                '{"address":{"line_1":"a","city":"b","zip":"c"}}',
+            ],
+        ];
+
+        yield 'not nullable' => [['tags' => 'array|required_array_keys:a'], ['{}', '{"tags":null}', '{"tags":{"a":1}}']];
+        yield 'without an array rule' => [['tags' => 'required_array_keys:a', 'tags.2' => 'required|string'], ['{"tags":"a"}', '{"tags":{"a":1}}', '{"tags":{"a":1,"2":"b"}}']];
+        yield 'several rules' => [['tags' => 'array|required_array_keys:a|required_array_keys:b'], ['{"tags":{"a":1}}', '{"tags":{"a":1,"b":1}}']];
+        yield 'an index' => [['tags' => 'nullable|array|required_array_keys:0'], ['{"tags":null}', '{"tags":[]}', '{"tags":{}}', '{"tags":["a"]}', '{"tags":{"a":1}}']];
+        yield 'indices with a gap' => [['tags' => 'array|required_array_keys:0,2'], ['{"tags":["a","b"]}', '{"tags":["a","b","c"]}', '{"tags":{"0":"a","2":"c"}}']];
+        yield 'an index under a higher size' => [['tags' => 'array|min:3|required_array_keys:0'], ['{"tags":["a"]}', '{"tags":["a","b","c"]}']];
+        yield 'an index and a name' => [['tags' => 'array|required_array_keys:0,a'], ['{"tags":["a"]}', '{"tags":{"0":"a","a":"b"}}', '{"tags":{"a":"b"}}']];
+        yield 'an index rule beside a name' => [['tags' => 'array|required_array_keys:0,a', 'tags.0' => 'integer'], ['{"tags":{"0":1,"a":"b"}}', '{"tags":{"0":"x","a":"b"}}']];
+        yield 'a padded index' => [['tags' => 'array|required_array_keys:00'], ['{"tags":["a"]}', '{"tags":{"00":"a"}}']];
+        yield 'named with item rules' => [
+            ['tags' => 'nullable|array|max:2|required_array_keys:a', 'tags.*' => 'string'],
+            ['{"tags":null}', '{"tags":["a"]}', '{"tags":{"a":"x"}}', '{"tags":{"b":"x"}}', '{"tags":{"a":1}}', '{"tags":{"a":"x","b":"x","c":"x"}}'],
+        ];
+        yield 'an index with item rules' => [['tags' => 'array|required_array_keys:1', 'tags.*' => 'string'], ['{"tags":["a"]}', '{"tags":["a","b"]}', '{"tags":["a",1]}']];
+        yield 'nullable item rules' => [['tags' => 'nullable|array', 'tags.*' => 'string'], ['{"tags":null}', '{"tags":["a"]}', '{"tags":[1]}']];
+        yield 'named on a unique list' => [['tags' => 'array|required_array_keys:a', 'tags.*' => 'distinct|string'], ['{"tags":["a"]}', '{"tags":{"a":"x","b":"y"}}']];
+    }
+
+    /**
      * Provide array fields no child or key rule shapes, with bodies to check.
      *
      * @return iterable<string, array{0: array<string, mixed>, 1: list<string>}>
@@ -1534,6 +1598,7 @@ final class RulesToSchemaTranslatorTest extends TestCase
      */
     #[DataProvider('keyedArrayBodies')]
     #[DataProvider('unkeyedArrayBodies')]
+    #[DataProvider('requiredKeyBodies')]
     public function testKeyedArrayFieldAcceptsWhatTheValidatorAccepts(array $rules, array $bodies): void
     {
         $schema = $this->translator()->translate($rules, self::class);
@@ -2015,6 +2080,19 @@ final class RulesToSchemaTranslatorTest extends TestCase
             ['type' => 'object', 'properties' => ['name' => []], 'required' => ['name']],
             $this->translator()->translate(['meta' => ['array', $this->describing(['uniqueItems' => true])], 'meta.name' => 'required'], self::class)['properties']['meta'],
         );
+    }
+
+    /**
+     * Test that a rule object on a list's items lands on the values of the
+     * object a required key makes of it.
+     *
+     * @return void
+     */
+    public function testRuleSchemaOnItemsLandsOnTheValuesOfAnObject(): void
+    {
+        $schema = $this->translator()->translate(['tags' => 'array|required_array_keys:a', 'tags.*' => ['string', $this->describing(['minLength' => 3])]], self::class);
+
+        self::assertSame(['type' => 'string', 'minLength' => 3], $schema['properties']['tags']['additionalProperties']);
     }
 
     /**

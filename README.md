@@ -2078,7 +2078,8 @@ A request field's presence rules shape its object's schema:
   empty value for it. The `present_` and `missing_` rules check only whether the field is sent, as the schema does.
 
 An `array` field is documented as an object or a list, as the validator accepts both, unless a `list` rule or a
-`field.*` rule makes it a list.
+`field.*` rule makes it a list. The keys a `required_array_keys` rule names are `required`, and a field requiring any key
+other than a list index is documented as an object only.
 
 A rules source implementing `DefinesFieldDescriptions` describes its fields: `fieldDescriptions()` returns descriptions
 keyed by rules key, as `fieldExamples()` keys examples, and each is exported as the field's `description`. A rule object

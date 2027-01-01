@@ -24,6 +24,7 @@ final readonly class RulesToSchemaTranslator
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\FieldPresence  $fields
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\DistinctItems  $distinct
      * @param  \SineMacula\ApiToolkit\OpenApi\Schema\RuleSchemas  $ruleSchemas
+     * @param  \SineMacula\ApiToolkit\OpenApi\Schema\RequiredArrayKeys  $requiredKeys
      */
     public function __construct(
 
@@ -44,6 +45,9 @@ final readonly class RulesToSchemaTranslator
 
         /** The merger of the schemas a field's rule objects describe. */
         private RuleSchemas $ruleSchemas = new RuleSchemas,
+
+        /** The reader of the keys an array field's rules require. */
+        private RequiredArrayKeys $requiredKeys = new RequiredArrayKeys,
     ) {}
 
     /**
@@ -114,21 +118,24 @@ final readonly class RulesToSchemaTranslator
      */
     private function shapeNode(array $schema, array $grouped, string $path, array $tokens, array $demands, string $owner): array
     {
-        $isArray = in_array('array', (array) ($schema['type'] ?? []), true);
+        $isArray  = in_array('array', (array) ($schema['type'] ?? []), true);
+        $isObject = $this->requiredKeys->hasNamedKey($tokens);
 
-        if ($isArray) {
+        if ($isArray && !$isObject) {
             $grouped = $this->withoutIndices($grouped, $this->allowedKeys($tokens) ?? []);
         }
 
-        $enclosed = in_array(true, $demands, true);
+        $enclosed = $isObject || in_array(true, $demands, true);
 
-        return match (true) {
-            isset($grouped['*'])            => $this->arrayNode($schema, $grouped['*'], $path, $owner),
+        $schema = match (true) {
+            isset($grouped['*'])            => $this->arrayNode($schema, $grouped['*'], $path, $tokens, $owner),
             in_array('list', $tokens, true) => $schema,
             $isArray                        => $this->keyedArrayNode($schema, $grouped, $path, $tokens, $enclosed, $owner),
             $grouped !== []                 => $this->objectNode($schema, $grouped, $path, $tokens, $enclosed, $owner),
             default                         => $schema,
         };
+
+        return $this->requiredKeys->apply($isObject ? $this->withPropertyCounts($schema) : $schema, $tokens);
     }
 
     /**
@@ -387,8 +394,6 @@ final readonly class RulesToSchemaTranslator
         if ($enclosed) {
             unset($object['items'], $object['minItems'], $object['maxItems'], $object['uniqueItems']);
 
-            $object['type'] = 'object';
-
             return $object;
         }
 
@@ -488,17 +493,18 @@ final readonly class RulesToSchemaTranslator
      * @param  array<string, mixed>  $schema
      * @param  array<array-key, list<string>>  $starMap
      * @param  string  $path
+     * @param  list<string>  $tokens
      * @param  string  $owner
      * @return array<string, mixed>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\FieldDocumentationException
      */
-    private function arrayNode(array $schema, array $starMap, string $path, string $owner): array
+    private function arrayNode(array $schema, array $starMap, string $path, array $tokens, string $owner): array
     {
         $own   = $schema['items'] ?? null;
         $items = $this->buildNode($starMap, $this->childPath($path, '*'), $owner)['schema'];
 
-        $schema['type']  = 'array';
+        $schema['type']  = $this->fields->acceptsNull($tokens) ? ['array', 'null'] : 'array';
         $schema['items'] = match (true) {
             !is_array($own) => $items,
             $items === []   => $own,
