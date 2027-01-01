@@ -99,8 +99,8 @@ final readonly class FieldLocator
 
     /**
      * List the steps a rules key's first segment may take from a node, each
-     * with the segments left: into the property or items it names, else into a
-     * conjunct holding them.
+     * with the segments left: into the property, items or values it names, else
+     * into a conjunct holding them.
      *
      * @param  array<array-key, mixed>  $node
      * @param  non-empty-list<string>  $segments
@@ -108,7 +108,7 @@ final readonly class FieldLocator
      */
     private function steps(array $node, array $segments): array
     {
-        $keys  = $segments[0]              === '*' ? ['items'] : ['properties', $segments[0]];
+        $keys  = $segments[0]              === '*' ? [$this->wildcardKey($node)] : ['properties', $segments[0]];
         $steps = $this->read($node, $keys) === null ? [] : [[$keys, array_slice($segments, 1)]];
 
         foreach (array_keys(is_array($node['allOf'] ?? null) ? $node['allOf'] : []) as $index) {
@@ -116,5 +116,17 @@ final readonly class FieldLocator
         }
 
         return $steps;
+    }
+
+    /**
+     * Name the keyword holding what a wildcard describes: the values of an
+     * object documented without a list form, else a list's items.
+     *
+     * @param  array<array-key, mixed>  $node
+     * @return string
+     */
+    private function wildcardKey(array $node): string
+    {
+        return !isset($node['items']) && is_array($node['additionalProperties'] ?? null) ? 'additionalProperties' : 'items';
     }
 }

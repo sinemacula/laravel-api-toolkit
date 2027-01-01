@@ -48,6 +48,20 @@ final class SchemaDocumentTest extends TestCase
     }
 
     /**
+     * Test that names point at the first additional properties schema, and at
+     * none where undeclared properties are closed or undescribed.
+     *
+     * @return void
+     */
+    public function testAdditionalValuesPointAtTheFirstValueSchema(): void
+    {
+        $parts = ['/a' => ['additionalProperties' => false], '/b' => ['additionalProperties' => ['type' => 'string']], '/c' => ['additionalProperties' => []]];
+
+        self::assertSame(['x' => '/b/additionalProperties', 'y' => '/b/additionalProperties'], SchemaDocument::additionalValues($parts, ['x', 'y']));
+        self::assertSame([], SchemaDocument::additionalValues(['/a' => ['additionalProperties' => false], '/d' => []], ['x']));
+    }
+
+    /**
      * Test that a pointer resolves to the schema its node references, else to
      * itself.
      *

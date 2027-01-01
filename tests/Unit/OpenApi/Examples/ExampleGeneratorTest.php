@@ -992,6 +992,30 @@ final class ExampleGeneratorTest extends TestCase
     }
 
     /**
+     * Test that a required property the object does not declare takes the value
+     * of its additional properties, and a declared one its own.
+     *
+     * @return void
+     */
+    public function testRequiredPropertyTakesTheAdditionalPropertiesValue(): void
+    {
+        $schema = [
+            'type'                 => 'object',
+            'properties'           => ['size' => ['type' => 'integer', 'examples' => [3]]],
+            'additionalProperties' => ['type' => 'string', 'examples' => ['Hello']],
+            'required'             => ['en', 'size'],
+        ];
+
+        $examples = $this->generator($schema)->generate('/components/schemas/Body', ExampleScope::REQUEST);
+
+        foreach ((array) $this->values($examples) as $value) {
+            self::assertEquals(['size' => 3, 'en' => 'Hello'], $value);
+        }
+
+        self::assertNotInstanceOf(MissingValue::class, $examples);
+    }
+
+    /**
      * Build a condition on the method field holding a value.
      *
      * @param  string  $method

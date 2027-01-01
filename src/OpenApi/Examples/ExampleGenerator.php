@@ -323,6 +323,8 @@ final class ExampleGenerator
             $required = [...$required, ...$this->names($part, 'required')];
         }
 
+        $properties += SchemaDocument::additionalValues($parts, $required);
+
         $names    = array_map(strval(...), array_keys($properties));
         $required = array_values(array_intersect($names, $required));
         $resolved = [];

@@ -28,6 +28,9 @@ final class FieldLocatorTest extends TestCase
             'items'   => ['type' => 'array', 'items' => ['allOf' => [['enum' => ['a']], ['type' => 'object', 'properties' => ['sku' => ['type' => 'string']]]]]],
             'codes'   => ['allOf' => [['properties' => ['first' => ['type' => 'string']]], ['properties' => ['second' => ['type' => 'string']]]]],
             'slots'   => ['type' => ['object', 'array'], 'properties' => ['0' => ['type' => 'integer']]],
+            'labels'  => ['type' => 'object', 'additionalProperties' => ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]]],
+            'flags'   => ['type' => ['object', 'array'], 'items' => ['enum' => ['a']], 'additionalProperties' => ['enum' => ['a']]],
+            'closed'  => ['type' => 'object', 'additionalProperties' => false],
             'retired' => false,
         ],
     ];
@@ -42,6 +45,9 @@ final class FieldLocatorTest extends TestCase
         yield 'nested property' => ['address.city', ['properties', 'address', 'properties', 'city']];
         yield 'container' => ['address', ['properties', 'address']];
         yield 'wildcard items' => ['items.*', ['properties', 'items', 'items']];
+        yield 'wildcard values of an object' => ['labels.*', ['properties', 'labels', 'additionalProperties']];
+        yield 'property of an object value' => ['labels.*.text', ['properties', 'labels', 'additionalProperties', 'properties', 'text']];
+        yield 'wildcard items beside object values' => ['flags.*', ['properties', 'flags', 'items']];
         yield 'property of an item conjunct' => ['items.*.sku', ['properties', 'items', 'items', 'allOf', 1, 'properties', 'sku']];
         yield 'property of the first conjunct' => ['codes.first', ['properties', 'codes', 'allOf', 0, 'properties', 'first']];
         yield 'property of the second conjunct' => ['codes.second', ['properties', 'codes', 'allOf', 1, 'properties', 'second']];
@@ -72,6 +78,7 @@ final class FieldLocatorTest extends TestCase
         yield 'unknown field' => ['nickname'];
         yield 'unknown nested field' => ['address.zip'];
         yield 'wildcard on an object' => ['address.*'];
+        yield 'wildcard on a closed object' => ['closed.*'];
         yield 'beneath a scalar' => ['slots.0.value'];
         yield 'beneath a prohibition' => ['retired.reason'];
     }

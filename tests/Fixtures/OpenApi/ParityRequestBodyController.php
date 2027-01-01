@@ -135,6 +135,18 @@ final class ParityRequestBodyController
     }
 
     /**
+     * Validate the type-hinted plain input's fields requiring keys.
+     *
+     * @param  \Tests\Fixtures\OpenApi\RequiredKeysRequestInput  $input
+     * @param  \Illuminate\Http\Request  $request
+     * @return void
+     */
+    public function requiredKeys(RequiredKeysRequestInput $input, Request $request): void
+    {
+        $request->validate($input::rules());
+    }
+
+    /**
      * Echo the value of each property of a type-hinted payload, an enum case in
      * its wire form.
      *

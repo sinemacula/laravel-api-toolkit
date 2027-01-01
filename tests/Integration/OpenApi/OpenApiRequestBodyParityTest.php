@@ -91,6 +91,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         Route::post('retyped', [ParityRequestBodyController::class, 'retyped']);
         Route::post('defaults', [ParityRequestBodyController::class, 'defaults']);
         Route::post('endpoints', [ParityRequestBodyController::class, 'endpoint']);
+        Route::post('required-keys', [ParityRequestBodyController::class, 'requiredKeys']);
         Route::put('users/{user}', [ParityProfileController::class, 'update']);
         Route::post('users/{user}/avatar', [ParityProfileController::class, 'avatar']);
         Route::apiResource('articles', ArticleController::class)->middleware([ParseApiQuery::class, 'auth', SubstituteBindings::class]);
@@ -174,6 +175,7 @@ final class OpenApiRequestBodyParityTest extends TestCase
         yield 'narrowed enum' => ['POST', '/narrowed', ['status' => 'banned']];
         yield 'retyped enum' => ['POST', '/retyped', ['level' => 2]];
         yield 'rule object describing its schema' => ['POST', '/endpoints', ['endpoint' => 'http://example.com']];
+        yield 'required array keys' => ['POST', '/required-keys', ['labels' => ['en' => 'Name'], 'address' => ['line_1' => '1 High Street']]];
         yield 'form request preparing its input against the route' => ['PUT', '/users/{user}', []];
         yield 'resource store payload' => ['POST', '/articles', []];
         yield 'resource replace payload' => ['PUT', '/articles/{article}', ['status' => 'archived']];
