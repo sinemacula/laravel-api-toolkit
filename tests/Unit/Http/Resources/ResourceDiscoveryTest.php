@@ -12,6 +12,9 @@ use SineMacula\ApiToolkit\Attributes\ForModel;
 use SineMacula\ApiToolkit\Exceptions\InvalidConfigurationException;
 use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
 use Tests\Concerns\AssertsRefusedSettings;
+use Tests\Fixtures\Discovery\Additional\MemberResource;
+use Tests\Fixtures\Discovery\Additional\MemberSummaryResource;
+use Tests\Fixtures\Discovery\AdditionalInvalid\MissingModelSummaryResource;
 use Tests\Fixtures\Discovery\Conflict\FirstUserResource;
 use Tests\Fixtures\Discovery\Conflict\SecondUserResource;
 use Tests\Fixtures\Discovery\Invalid\MissingModelResource;
@@ -438,7 +441,8 @@ final class ResourceDiscoveryTest extends TestCase
         yield 'a bare map' => [[User::class => FirstUserResource::class]];
         yield 'bindings without resources' => [['bindings' => [User::class => FirstUserResource::class]]];
         yield 'resources without bindings' => [['resources' => [FirstUserResource::class]]];
-        yield 'resources that are not a list' => [['bindings' => [], 'resources' => FirstUserResource::class]];
+        yield 'resources that are not a list' => [['bindings' => [], 'resources' => FirstUserResource::class, 'additional' => []]];
+        yield 'no additional resources list' => [['bindings' => [User::class => FirstUserResource::class], 'resources' => [FirstUserResource::class]]];
     }
 
     /**
@@ -538,6 +542,7 @@ final class ResourceDiscoveryTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], $this->discovery()->scan());
     }
 
@@ -1100,6 +1105,69 @@ final class ResourceDiscoveryTest extends TestCase
         self::assertSame('not-an-array', Config::get('api-toolkit.resources.resource_map'));
         self::assertNull(Config::get('api-toolkit.resources.discovered_bindings'));
         self::assertSame([], Config::get(ResourceDiscovery::RESOURCES_KEY));
+    }
+
+    /**
+     * Test that an additional resource joins no conflict under schema
+     * validation, and the merge records its model apart from the map.
+     *
+     * @return void
+     */
+    public function testAdditionalResourceIsRecordedBesideTheCanonicalOne(): void
+    {
+        Config::set('api-toolkit.resources.validate_schemas', true);
+        Config::set('api-toolkit.resources.paths', [$this->fixturePath('Additional')]);
+        Config::set('api-toolkit.resources.resource_map', []);
+
+        $this->discovery()->merge();
+
+        self::assertSame([User::class => MemberResource::class], Config::get('api-toolkit.resources.resource_map'));
+        self::assertSame([MemberResource::class, MemberSummaryResource::class], Config::get(ResourceDiscovery::RESOURCES_KEY));
+        self::assertSame([MemberSummaryResource::class => [User::class]], ResourceDiscovery::additional());
+    }
+
+    /**
+     * Test that two canonical claims still conflict beside an additional one.
+     *
+     * @return void
+     */
+    public function testCanonicalClaimsStillConflictBesideAnAdditionalResource(): void
+    {
+        Config::set('api-toolkit.resources.validate_schemas', true);
+        Config::set('api-toolkit.resources.paths', [$this->fixturePath('Additional'), $this->fixturePath('Conflict')]);
+
+        $this->expectException(\LogicException::class);
+
+        $this->discovery()->discover();
+    }
+
+    /**
+     * Test that an additional resource of a missing model is skipped with a
+     * warning.
+     *
+     * @return void
+     */
+    public function testAdditionalResourceOfAMissingModelIsSkipped(): void
+    {
+        Log::shouldReceive('warning')
+            ->once()
+            ->withArgs(static fn (string $message): bool => str_contains($message, MissingModelSummaryResource::class) && str_contains($message, 'does not exist'));
+
+        Config::set('api-toolkit.resources.paths', [$this->fixturePath('AdditionalInvalid')]);
+
+        self::assertSame([], $this->discovery()->scan()['additional']);
+    }
+
+    /**
+     * Test that no additional resource is reported before a merge records any.
+     *
+     * @return void
+     */
+    public function testNoAdditionalResourceIsReportedBeforeAMerge(): void
+    {
+        Config::set(ResourceDiscovery::ADDITIONAL_KEY, null);
+
+        self::assertSame([], ResourceDiscovery::additional());
     }
 
     /**

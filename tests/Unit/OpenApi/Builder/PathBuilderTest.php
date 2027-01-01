@@ -104,6 +104,7 @@ use Tests\Fixtures\Resources\DocumentResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -3307,6 +3308,7 @@ final class PathBuilderTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($this->resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($this->resourceMap));
         $catalogue->method('getErrorCatalogue')->willReturn($app->make(ErrorCatalogueReader::class)->read());
         $catalogue->method('getQueryLimits')->willReturnCallback(static fn (): array => $app->make(MetadataCatalogue::class)->getQueryLimits());
         $catalogue->method('getPageSize')->willReturnCallback(PageSize::for(...));

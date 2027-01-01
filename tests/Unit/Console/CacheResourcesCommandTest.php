@@ -67,6 +67,7 @@ final class CacheResourcesCommandTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], require $this->compiledPath());
     }
 
@@ -91,6 +92,7 @@ final class CacheResourcesCommandTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], require $this->compiledPath());
     }
 
@@ -129,6 +131,7 @@ final class CacheResourcesCommandTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], require $this->compiledPath());
     }
 

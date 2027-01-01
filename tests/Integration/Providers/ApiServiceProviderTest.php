@@ -474,6 +474,7 @@ final class ApiServiceProviderTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], require $path);
     }
 
@@ -1260,6 +1261,7 @@ final class ApiServiceProviderTest extends TestCase
                 DiscoveredUserResource::class,
                 DiscoveredPostResource::class,
             ],
+            'additional' => [],
         ], require $path);
 
         $this->pendingArtisan('optimize:clear', ['--except' => 'config,cache,compiled,events,routes,views'])->assertExitCode(0)->run();

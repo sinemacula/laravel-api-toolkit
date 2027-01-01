@@ -18,6 +18,7 @@ use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Resources\V1\UserResource as V1UserResource;
 use Tests\Fixtures\Resources\V2\UserResource as V2UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 
 /**
  * Tests for the SchemaComponentName helper.
@@ -125,6 +126,7 @@ final class SchemaComponentNameTest extends TestCase
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn([User::class => 'Tests\Fixtures\Resources\MissingResource']);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of([User::class => 'Tests\Fixtures\Resources\MissingResource']));
 
         self::assertSame([User::class => 'Missing'], array_map(SchemaComponentName::fromResource(...), $catalogue->getResourceMap()));
     }

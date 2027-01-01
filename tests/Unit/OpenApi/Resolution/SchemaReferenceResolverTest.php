@@ -24,6 +24,7 @@ use Tests\Fixtures\OpenApi\WidgetShape;
 use Tests\Fixtures\Resources\CustomNamedResource;
 use Tests\Fixtures\Resources\PostResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -62,6 +63,7 @@ final class SchemaReferenceResolverTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn([User::class => UserResource::class, Organization::class => CustomNamedResource::class]);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of([User::class => UserResource::class, Organization::class => CustomNamedResource::class]));
 
         $this->shapes   = new DefinedSchemaRegistry;
         $this->enums    = new EnumSchemaRegistry;

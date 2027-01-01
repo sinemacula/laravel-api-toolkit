@@ -7,6 +7,7 @@ namespace SineMacula\ApiToolkit\Schema\Validation;
 use SineMacula\ApiToolkit\Contracts\SchemaIntrospectionProvider;
 use SineMacula\ApiToolkit\Contracts\SchemaValidationRule;
 use SineMacula\ApiToolkit\Exceptions\InvalidSchemaException;
+use SineMacula\ApiToolkit\Http\Resources\ResourceDiscovery;
 use SineMacula\ApiToolkit\Http\Resources\ResourceTypeIndex;
 use SineMacula\ApiToolkit\Schema\RelationTraversal;
 use SineMacula\ApiToolkit\Schema\SchemaCompiler;
@@ -60,9 +61,9 @@ final readonly class SchemaValidator
     }
 
     /**
-     * Run every rule over the resource map, every resource a filter reaches
-     * through it and every catalogued resource neither binds, keeping what
-     * could not be verified apart from the defects.
+     * Run every rule over the resource map, every additional resource, every
+     * resource a filter reaches through them and every catalogued resource left
+     * unbound, keeping what could not be verified apart from the defects.
      *
      * A reached resource is validated once per model it serves. An unbound one
      * is validated with no model, so the rules reading the model's table skip
@@ -76,14 +77,9 @@ final readonly class SchemaValidator
     public function report(array $resourceMap): SchemaValidationReport
     {
         $traversal = new RelationTraversal($this->introspector, $resourceMap);
-        $queue     = [];
-        $validated = [];
+        $queue     = $this->registeredPairs($resourceMap);
+        $validated = array_map(static fn (array $pair): string => $pair[0], $queue);
         $findings  = [];
-
-        foreach ($resourceMap as $modelClass => $resourceClass) {
-            $queue[]                                       = [$resourceClass, $modelClass];
-            $validated[$resourceClass . '|' . $modelClass] = $resourceClass;
-        }
 
         while ($queue !== []) {
 
@@ -115,6 +111,29 @@ final readonly class SchemaValidator
             unverified: array_values(array_filter($findings, static fn (object $finding): bool => $finding instanceof UnverifiedDeclaration)),
             resourceCount: count($validated) + count($unbound),
         );
+    }
+
+    /**
+     * List each registered resource with each model it presents, once per pair.
+     *
+     * @param  array<class-string, class-string>  $resourceMap
+     * @return array<string, array{class-string, class-string}>
+     */
+    private function registeredPairs(array $resourceMap): array
+    {
+        $pairs = [];
+
+        foreach ($resourceMap as $modelClass => $resourceClass) {
+            $pairs[$resourceClass . '|' . $modelClass] = [$resourceClass, $modelClass];
+        }
+
+        foreach (ResourceDiscovery::additional() as $resourceClass => $modelClasses) {
+            foreach ($modelClasses as $modelClass) {
+                $pairs[$resourceClass . '|' . $modelClass] = [$resourceClass, $modelClass];
+            }
+        }
+
+        return $pairs;
     }
 
     /**

@@ -135,7 +135,7 @@ final readonly class ExportOpenApiComponents
      */
     private function resourceSchemaNames(array $document): array
     {
-        $names = array_map(SchemaComponentName::fromResource(...), $this->catalogue->getResourceMap());
+        $names = array_map(SchemaComponentName::fromResource(...), array_keys($this->catalogue->getResourceModels()));
 
         return array_keys(array_intersect_key($this->componentSection($document, 'schemas'), array_flip($names)));
     }

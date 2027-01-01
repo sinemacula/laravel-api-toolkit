@@ -187,6 +187,22 @@ final class QuerySurfaceReaderTest extends TestCase
     }
 
     /**
+     * Test that an additional resource is read after the mapped ones, over each
+     * model it presents.
+     *
+     * @return void
+     */
+    public function testAdditionalResourcesAreRead(): void
+    {
+        $additional = [CappedPageUserResource::class => [User::class, TenantUser::class]];
+        $surfaces   = $this->reader()->read([Organization::class => OrganizationResource::class], $this->registry(), $additional);
+
+        self::assertSame(OrganizationResource::class, $surfaces[0]->resource);
+        self::assertSame(CappedPageUserResource::class, $surfaces[1]->resource);
+        self::assertSame([User::class, TenantUser::class], $surfaces[1]->models);
+    }
+
+    /**
      * Test that each surface lists every model it is bound to or reached
      * through, once.
      *

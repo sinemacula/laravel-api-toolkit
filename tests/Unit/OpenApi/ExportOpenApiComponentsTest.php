@@ -86,6 +86,7 @@ use Tests\Fixtures\OpenApi\PathResponseSchemaController;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\QueryableTagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
 
@@ -620,6 +621,7 @@ final class ExportOpenApiComponentsTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
         $catalogue->method('getOperatorsFor')->willReturnCallback(
             static fn (Capability $capability): array => array_values(array_intersect($capability->defaultOperators(), ['$eq', '$neq'])),
         );

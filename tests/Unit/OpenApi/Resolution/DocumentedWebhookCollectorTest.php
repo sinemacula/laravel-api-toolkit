@@ -28,6 +28,7 @@ use Tests\Fixtures\OpenApi\Webhooks\UserUpdatedWebhook;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookEnvelope;
 use Tests\Fixtures\OpenApi\Webhooks\WebhookPingedWebhook;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -267,6 +268,7 @@ final class DocumentedWebhookCollectorTest extends TestCase
     {
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
 
         return (new DocumentedWebhookCollector(
             $this->router(),
