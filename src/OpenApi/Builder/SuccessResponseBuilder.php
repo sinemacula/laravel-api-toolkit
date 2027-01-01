@@ -51,23 +51,30 @@ final readonly class SuccessResponseBuilder
 
     /**
      * Apply the action's declared status and headers to its default success
-     * response, adding the headers the route emits whatever the status.
+     * response, adding the headers the route emits whatever the status and
+     * those only a response with a body carries.
      *
      * @param  array<int|string, array<string, mixed>>  $responses
      * @param  class-string|null  $controllerClass
      * @param  string  $action
      * @param  array<string, array<string, mixed>>  $emitted
+     * @param  array<string, array<string, mixed>>  $bodyHeaders
      * @return array<int|string, array<string, mixed>>
      *
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseHeaderCollisionException
      * @throws \SineMacula\ApiToolkit\OpenApi\Exceptions\ResponseStatusConflictException
      */
-    public function declare(array $responses, ?string $controllerClass, string $action, array $emitted = []): array
+    public function declare(array $responses, ?string $controllerClass, string $action, array $emitted = [], array $bodyHeaders = []): array
     {
         $declared = $this->responseHeaders->forAction($controllerClass, $action);
 
         return array_map(
-            fn (array $response): array => $this->withHeaders($this->withHeaders($response, $emitted, $controllerClass, $action), $declared, $controllerClass, $action),
+            function (array $response) use ($controllerClass, $action, $emitted, $bodyHeaders, $declared): array {
+                $added    = isset($response['content']) ? [...$bodyHeaders, ...$emitted] : $emitted;
+                $response = $this->withHeaders($response, $added, $controllerClass, $action);
+
+                return $this->withHeaders($response, $declared, $controllerClass, $action);
+            },
             $this->withStatus($responses, $controllerClass, $action),
         );
     }

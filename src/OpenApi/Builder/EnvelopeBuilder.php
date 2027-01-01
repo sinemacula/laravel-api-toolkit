@@ -81,6 +81,16 @@ final readonly class EnvelopeBuilder
     }
 
     /**
+     * Build the headers of a response answering one versioned resource.
+     *
+     * @return array<string, array{'$ref': string}>
+     */
+    public function entityTagHeaders(): array
+    {
+        return [self::ETAG_HEADER_NAME => ['$ref' => self::HEADER_REF_PREFIX . self::ETAG_HEADER_NAME]];
+    }
+
+    /**
      * Build the single-resource envelope wrapping the given schema reference.
      *
      * @param  string  $schemaRef
