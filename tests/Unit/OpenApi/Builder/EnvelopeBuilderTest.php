@@ -29,6 +29,7 @@ final class EnvelopeBuilderTest extends TestCase
         $schema = (new EnvelopeBuilder)->buildSchemas()[EnvelopeBuilder::PAGINATION_META_SCHEMA_NAME];
 
         self::assertSame([
+            'title'      => 'Pagination Meta',
             'type'       => 'object',
             'properties' => [
                 'total' => [
@@ -57,6 +58,7 @@ final class EnvelopeBuilderTest extends TestCase
         $schema = (new EnvelopeBuilder)->buildSchemas()[EnvelopeBuilder::PAGINATION_LINKS_SCHEMA_NAME];
 
         self::assertSame([
+            'title'      => 'Pagination Links',
             'type'       => 'object',
             'properties' => [
                 'self'  => ['type' => 'string', 'format' => 'uri'],
@@ -99,6 +101,7 @@ final class EnvelopeBuilderTest extends TestCase
         $schema = (new EnvelopeBuilder)->buildSchemas()[EnvelopeBuilder::CURSOR_PAGINATION_META_SCHEMA_NAME];
 
         self::assertSame([
+            'title'      => 'Cursor Pagination Meta',
             'type'       => 'object',
             'properties' => [
                 'continue' => ['type' => 'boolean'],
@@ -118,6 +121,7 @@ final class EnvelopeBuilderTest extends TestCase
         $schema = (new EnvelopeBuilder)->buildSchemas()[EnvelopeBuilder::CURSOR_PAGINATION_LINKS_SCHEMA_NAME];
 
         self::assertSame([
+            'title'      => 'Cursor Pagination Links',
             'type'       => 'object',
             'properties' => [
                 'self' => ['type' => 'string', 'format' => 'uri'],

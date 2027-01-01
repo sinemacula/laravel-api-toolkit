@@ -17,6 +17,7 @@ use SineMacula\ApiToolkit\OpenApi\Contracts\MetadataCatalogue;
 use SineMacula\ApiToolkit\OpenApi\Examples\ExampleDate;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
+use SineMacula\ApiToolkit\OpenApi\Naming\SchemaTitle;
 use SineMacula\ApiToolkit\OpenApi\Resolution\FieldTypeResolver;
 use SineMacula\ApiToolkit\Schema\CompiledFieldDefinition;
 use SineMacula\ApiToolkit\Schema\CompiledSchema;
@@ -109,7 +110,7 @@ final readonly class ResourceSchemaBuilder
 
             $guard->claim($claimed, $name, $resourceClass);
 
-            $schemas[$name] = $this->buildResourceSchema($resourceClass, $modelClass, $built);
+            $schemas[$name] = ['title' => SchemaTitle::ofClass($resourceClass, $name), ...$this->buildResourceSchema($resourceClass, $modelClass, $built)];
         }
 
         return $schemas;

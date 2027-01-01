@@ -1207,6 +1207,7 @@
     "components": {
         "schemas": {
             "CursorPaginationLinks": {
+                "title": "Cursor Pagination Links",
                 "type": "object",
                 "properties": {
                     "self": {
@@ -1250,6 +1251,7 @@
                 ]
             },
             "CursorPaginationMeta": {
+                "title": "Cursor Pagination Meta",
                 "type": "object",
                 "properties": {
                     "continue": {
@@ -1647,6 +1649,7 @@
                 ]
             },
             "FilterableUser": {
+                "title": "Filterable User",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -1781,6 +1784,7 @@
                 ]
             },
             "FilterableUserFilters": {
+                "title": "Filterable User Filters",
                 "type": "object",
                 "properties": {
                     "id": {
@@ -1992,6 +1996,7 @@
                 "additionalProperties": false
             },
             "Organization": {
+                "title": "Organization",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -2056,6 +2061,7 @@
                 ]
             },
             "PaginationLinks": {
+                "title": "Pagination Links",
                 "type": "object",
                 "properties": {
                     "self": {
@@ -2111,6 +2117,7 @@
                 ]
             },
             "PaginationMeta": {
+                "title": "Pagination Meta",
                 "type": "object",
                 "properties": {
                     "total": {
@@ -2144,6 +2151,7 @@
                 ]
             },
             "Post": {
+                "title": "Post",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -2251,6 +2259,7 @@
                 ]
             },
             "PostFilters": {
+                "title": "Post Filters",
                 "type": "object",
                 "properties": {
                     "title": {

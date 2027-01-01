@@ -42,6 +42,7 @@ use Tests\Fixtures\Resources\CustomNamedResource;
 use Tests\Fixtures\Resources\ManualUserResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\PostResource;
+use Tests\Fixtures\Resources\TitledResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\TestCase;
 
@@ -142,9 +143,19 @@ final class FilterSchemaBuilderTest extends TestCase
     public function testASurfaceWithNoKeyAdmitsOnlyTheEmptyDocument(): void
     {
         self::assertSame(
-            ['type' => 'object', 'properties' => [], 'additionalProperties' => false],
+            ['title' => 'User Filters', 'type' => 'object', 'properties' => [], 'additionalProperties' => false],
             $this->document($this->surface(UserResource::class, [new QueryColumnDescriptor('name', 'name', sortable: true)])),
         );
+    }
+
+    /**
+     * Test that a filter document is titled after its resource's title.
+     *
+     * @return void
+     */
+    public function testTheDocumentIsTitledAfterItsResource(): void
+    {
+        self::assertSame('Account holder Filters', $this->document($this->surface(TitledResource::class, []))['title']);
     }
 
     /**
@@ -642,13 +653,13 @@ final class FilterSchemaBuilderTest extends TestCase
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor  $surface
      * @param  array<string, mixed>  $types
      * @param  int|null  $items
-     * @return array{type: string, properties: array<string, array<string, mixed>>, additionalProperties: bool}
+     * @return array{title: string, type: string, properties: array<string, array<string, mixed>>, additionalProperties: bool}
      */
     private function document(QuerySurfaceDescriptor $surface, array $types = [], ?int $items = 0): array
     {
         $schemas = $this->build([$surface], $types, $items);
 
-        /** @var array{type: string, properties: array<string, array<string, mixed>>, additionalProperties: bool} */
+        /** @var array{title: string, type: string, properties: array<string, array<string, mixed>>, additionalProperties: bool} */
         return $schemas[FilterSchemaBuilder::nameOf($surface->resource)];
     }
 

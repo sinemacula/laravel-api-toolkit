@@ -5,9 +5,10 @@ declare(strict_types = 1);
 namespace SineMacula\ApiToolkit\OpenApi\Attributes;
 
 /**
- * Set the title of an enum's component schema.
+ * Set the title of the component schema of a resource, enum or DefinesSchema
+ * class.
  *
- * Without one, the title is the component name in sentence case.
+ * Without one, the title is the component name in separate words.
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
  * @copyright   2026 Sine Macula Limited.

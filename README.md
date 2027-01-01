@@ -2028,11 +2028,15 @@ reference (an empty list when it accepts none). A field whose rules accept none 
 them, such as `string` on an int-backed enum or `integer` on a pure enum, is documented inline in its own type, listing
 each value in that type's form (`"2"` under `string`) where its rules accept it.
 
-The component's `title` is its name in sentence case, acronyms kept whole (`HTTPStatus` is `HTTP status`), unless
-`#[Title]` on the enum sets one. `#[Description]` on the enum sets the component's Markdown `description`, and on a case
-adds the case's entry to `x-enumDescriptions`, which maps each described value to its Markdown description for
-documentation renderers to table beside the values. Neither attribute accepts a blank string. Here the component is
-titled `Second factor` and describes `sms` alone:
+Every resource, filter, pagination, `DefinesSchema` and enum component has a `title`: its name in separate words,
+acronyms kept whole, in title case (`MemberRole` is `Member Role`), or sentence case for an enum (`HTTPStatus` is `HTTP
+status`). `#[Title]` on a resource, `DefinesSchema` class or enum sets one, a filter component follows its resource's,
+and a `title` in the `schema()` of a `DefinesSchema` class wins over both.
+
+`#[Description]` on the enum sets the component's Markdown `description`, and on a case adds the case's entry to
+`x-enumDescriptions`, which maps each described value to its Markdown description for documentation renderers to table
+beside the values. Neither attribute accepts a blank string. Here the component is titled `Second factor` and describes
+`sms` alone:
 
 ```php
 use SineMacula\ApiToolkit\OpenApi\Attributes\Description;
@@ -2282,7 +2286,7 @@ example sends every field that can be sent with the values it picks, so its pres
 repeats the field it confirms. To document another branch of a condition, give the field it reads a value with
 `fieldExamples()`. A response example holds each resource's required and default fields. A body that may take several
 shapes, such as an index's two pagination shapes or a `#[ResponseSchema]` naming several classes, carries one example
-per shape, keyed by its title or component name without spaces, such as `LengthAwarePage`, with the title as its
+per shape, keyed by its component name, else its title without spaces, such as `LengthAwarePage`, with the title as its
 `summary`. A multipart body takes no generated example.
 
 A page example shows the second page of five records at two a page, or fewer where `limit` allows fewer. Its links are

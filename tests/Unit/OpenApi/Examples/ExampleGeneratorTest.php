@@ -637,14 +637,14 @@ final class ExampleGeneratorTest extends TestCase
 
         self::assertIsArray($examples);
         self::assertSame([
-            'SignedIn'      => ['data' => ['status' => 'signed_in']],
-            'AwaitingACode' => ['data' => ['status' => 'pending']],
-            'Challenge'     => ['data' => ['status' => 'challenge']],
-            'Alternative4'  => ['data' => ['status' => 'locked']],
-            'SignedIn2'     => ['data' => ['status' => 'refreshed']],
+            'SignedIn'     => ['data' => ['status' => 'signed_in']],
+            'Pending'      => ['data' => ['status' => 'pending']],
+            'Challenge'    => ['data' => ['status' => 'challenge']],
+            'Alternative4' => ['data' => ['status' => 'locked']],
+            'SignedIn2'    => ['data' => ['status' => 'refreshed']],
         ], $this->values($examples));
         self::assertSame(
-            ['SignedIn' => 'Signed in', 'AwaitingACode' => 'Awaiting a code', 'Challenge' => null, 'Alternative4' => 'Alternative 4', 'SignedIn2' => 'Signed in 2'],
+            ['SignedIn' => 'Signed in', 'Pending' => 'Awaiting a code', 'Challenge' => null, 'Alternative4' => 'Alternative 4', 'SignedIn2' => 'Signed in 2'],
             array_map(static fn (array $example): ?string => $example['summary'] ?? null, $examples),
         );
     }

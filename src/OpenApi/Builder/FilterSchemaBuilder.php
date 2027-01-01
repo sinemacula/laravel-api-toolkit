@@ -13,6 +13,7 @@ use SineMacula\ApiToolkit\OpenApi\Metadata\QueryRelationDescriptor;
 use SineMacula\ApiToolkit\OpenApi\Metadata\QuerySurfaceDescriptor;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
+use SineMacula\ApiToolkit\OpenApi\Naming\SchemaTitle;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
 use SineMacula\ApiToolkit\Query\QueryCostLimits;
 use SineMacula\ApiToolkit\Repositories\Concerns\ColumnLiteral;
@@ -148,7 +149,9 @@ final readonly class FilterSchemaBuilder
 
             $guard->claim($claimed, $name, $surface->resource);
 
-            $schemas[$name] = $this->buildDocument($surface, $items);
+            $title = SchemaTitle::ofClass($surface->resource, SchemaComponentName::fromResource($surface->resource));
+
+            $schemas[$name] = ['title' => $title . ' ' . self::NAME_SUFFIX, ...$this->buildDocument($surface, $items)];
         }
 
         return $schemas;

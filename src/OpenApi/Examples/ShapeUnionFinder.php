@@ -94,8 +94,9 @@ final readonly class ShapeUnionFinder
     }
 
     /**
-     * Name a shape by its label without spaces, with the label as its summary,
-     * both suffixed with an ordinal when the name is taken.
+     * Name a shape by its target's component name, else its title or position,
+     * without spaces, and summarise it by its title, else that name. Both are
+     * suffixed with an ordinal when the name is taken.
      *
      * @param  string  $pointer
      * @param  int  $position
@@ -104,10 +105,14 @@ final readonly class ShapeUnionFinder
      */
     public function name(string $pointer, int $position, array $taken): array
     {
-        $label   = $this->label($pointer, $position);
-        $name    = Str::studly($label);
-        $unique  = $name;
-        $summary = $label;
+        $node      = (array) $this->schemas->node($pointer);
+        $component = is_string($node['$ref'] ?? null) ? self::componentOf($node['$ref']) : null;
+        $target    = $component === null ? [] : (array) $this->schemas->node(substr($node['$ref'], 1));
+        $title     = ($node + $target)['title']              ?? null;
+        $label     = is_string($title) ? $title : $component ?? 'Alternative ' . ($position + 1);
+        $name      = Str::studly($component ?? $label);
+        $unique    = $name;
+        $summary   = $label;
 
         for ($ordinal = 2; array_key_exists($unique, $taken); $ordinal++) {
             $unique  = $name . $ordinal;
@@ -118,25 +123,14 @@ final readonly class ShapeUnionFinder
     }
 
     /**
-     * Label a shape by its title, its target's title or component name, else
-     * its position.
+     * Read the component name a reference ends in.
      *
-     * @param  string  $pointer
-     * @param  int  $position
+     * @param  string  $reference
      * @return string
      */
-    private function label(string $pointer, int $position): string
+    private static function componentOf(string $reference): string
     {
-        $node      = (array) $this->schemas->node($pointer);
-        $reference = is_string($node['$ref'] ?? null) ? $node['$ref'] : null;
-        $target    = $reference === null ? [] : (array) $this->schemas->node(substr($reference, 1));
-
-        return match (true) {
-            is_string($node['title'] ?? null)   => $node['title'],
-            is_string($target['title'] ?? null) => $target['title'],
-            $reference !== null                 => str_replace(['~1', '~0'], ['/', '~'], substr((string) strrchr($reference, '/'), 1)),
-            default                             => 'Alternative ' . ($position + 1),
-        };
+        return str_replace(['~1', '~0'], ['/', '~'], substr((string) strrchr($reference, '/'), 1));
     }
 
     /**

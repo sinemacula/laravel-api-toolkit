@@ -1183,7 +1183,7 @@ final class OpenApiExporterValidityTest extends TestCase
         );
         self::assertIsArray($document['components']['schemas']);
         self::assertArrayHasKey('User', $document['components']['schemas']);
-        self::assertSame(['title' => 'SignedInShape', ...SignedInShape::schema()], $document['components']['schemas']['SignedInShape']);
+        self::assertSame(['title' => 'Signed In Shape', ...SignedInShape::schema()], $document['components']['schemas']['SignedInShape']);
 
         self::assertTrue(
             $this->validateDocument($document)->isValid(),

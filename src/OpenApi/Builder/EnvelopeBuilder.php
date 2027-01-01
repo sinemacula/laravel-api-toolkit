@@ -231,6 +231,7 @@ final readonly class EnvelopeBuilder
     private function buildPaginationMeta(): array
     {
         return [
+            'title'      => 'Pagination Meta',
             'type'       => 'object',
             'properties' => [
                 'total' => [
@@ -257,6 +258,7 @@ final readonly class EnvelopeBuilder
     private function buildPaginationLinks(): array
     {
         return [
+            'title'      => 'Pagination Links',
             'type'       => 'object',
             'properties' => [
                 'self'  => $this->uri(),
@@ -278,6 +280,7 @@ final readonly class EnvelopeBuilder
     private function buildCursorPaginationMeta(): array
     {
         return [
+            'title'      => 'Cursor Pagination Meta',
             'type'       => 'object',
             'properties' => [
                 'continue' => ['type' => 'boolean'],
@@ -295,6 +298,7 @@ final readonly class EnvelopeBuilder
     private function buildCursorPaginationLinks(): array
     {
         return [
+            'title'      => 'Cursor Pagination Links',
             'type'       => 'object',
             'properties' => [
                 'self' => $this->uri(),

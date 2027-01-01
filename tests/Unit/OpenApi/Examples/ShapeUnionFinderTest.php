@@ -107,9 +107,9 @@ final class ShapeUnionFinderTest extends TestCase
     }
 
     /**
-     * Test that a shape is named by its title, its target's title or component
-     * name, else its position, without spaces, and summarised by the label, an
-     * ordinal suffixing both when the name is taken however it was spelled.
+     * Test that a shape is named by its component, else its title or position,
+     * without spaces, and summarised by its title, an ordinal suffixing both
+     * when the name is taken however it was spelled.
      *
      * @return void
      */
@@ -127,7 +127,7 @@ final class ShapeUnionFinderTest extends TestCase
         self::assertSame(['SignedIn', 'Signed in'], $finder->name(self::BODY . '/oneOf/0', 0, []));
         self::assertSame(['SignedIn2', 'Signed in 2'], $finder->name(self::BODY . '/oneOf/0', 0, ['SignedIn' => 1]));
         self::assertSame(['SignedIn3', 'Signed in 3'], $finder->name(self::BODY . '/oneOf/0', 0, ['SignedIn' => 1, 'SignedIn2' => 2]));
-        self::assertSame(['AwaitingACode', 'Awaiting a code'], $finder->name(self::BODY . '/oneOf/1', 1, []));
+        self::assertSame(['Titled', 'Awaiting a code'], $finder->name(self::BODY . '/oneOf/1', 1, []));
         self::assertSame(['Shape', 'Shape'], $finder->name(self::BODY . '/oneOf/2', 2, []));
         self::assertSame(['A/b', 'a/b'], $finder->name(self::BODY . '/oneOf/3', 3, []));
         self::assertSame(['Alternative5', 'Alternative 5'], $finder->name(self::BODY . '/oneOf/4', 4, []));
