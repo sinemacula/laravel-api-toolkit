@@ -118,6 +118,7 @@ use Tests\Fixtures\Resources\FiltersNamedResource;
 use Tests\Fixtures\Resources\OrganizationResource;
 use Tests\Fixtures\Resources\TagResource;
 use Tests\Fixtures\Resources\UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\Fixtures\Versioning\RemoveLegacyReports;
 use Tests\Fixtures\Versioning\ScriptedChange;
 use Tests\TestCase;
@@ -2589,6 +2590,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
         $catalogue->method('getOperatorsFor')->willReturnCallback(
             static fn (Capability $capability): array => array_values(array_intersect($capability->defaultOperators(), ['$eq', '$neq'])),
         );

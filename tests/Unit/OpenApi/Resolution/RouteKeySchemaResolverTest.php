@@ -32,6 +32,7 @@ use Tests\Fixtures\Models\Voucher;
 use Tests\Fixtures\Resources\GradedTicketResource;
 use Tests\Fixtures\Resources\KeyExampleTicketResource;
 use Tests\Fixtures\Resources\TicketResource;
+use Tests\Fixtures\Support\ResourceModels;
 
 /**
  * Tests for the route key schema resolver.
@@ -583,6 +584,7 @@ final class RouteKeySchemaResolverTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
 
         return new RouteKeySchemaResolver(
             $catalogue,

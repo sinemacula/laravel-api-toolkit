@@ -230,8 +230,8 @@ final readonly class DocumentedRouteCollector
 
     /**
      * Resolve the registered resource the action declares it answers with
-     * through the query, read over the action's own model when it serves the
-     * same resource, else over the one model the map pairs with it.
+     * through the query, read over the action's own model when the resource
+     * presents it, else over the one model registered for it.
      *
      * @param  class-string|null  $controllerClass
      * @param  string  $action
@@ -254,9 +254,11 @@ final readonly class DocumentedRouteCollector
         }
 
         /** @var list<class-string<\Illuminate\Database\Eloquent\Model>> $models */
-        $models = $resource !== null && $resource['resource'] === $class
-            ? [$resource['model']]
-            : array_keys($this->catalogue->getResourceMap(), $class, true);
+        $models = $this->catalogue->getResourceModels()[$class] ?? [];
+
+        if ($resource !== null && in_array($resource['model'], $models, true)) {
+            $models = [$resource['model']];
+        }
 
         return count($models) === 1
             ? ['model' => $models[0], 'resource' => $class, 'schema' => SchemaComponentName::fromResource($class), 'collection' => $directive->collection]

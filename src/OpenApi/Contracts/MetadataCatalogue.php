@@ -25,6 +25,13 @@ interface MetadataCatalogue
     public function getResourceMap(): array;
 
     /**
+     * Return the models each registered resource presents, canonical or not.
+     *
+     * @return array<class-string, non-empty-list<class-string>>
+     */
+    public function getResourceModels(): array;
+
+    /**
      * Return the registered filter operator tokens a column declaring the
      * capability answers.
      *

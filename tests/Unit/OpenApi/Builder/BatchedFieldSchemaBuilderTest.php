@@ -36,12 +36,12 @@ final class BatchedFieldSchemaBuilderTest extends TestCase
         self::assertSame([
             [BatchedUserResource::class, User::class],
             [PresenceResource::class, \stdClass::class],
-        ], $builder->documented([User::class => BatchedUserResource::class]));
+        ], $builder->documented([BatchedUserResource::class => [User::class]]));
 
         self::assertSame([
             [BatchedUserResource::class, User::class],
             [PresenceResource::class, \ArrayObject::class],
-        ], $builder->documented([User::class => BatchedUserResource::class, \ArrayObject::class => PresenceResource::class]));
+        ], $builder->documented([BatchedUserResource::class => [User::class], PresenceResource::class => [\ArrayObject::class, User::class]]));
     }
 
     /**

@@ -7,9 +7,7 @@ namespace SineMacula\ApiToolkit\Http\Resources;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
-use SineMacula\ApiToolkit\Attributes\ForModel;
 use SineMacula\ApiToolkit\Config\ResourceSettings;
-use SineMacula\ApiToolkit\Contracts\ApiResourceInterface;
 
 /**
  * Boot-time discovery of attribute-bound API resources.
@@ -20,6 +18,7 @@ use SineMacula\ApiToolkit\Contracts\ApiResourceInterface;
  * @phpstan-type Catalogue array{
  *     bindings: array<class-string, class-string>,
  *     resources: list<class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface>>,
+ *     additional: array<class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface>, non-empty-list<class-string<\Illuminate\Database\Eloquent\Model>>>,
  * }
  *
  * @author      Ben Carey <bdmc@sinemacula.co.uk>
@@ -33,8 +32,11 @@ final readonly class ResourceDiscovery
     /** @var string The config key recording the bindings the merge added */
     public const string CONTRIBUTED_KEY = 'api-toolkit.resources.discovered_bindings';
 
+    /** @var string The config key holding each additional resource's models */
+    public const string ADDITIONAL_KEY = 'api-toolkit.resources.additional_resources';
+
     /** @var list<string> The config keys the merge writes, which are not settings */
-    public const array INTERNAL_KEYS = [self::RESOURCES_KEY, self::CONTRIBUTED_KEY];
+    public const array INTERNAL_KEYS = [self::RESOURCES_KEY, self::CONTRIBUTED_KEY, self::ADDITIONAL_KEY];
 
     /**
      * Create a new resource discovery instance.
@@ -47,6 +49,20 @@ final readonly class ResourceDiscovery
         /** The application whose bootstrap cache holds the compiled map. */
         private Application $app,
     ) {}
+
+    /**
+     * Return the models of each additional resource, as the merge recorded
+     * them.
+     *
+     * @return array<class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface>, non-empty-list<class-string<\Illuminate\Database\Eloquent\Model>>>
+     */
+    public static function additional(): array
+    {
+        $additional = Config::get(self::ADDITIONAL_KEY);
+
+        /** @var array<class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface>, non-empty-list<class-string<\Illuminate\Database\Eloquent\Model>>> */
+        return is_array($additional) ? $additional : [];
+    }
 
     /**
      * Discover the model to resource bindings, preferring the compiled map.
@@ -72,6 +88,7 @@ final readonly class ResourceDiscovery
         $discovered = $catalogue['bindings'];
 
         Config::set(self::RESOURCES_KEY, $catalogue['resources']);
+        Config::set(self::ADDITIONAL_KEY, $catalogue['additional']);
 
         if ($discovered === [] && $this->contributedMap() === []) {
             return;
@@ -165,7 +182,10 @@ final readonly class ResourceDiscovery
             return null;
         }
 
-        $complete = is_array($catalogue) && is_array($catalogue['bindings'] ?? null) && is_array($catalogue['resources'] ?? null);
+        $complete = is_array($catalogue)
+            && is_array($catalogue['bindings'] ?? null)
+            && is_array($catalogue['resources'] ?? null)
+            && is_array($catalogue['additional'] ?? null);
 
         /** @var Catalogue|null */
         return $complete ? $catalogue : null;
@@ -181,8 +201,40 @@ final readonly class ResourceDiscovery
      */
     private function scanFiles(array $files): array
     {
-        $bindings  = [];
-        $resources = [];
+        $bindings   = [];
+        $resources  = [];
+        $additional = [];
+
+        foreach ($this->declarations($files) as $declaration) {
+
+            $bindings = $this->bindClass($bindings, $declaration);
+            $models   = $declaration->additionalModels();
+
+            if (!$declaration->isResource()) {
+                continue;
+            }
+
+            $resources[] = $declaration->class;
+
+            if ($models === []) {
+                continue;
+            }
+
+            $additional[$declaration->class] = $models;
+        }
+
+        return ['bindings' => $bindings, 'resources' => $resources, 'additional' => $additional];
+    }
+
+    /**
+     * Read the declaration of each autoloadable class in the given files.
+     *
+     * @param  array<int, string>  $files
+     * @return array<class-string, \SineMacula\ApiToolkit\Http\Resources\ResourceDeclaration>
+     */
+    private function declarations(array $files): array
+    {
+        $declarations = [];
 
         foreach ($files as $file) {
             foreach ($this->classesFromFile($file) as $class) {
@@ -191,73 +243,39 @@ final readonly class ResourceDiscovery
                     continue;
                 }
 
-                $bindings = $this->bindClass($bindings, $class);
-
-                if (!self::isResource($class)) {
-                    continue;
-                }
-
-                $resources[$class] = $class;
+                $declarations[$class] = new ResourceDeclaration($class);
             }
         }
 
-        return ['bindings' => $bindings, 'resources' => array_values($resources)];
+        return $declarations;
     }
 
     /**
-     * Determine whether the given class is an instantiable API resource with a
-     * resource type.
-     *
-     * @param  class-string  $class
-     * @return bool
-     *
-     * @phpstan-assert-if-true class-string<\SineMacula\ApiToolkit\Contracts\ApiResourceInterface> $class
-     */
-    private static function isResource(string $class): bool
-    {
-        $reflection = new \ReflectionClass($class);
-
-        if (!$reflection->isInstantiable() || !$reflection->implementsInterface(ApiResourceInterface::class)) {
-            return false;
-        }
-
-        try {
-            $class::getResourceType();
-        } catch (\LogicException) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * Merge the bindings declared by the given class into the map.
+     * Merge the canonical bindings of the given declaration into the map.
      *
      * The first binding wins.
      *
      * @param  array<class-string, class-string>  $map
-     * @param  class-string  $class
+     * @param  \SineMacula\ApiToolkit\Http\Resources\ResourceDeclaration  $declaration
      * @return array<class-string, class-string>
      */
-    private function bindClass(array $map, string $class): array
+    private function bindClass(array $map, ResourceDeclaration $declaration): array
     {
-        foreach ((new \ReflectionClass($class))->getAttributes(ForModel::class) as $attribute) {
-
-            $model = $attribute->newInstance()->model;
+        foreach ($declaration->canonicalModels() as $model) {
 
             if (isset($map[$model])) {
-                $this->reportConflict($map, $class, $model);
+                $this->reportConflict($map, $declaration->class, $model);
                 continue;
             }
 
-            $diagnosis = $this->diagnoseBinding($class, $model);
+            $diagnosis = $declaration->diagnose($model);
 
             if ($diagnosis !== null) {
                 Log::warning($diagnosis);
                 continue;
             }
 
-            $map[$model] = $class;
+            $map[$model] = $declaration->class;
         }
 
         return $map;
@@ -283,7 +301,7 @@ final readonly class ResourceDiscovery
 
         $message = sprintf(
             'Resource discovery found multiple resources for model [%s]: keeping [%s], ignoring [%s]. '
-            . 'Declare the canonical resource in the resource_map to resolve the ambiguity.',
+            . 'Declare the canonical resource in the resource_map, or the others with canonical: false.',
             $model,
             $map[$model],
             $class,
@@ -294,26 +312,6 @@ final readonly class ResourceDiscovery
         }
 
         Log::warning($message);
-    }
-
-    /**
-     * Diagnose the discovered binding, returning the rejection message or null.
-     *
-     * @param  class-string  $class
-     * @param  string  $model
-     * @return string|null
-     */
-    private function diagnoseBinding(string $class, string $model): ?string
-    {
-        if (!self::isResource($class)) {
-            return sprintf('Resource discovery skipped [%s]: it declares a model binding but is not an instantiable API resource with a resource type.', $class);
-        }
-
-        if (!class_exists($model)) {
-            return sprintf('Resource discovery skipped [%s]: its declared model [%s] does not exist.', $class, $model);
-        }
-
-        return null;
     }
 
     /**

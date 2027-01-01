@@ -63,6 +63,7 @@ use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Resources\V1\UserResource as V1UserResource;
 use Tests\Fixtures\Resources\V2\UserResource as V2UserResource;
 use Tests\Fixtures\Resources\V3\UserResource as V3UserResource;
+use Tests\Fixtures\Support\ResourceModels;
 use Tests\TestCase;
 
 /**
@@ -688,6 +689,7 @@ final class ResourceSchemaBuilderTest extends TestCase
 
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn(['GhostModel' => 'GhostResource']);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of(['GhostModel' => 'GhostResource']));
 
         $ghost = (new ResourceSchemaBuilder($catalogue, $this->resolver(), $this->introspector(), $this->scopes()))->build()['Ghost'];
 
@@ -1701,6 +1703,7 @@ final class ResourceSchemaBuilderTest extends TestCase
         $registry  = $this->registry();
         $catalogue = self::createStub(MetadataCatalogue::class);
         $catalogue->method('getResourceMap')->willReturn($resourceMap);
+        $catalogue->method('getResourceModels')->willReturn(ResourceModels::of($resourceMap));
         $catalogue->method('getOperatorsFor')->willReturnCallback($registry->tokensFor(...));
 
         return new ResourceSchemaBuilder($catalogue, $this->resolver($enums), $this->introspector(), $this->scopes());

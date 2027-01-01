@@ -116,6 +116,28 @@ final class ConfigMetadataCatalogueTest extends TestCase
     }
 
     /**
+     * Test that each resource lists every model it presents once, canonical or
+     * not.
+     *
+     * @return void
+     */
+    public function testGetResourceModelsListsCanonicalAndAdditionalModels(): void
+    {
+        Config::set('api-toolkit.resources.paths', []);
+        Config::set('api-toolkit.resources.resource_map', [User::class => UserResource::class, Post::class => PostResource::class]);
+        Config::set(ResourceDiscovery::ADDITIONAL_KEY, [
+            CappedPageUserResource::class => [User::class, User::class],
+            UserResource::class           => [User::class, Post::class],
+        ]);
+
+        self::assertSame([
+            UserResource::class           => [User::class, Post::class],
+            PostResource::class           => [Post::class],
+            CappedPageUserResource::class => [User::class],
+        ], $this->makeCatalogue()->getResourceModels());
+    }
+
+    /**
      * Test that discovered resources appear even with an empty config map.
      *
      * @return void

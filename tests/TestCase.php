@@ -199,7 +199,7 @@ abstract class TestCase extends OrchestraTestCase
      */
     protected function writeCompiledMap(array $map): string
     {
-        $catalogue = ['bindings' => $map, 'resources' => array_values(array_unique($map))];
+        $catalogue = ['bindings' => $map, 'resources' => array_values(array_unique($map)), 'additional' => []];
 
         return $this->writeCompiledResources('<?php return ' . var_export($catalogue, true) . ';');
     }

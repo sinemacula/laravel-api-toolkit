@@ -85,6 +85,8 @@ Then run `php artisan migrate` and `php artisan api-toolkit:validate-schemas`.
   alias, so renaming it orphans polymorphic rows. README "Schema-Driven ApiResource".
 - Resources under `app/Http/Resources` and `app/*/Http/Resources` are discovered unless `api-toolkit.resources.paths`
   says otherwise; bind any other in `api-toolkit.resources.resource_map`. README "Schema-Driven ApiResource".
+- Declare a second resource of a model with `#[ForModel(Model::class, canonical: false)]`, and name it in the action's
+  `#[ResponseSchema]`. README "Schema-Driven ApiResource".
 - A model relation method needs a `Relation` return type (`HasMany`, `BelongsTo`, ...); without one it is silently not
   a relation. UPGRADE "Changed: relation detection requires return type declarations".
 - `schema()` runs once per worker and is shared by every request, so it must not read the request, user, tenant, clock

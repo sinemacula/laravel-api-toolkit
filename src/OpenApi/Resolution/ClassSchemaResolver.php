@@ -126,7 +126,7 @@ final readonly class ClassSchemaResolver
     public function isRegisteredResource(string $class): bool
     {
         return is_subclass_of($class, JsonResource::class)
-            && in_array($class, $this->catalogue->getResourceMap(), true);
+            && array_key_exists($class, $this->catalogue->getResourceModels());
     }
 
     /**
