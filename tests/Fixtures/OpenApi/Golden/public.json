@@ -2842,6 +2842,7 @@
                 ]
             },
             "Error10001": {
+                "title": "Unknown Error",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -2878,6 +2879,7 @@
                 ]
             },
             "Error10101": {
+                "title": "Unauthenticated",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -2914,6 +2916,7 @@
                 ]
             },
             "Error10102": {
+                "title": "Forbidden",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -2958,6 +2961,7 @@
                 ]
             },
             "Error10103": {
+                "title": "Not Found",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -2994,6 +2998,7 @@
                 ]
             },
             "Error10106": {
+                "title": "Invalid Input",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -3044,6 +3049,7 @@
                 ]
             },
             "Error10108": {
+                "title": "Conflict",
                 "type": "object",
                 "properties": {
                     "error": {
@@ -3080,6 +3086,7 @@
                 ]
             },
             "Error10201": {
+                "title": "Query Too Expensive",
                 "type": "object",
                 "properties": {
                     "error": {
