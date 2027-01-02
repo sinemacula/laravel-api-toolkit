@@ -28,7 +28,7 @@ final readonly class EnumDocumentation
     public static function title(string $enum): string
     {
         return self::attribute(new \ReflectionEnum($enum), Title::class)->title
-            ?? SchemaTitle::fromName(SchemaComponentName::fromClass($enum));
+            ?? SchemaTitle::inSentenceCase(SchemaComponentName::fromClass($enum));
     }
 
     /**

@@ -21,6 +21,7 @@ use Tests\Fixtures\Models\User;
 use Tests\Fixtures\OpenApi\Alternate\SignedInShape as AlternateSignedInShape;
 use Tests\Fixtures\OpenApi\ConfigurableShape;
 use Tests\Fixtures\OpenApi\MfaChallengeShape;
+use Tests\Fixtures\OpenApi\OneTimeCodeShape;
 use Tests\Fixtures\OpenApi\OtherConfigurableShape;
 use Tests\Fixtures\OpenApi\SignedInShape;
 use Tests\Fixtures\OpenApi\TitledShape;
@@ -82,8 +83,8 @@ final class DefinedSchemaBuilderTest extends TestCase
         $schemas = $this->build([WidgetShape::class, SignedInShape::class], [], $claimed);
 
         self::assertSame([
-            'WidgetShape'   => ['title' => 'WidgetShape', ...WidgetShape::schema()],
-            'SignedInShape' => ['title' => 'SignedInShape', ...SignedInShape::schema()],
+            'WidgetShape'   => ['title' => 'Widget Shape', ...WidgetShape::schema()],
+            'SignedInShape' => ['title' => 'Signed In Shape', ...SignedInShape::schema()],
         ], $schemas);
         self::assertSame('title', array_key_first($schemas['WidgetShape']));
     }
@@ -99,7 +100,22 @@ final class DefinedSchemaBuilderTest extends TestCase
 
         $schemas = $this->build([MfaChallengeShape::class], [], $claimed);
 
-        self::assertSame(['MfaChallenge' => ['title' => 'MfaChallenge', ...MfaChallengeShape::schema()]], $schemas);
+        self::assertSame(['MfaChallenge' => ['title' => 'Mfa Challenge', ...MfaChallengeShape::schema()]], $schemas);
+    }
+
+    /**
+     * Test that a #[Title] titles the component and leaves its name.
+     *
+     * @return void
+     */
+    public function testTitleAttributeTitlesTheComponent(): void
+    {
+        $claimed = [];
+
+        self::assertSame(
+            ['OneTimeCodeShape' => ['title' => 'One-time passcode', 'type' => 'object']],
+            $this->build([OneTimeCodeShape::class], [], $claimed),
+        );
     }
 
     /**
@@ -185,7 +201,7 @@ final class DefinedSchemaBuilderTest extends TestCase
 
         $schemas = $this->build([SelfDescribingPlan::class], [UserStatus::class], $claimed);
 
-        self::assertSame(['SelfDescribingPlan' => ['title' => 'SelfDescribingPlan', ...SelfDescribingPlan::schema()]], $schemas);
+        self::assertSame(['SelfDescribingPlan' => ['title' => 'Self Describing Plan', ...SelfDescribingPlan::schema()]], $schemas);
         self::assertSame(['SelfDescribingPlan' => SelfDescribingPlan::class], $claimed);
     }
 
@@ -225,12 +241,12 @@ final class DefinedSchemaBuilderTest extends TestCase
         $claimed = [];
 
         self::assertSame([
-            'ConfigurableShape' => ['title' => 'ConfigurableShape', 'type' => 'object', 'properties' => [
+            'ConfigurableShape' => ['title' => 'Configurable Shape', 'type' => 'object', 'properties' => [
                 'status' => ['$ref' => '#/components/schemas/UserStatus'],
                 'user'   => ['$ref' => '#/components/schemas/User'],
                 'widget' => ['$ref' => '#/components/schemas/WidgetShape'],
             ]],
-            'WidgetShape' => ['title' => 'WidgetShape', ...WidgetShape::schema()],
+            'WidgetShape' => ['title' => 'Widget Shape', ...WidgetShape::schema()],
         ], $this->build([ConfigurableShape::class], [], $claimed));
         self::assertSame(['ConfigurableShape' => ConfigurableShape::class, 'WidgetShape' => WidgetShape::class], $claimed);
         self::assertSame([UserStatus::class], $this->enums->classes());
@@ -254,12 +270,12 @@ final class DefinedSchemaBuilderTest extends TestCase
 
         self::assertSame([
             'ConfigurableShape' => [
-                'title' => 'ConfigurableShape',
+                'title' => 'Configurable Shape',
                 'type'  => 'array',
                 'items' => ['$ref' => '#/components/schemas/ConfigurableShape'],
                 'not'   => ['$ref' => '#/components/schemas/OtherConfigurableShape'],
             ],
-            'OtherConfigurableShape' => ['title' => 'OtherConfigurableShape', 'not' => ['$ref' => '#/components/schemas/ConfigurableShape']],
+            'OtherConfigurableShape' => ['title' => 'Other Configurable Shape', 'not' => ['$ref' => '#/components/schemas/ConfigurableShape']],
         ], $this->build([ConfigurableShape::class], [], $claimed));
     }
 

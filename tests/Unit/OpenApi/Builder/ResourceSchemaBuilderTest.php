@@ -58,7 +58,9 @@ use Tests\Fixtures\Resources\ProfiledUserResource;
 use Tests\Fixtures\Resources\ProfileResource;
 use Tests\Fixtures\Resources\RestorableArticleResource;
 use Tests\Fixtures\Resources\SearchableUserResource;
+use Tests\Fixtures\Resources\TaggedArticleResource;
 use Tests\Fixtures\Resources\TagResource;
+use Tests\Fixtures\Resources\TitledResource;
 use Tests\Fixtures\Resources\UserResource;
 use Tests\Fixtures\Resources\V1\UserResource as V1UserResource;
 use Tests\Fixtures\Resources\V2\UserResource as V2UserResource;
@@ -90,6 +92,21 @@ final class ResourceSchemaBuilderTest extends TestCase
         SchemaCompiler::clearCache();
 
         parent::tearDown();
+    }
+
+    /**
+     * Test that a resource is titled by its attribute, else its component name
+     * in title case.
+     *
+     * @return void
+     */
+    public function testAResourceIsTitledByItsAttributeElseItsName(): void
+    {
+        $schemas = $this->makeBuilder([User::class => TitledResource::class, Article::class => TaggedArticleResource::class])->build();
+
+        self::assertSame('Account holder', $schemas['Titled']['title'] ?? null);
+        self::assertSame('Tagged Article', $schemas['TaggedArticle']['title'] ?? null);
+        self::assertSame('title', array_key_first($schemas['Titled']));
     }
 
     /**

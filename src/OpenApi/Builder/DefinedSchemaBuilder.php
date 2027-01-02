@@ -7,6 +7,7 @@ namespace SineMacula\ApiToolkit\OpenApi\Builder;
 use SineMacula\ApiToolkit\OpenApi\Exceptions\SchemaNameCollisionException;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaComponentName;
 use SineMacula\ApiToolkit\OpenApi\Naming\SchemaNameCollisionGuard;
+use SineMacula\ApiToolkit\OpenApi\Naming\SchemaTitle;
 use SineMacula\ApiToolkit\OpenApi\Resolution\SchemaReferenceResolver;
 use SineMacula\ApiToolkit\OpenApi\Schema\DefinedSchemaRegistry;
 use SineMacula\ApiToolkit\OpenApi\Schema\EnumSchemaRegistry;
@@ -80,7 +81,7 @@ final readonly class DefinedSchemaBuilder
 
             $guard->claim($claimed, $name, $class);
 
-            $schemas[$name] = ['title' => $name, ...$fragment];
+            $schemas[$name] = ['title' => SchemaTitle::ofClass($class, $name), ...$fragment];
         }
 
         return $schemas;

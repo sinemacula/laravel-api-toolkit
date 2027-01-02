@@ -2781,6 +2781,7 @@
     "components": {
         "schemas": {
             "CursorPaginationLinks": {
+                "title": "Cursor Pagination Links",
                 "type": "object",
                 "properties": {
                     "self": {
@@ -2824,6 +2825,7 @@
                 ]
             },
             "CursorPaginationMeta": {
+                "title": "Cursor Pagination Meta",
                 "type": "object",
                 "properties": {
                     "continue": {
@@ -3149,6 +3151,7 @@
                 ]
             },
             "Organization": {
+                "title": "Organization",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -3213,11 +3216,13 @@
                 ]
             },
             "OrganizationFilters": {
+                "title": "Organization Filters",
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
             },
             "PaginationLinks": {
+                "title": "Pagination Links",
                 "type": "object",
                 "properties": {
                     "self": {
@@ -3273,6 +3278,7 @@
                 ]
             },
             "PaginationMeta": {
+                "title": "Pagination Meta",
                 "type": "object",
                 "properties": {
                     "total": {
@@ -3306,6 +3312,7 @@
                 ]
             },
             "Post": {
+                "title": "Post",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -3411,6 +3418,7 @@
                 ]
             },
             "PostFilters": {
+                "title": "Post Filters",
                 "type": "object",
                 "properties": {
                     "title": {
@@ -3463,7 +3471,7 @@
                 "additionalProperties": false
             },
             "SignedInShape": {
-                "title": "SignedInShape",
+                "title": "Signed In Shape",
                 "type": "object",
                 "properties": {
                     "status": {
@@ -3479,6 +3487,7 @@
                 ]
             },
             "Tag": {
+                "title": "Tag",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -3529,11 +3538,13 @@
                 ]
             },
             "TagFilters": {
+                "title": "Tag Filters",
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
             },
             "TaggedArticle": {
+                "title": "Tagged Article",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -3684,6 +3695,7 @@
                 ]
             },
             "TaggedArticleFilters": {
+                "title": "Tagged Article Filters",
                 "type": "object",
                 "properties": {
                     "status": {
@@ -3881,6 +3893,7 @@
                 "additionalProperties": false
             },
             "User": {
+                "title": "User",
                 "type": "object",
                 "properties": {
                     "_type": {
@@ -4101,6 +4114,7 @@
                 ]
             },
             "UserFilters": {
+                "title": "User Filters",
                 "type": "object",
                 "properties": {
                     "id": {

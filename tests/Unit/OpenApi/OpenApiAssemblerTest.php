@@ -1444,7 +1444,7 @@ final class OpenApiAssemblerTest extends TestCase
         $schemas = $this->assemble()['components']['schemas'];
 
         self::assertIsArray($schemas);
-        self::assertSame(['title' => 'WidgetShape', ...WidgetShape::schema()], $schemas['WidgetShape']);
+        self::assertSame(['title' => 'Widget Shape', ...WidgetShape::schema()], $schemas['WidgetShape']);
     }
 
     /**
@@ -1460,8 +1460,8 @@ final class OpenApiAssemblerTest extends TestCase
         $schemas = $this->assemble()['components']['schemas'];
 
         self::assertIsArray($schemas);
-        self::assertSame(['title' => 'SignedInShape', ...SignedInShape::schema()], $schemas['SignedInShape']);
-        self::assertSame(['title' => 'MfaChallenge', ...MfaChallengeShape::schema()], $schemas['MfaChallenge']);
+        self::assertSame(['title' => 'Signed In Shape', ...SignedInShape::schema()], $schemas['SignedInShape']);
+        self::assertSame(['title' => 'Mfa Challenge', ...MfaChallengeShape::schema()], $schemas['MfaChallenge']);
     }
 
     /**
@@ -1479,7 +1479,7 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertSame($reference, $document['paths']['/widget']['get']['responses']['200']['content']['application/json']['schema']['properties']['data']);
         self::assertSame($reference, $document['paths']['/jobs']['post']['responses']['202']['content']['application/json']['schema']['properties']['data']);
-        self::assertSame(['title' => 'WidgetShape', ...WidgetShape::schema()], $document['components']['schemas']['WidgetShape']);
+        self::assertSame(['title' => 'Widget Shape', ...WidgetShape::schema()], $document['components']['schemas']['WidgetShape']);
     }
 
     /**
@@ -1569,7 +1569,7 @@ final class OpenApiAssemblerTest extends TestCase
         $schemas = $this->assemble()['components']['schemas'];
 
         self::assertIsArray($schemas);
-        self::assertSame(['title' => 'SelfDescribingPlan', ...SelfDescribingPlan::schema()], $schemas['SelfDescribingPlan']);
+        self::assertSame(['title' => 'Self Describing Plan', ...SelfDescribingPlan::schema()], $schemas['SelfDescribingPlan']);
     }
 
     /**
@@ -1612,8 +1612,8 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($public);
         self::assertIsArray($internal);
-        self::assertSame(['title' => 'SignedInShape', ...SignedInShape::schema()], $public['SignedInShape']);
-        self::assertSame(['title' => 'SignedInShape', ...AlternateSignedInShape::schema()], $internal['SignedInShape']);
+        self::assertSame(['title' => 'Signed In Shape', ...SignedInShape::schema()], $public['SignedInShape']);
+        self::assertSame(['title' => 'Signed In Shape', ...AlternateSignedInShape::schema()], $internal['SignedInShape']);
     }
 
     /**
@@ -1637,14 +1637,14 @@ final class OpenApiAssemblerTest extends TestCase
 
         self::assertIsArray($public);
         self::assertIsArray($internal);
-        self::assertSame(['title' => 'ReferencingShape', 'type' => 'object', 'properties' => [
+        self::assertSame(['title' => 'Referencing Shape', 'type' => 'object', 'properties' => [
             'method'  => ['$ref' => '#/components/schemas/VerificationMethod'],
             'choices' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/VerificationMethod', 'enum' => ['sms']]],
             'widget'  => ['$ref' => '#/components/schemas/WidgetShape'],
             'user'    => ['$ref' => '#/components/schemas/User'],
             'owner'   => ['$ref' => '#/components/schemas/User'],
         ], 'required' => ['method', 'choices', 'widget']], $public['ReferencingShape']);
-        self::assertSame(['title' => 'WidgetShape', ...WidgetShape::schema()], $public['WidgetShape']);
+        self::assertSame(['title' => 'Widget Shape', ...WidgetShape::schema()], $public['WidgetShape']);
         self::assertSame($exported, array_values(array_intersect($exported, array_keys($public))));
         self::assertSame([], array_intersect($exported, array_keys($internal)));
     }
