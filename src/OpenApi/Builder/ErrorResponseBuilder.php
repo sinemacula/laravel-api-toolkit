@@ -292,8 +292,8 @@ final readonly class ErrorResponseBuilder
     }
 
     /**
-     * Build the envelope a code's error renders as, its code pinned and its
-     * meta typed as declared, else left open.
+     * Build the envelope a code's error renders as, titled by the code's name,
+     * its code pinned and its meta typed as declared, else left open.
      *
      * @param  \SineMacula\ApiToolkit\OpenApi\Metadata\ErrorDescriptor  $descriptor
      * @return array<string, mixed>
@@ -301,6 +301,7 @@ final readonly class ErrorResponseBuilder
     private function envelopeSchema(ErrorDescriptor $descriptor): array
     {
         return [
+            'title'      => $descriptor->name(),
             'type'       => 'object',
             'properties' => [
                 'error' => [

@@ -1951,14 +1951,14 @@ documented from their route facts, and a middleware the container rebinds is rea
 names in `@throws` resolve as PHP would in the file declaring the method, so imported, aliased, same-namespace and fully
 qualified names all work, and a union such as `@throws A|B` names both. Each error code is documented once, as the
 `components.examples` entry `Error<code>` (such as `Error10107`) carrying the code's catalogue title and detail, and its
-meta schema's first example, and as the `components.schemas` envelope `Error<code>`, which pins `error.code` and types
-`error.meta` as the code's exception declares it, else as an open object. `InvalidInputException` declares its field
-errors and `QueryTooExpensiveException` the limit it exceeded. Every error response references the examples of its
-exceptions, unless the operation declares its own with `#[ErrorExample]`, and its schema is the envelope of its code, or
-a `oneOf` of the envelopes where the status carries several codes. The export fails when a documented exception has no
-`CODE`, which the handler cannot render, when its code is not in the error catalogue (add its namespace to
-`api-toolkit.openapi.exception_namespaces`), or when it shares a code with an exception answering another status or
-declaring another meta.
+meta schema's first example, and as the `components.schemas` envelope `Error<code>`, which takes the same title (`Error
+<code>` without one), pins `error.code` and types `error.meta` as the code's exception declares it, else as an open
+object. `InvalidInputException` declares its field errors and `QueryTooExpensiveException` the limit it exceeded. Every
+error response references the examples of its exceptions, unless the operation declares its own with `#[ErrorExample]`,
+and its schema is the envelope of its code, or a `oneOf` of the envelopes where the status carries several codes. The
+export fails when a documented exception has no `CODE`, which the handler cannot render, when its code is not in the
+error catalogue (add its namespace to `api-toolkit.openapi.exception_namespaces`), or when it shares a code with an
+exception answering another status or declaring another meta.
 
 The error catalogue holds the toolkit's exceptions and each `ApiException` subclass declaring a `CODE` under a namespace
 the root `composer.json` lists in `autoload.psr-4`. Its `autoload-dev` namespaces are not scanned automatically, so a

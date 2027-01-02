@@ -747,8 +747,8 @@ final class ErrorResponseBuilderTest extends TestCase
     }
 
     /**
-     * Test that each envelope pins its code and types its meta as declared,
-     * else as an open object.
+     * Test that each envelope is titled by its code's name, pins its code and
+     * types its meta as declared, else as an open object.
      *
      * @return void
      */
@@ -757,9 +757,9 @@ final class ErrorResponseBuilderTest extends TestCase
         $route   = $this->router()->get('users', [PathPlainController::class, 'index'])->middleware('can:update-user');
         $schemas = $this->builder()->buildEnvelopeSchemas(['/users' => ['get' => ['responses' => $this->build($route, [ValidationException::class])]]]);
 
-        self::assertSame($this->envelope(10001, ['type' => 'object', 'additionalProperties' => true]), $schemas['Error10001']);
-        self::assertSame($this->envelope(10102, ForbiddenException::metaSchema()), $schemas['Error10102']);
-        self::assertSame($this->envelope(10106, InvalidInputException::metaSchema()), $schemas['Error10106']);
+        self::assertSame($this->envelope(10001, 'Unknown Error', ['type' => 'object', 'additionalProperties' => true]), $schemas['Error10001']);
+        self::assertSame($this->envelope(10102, 'Forbidden', ForbiddenException::metaSchema()), $schemas['Error10102']);
+        self::assertSame($this->envelope(10106, 'Invalid Input', InvalidInputException::metaSchema()), $schemas['Error10106']);
     }
 
     /**
@@ -852,12 +852,14 @@ final class ErrorResponseBuilderTest extends TestCase
      * Build the expected envelope of an error code.
      *
      * @param  int  $code
+     * @param  string  $title
      * @param  array<string, mixed>  $meta
      * @return array<string, mixed>
      */
-    private function envelope(int $code, array $meta): array
+    private function envelope(int $code, string $title, array $meta): array
     {
         return [
+            'title'      => $title,
             'type'       => 'object',
             'properties' => [
                 'error' => [
